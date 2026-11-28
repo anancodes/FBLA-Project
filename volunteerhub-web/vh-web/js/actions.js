@@ -64,9 +64,11 @@ function saveProfile(form){
   const errs = {name:V.name(fd.get("name")), phone:V.phone(fd.get("phone")), location:cityError(location),
     emergency:V.text(emergency, "the emergency contact", 0, 100)};
   if (!showErrors(form, errs)) return;
-  DB.update("users", u, {name:fd.get("name").trim(), phone:fd.get("phone").trim(), skills:fd.getAll("skills"), availability:fd.getAll("availability"), zip:"", location:resolveCity(location), emergency});
-  ui.find.location = location ? placeName(resolveCity(location)) : null;
-  save(); render(); toast("Profile saved.");
+  const fields = {name:fd.get("name").trim(), phone:fd.get("phone").trim(), skills:fd.getAll("skills"), availability:fd.getAll("availability"), zip:"", location:resolveCity(location), emergency};
+  return saveFormRecord(form,"users",{id:u.id,fields},"Saving profile…", () => {
+    ui.find.location = location ? placeName(resolveCity(location)) : null;
+    save(); render(); toast("Profile saved.");
+  });
 }
 
 function findOpportunities(form){
@@ -103,6 +105,7 @@ function signup(eid, trigger){
   const u = currentUser(), e = eventById(eid);
   if (eventHasEnded(e)) return confirmationError(trigger, "This event has already ended.");
   if (u?.role !== "volunteer" || !canSeeEvent(e,u)) return confirmationError(trigger, "This shift is no longer available to you.");
+  if (DB.live && (!isVerified(e) || Sync.outstanding(requiredFeeds("shifts")).length)) return confirmationError(trigger, "Wait for the organizer and shift availability to be confirmed.");
   if (spotsLeft(e) <= 0) return confirmationError(trigger, "This shift filled up. Go back to review available shifts.");
   const existing = myReg(u.id, eid) || (DB.live && state.regs.find(r => r.id === DB.registrationId(eid, u.id)));
   if (existing && !["waitlist","cancelled"].includes(existing.status)) return confirmationError(trigger, "You're already signed up for this event.");
@@ -326,8 +329,11 @@ function postAnnouncement(form){
   if (!event && audience !== "all") return toast("Choose who should receive this announcement.", "bad");
   const recipientIds = event ? [...new Set([...activeRegs(event.id), ...waitlistFor(event.id)].map(r => r.userId))] : [];
   if (recipientIds.length > 500) return toast("This group exceeds the 500-person limit for a targeted announcement.", "bad");
-  const a = DB.add("announcements", {id:DB.newId("announcements"), title, body, audience, recipientIds, authorId:currentUser().id, at:new Date().toISOString()});
-  save(); closeModal(); render(); toast(`Posted. It reaches ${reach(a)} ${reach(a) === 1 ? "volunteer" : "volunteers"}.`);
+  const record = {id:DB.newId("announcements"), title, body, audience, recipientIds, authorId:currentUser().id, at:new Date().toISOString()};
+  return saveFormRecord(form,"announcements",{id:record.id,record},"Posting announcement…", () => {
+    save(); if (form.isConnected) closeModal(); render();
+    toast(`Posted. It reaches ${reach(record)} ${reach(record) === 1 ? "volunteer" : "volunteers"}.`);
+  });
 }
 
 // A volunteer flags a listing that looks wrong, unsafe, or like a scam.
@@ -342,8 +348,10 @@ function submitConcern(form){
   if (state.concerns.some(c => c.eventId === e.id && c.userId === u.id && c.status === "open")){
     closeModal(); return toast("You already reported this listing. A coordinator is reviewing it.");
   }
-  DB.add("concerns", {id:DB.newId("concerns"), eventId:e.id, userId:u.id, reason, details, at:new Date().toISOString(), status:"open"});
-  save(); closeModal(); render(); toast("Thanks for reporting. A site admin will review this listing.");
+  const record = {id:DB.newId("concerns"), eventId:e.id, userId:u.id, reason, details, at:new Date().toISOString(), status:"open"};
+  return saveFormRecord(form,"concerns",{id:record.id,record},"Sending report…", () => {
+    save(); if (form.isConnected) closeModal(); render(); toast("Thanks for reporting. A site admin will review this listing.");
+  });
 }
 
 // Save the organization's name, home ZIP, description, and waiver from Settings.
@@ -356,8 +364,11 @@ function saveOrgSettings(form){
     waiver:V.text(waiver, "the waiver", 40, 3000, true),
   };
   if (!showErrors(form, errs)) return;
-  DB.setOrg({name, zip, about, waiver});
-  save(); render(); toast(`Saved. ${name} in ${placeName(lookupZip(zip))}.`);
+  const org = {name, zip, about, waiver};
+  const done = () => { save(); render(); toast(`Saved. ${name} in ${placeName(lookupZip(zip))}.`); };
+  if (DB.live) return runPending(form.id, "Saving settings…", form.querySelector('[type="submit"]'),
+    () => Cloud.setOrg(org), done, err => toast(Cloud.friendly(err), "bad"));
+  DB.setOrg(org); done();
 }
 
 // Live mode: give a brand-new organization a few sample events to start from.
@@ -451,10 +462,9 @@ const handlers = {
   },
   // Navigation and account
   nav: (v) => {
-    if (DB.live && Cloud.loadPhase === "workspace") return;
     const u = currentUser();
     if (u.role === "volunteer" && v === "manage") v = "clubs";
-    if (v === "news" && u.role === "volunteer" && !Cloud.loadPhase){            // remember what was new, then mark it all read
+    if (v === "news" && u.role === "volunteer" && (!DB.live || !Sync.outstanding(requiredFeeds("news",u.role)).length)){            // remember what was new, then mark it all read
       ui.newsSeen = readSet(u.id);
       ui.newNotices = new Set(noticesFor(u.id).filter(n => !n.read).map(n => n.id));
       markAllRead(u); save();
@@ -472,11 +482,22 @@ const handlers = {
   createInvite: () => createInvite(),
   shareEvent: (_, id) => shareEvent(asId(id)),
   shareClub: (_, id) => shareClub(asId(id)),
+  sceneMotion: () => { scenePaused = !scenePaused; updateAuthScene(); },
+  togglePassword: () => {
+    const input = document.getElementById("li-pass"), button = document.querySelector(".password-reveal");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    button.textContent = show ? "Hide" : "Show";
+    button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  },
   checkVerification: (_, __, ev) => runPending("verify-email", "Checking verification…", ev.target.closest("button"),
     () => Cloud.checkVerification(), null, err => toast(Cloud.friendly(err), "bad")),
   resendVerification: (_, __, ev) => runPending("verify-email", "Sending verification email…", ev.target.closest("button"),
     () => Cloud.sendVerification(), () => toast("Check your email for the verification link."), err => toast(Cloud.friendly(err), "bad")),
   retryLoad: () => Cloud.retryLoad(),
+  retryFeeds: types => Sync.retry(types.split(",")),
+  retryAllFeeds: () => { closeModal(); Sync.retry(); },
+  syncDetails: () => openModal(syncDetails()),
   cloudSignOut: () => Cloud.logout().catch(error => toast(Cloud.friendly(error), "bad")),
   logout: (v) => {
     if (v !== "confirm" && DB.live && currentUser()?.guest) return guestSignOutPrompt();

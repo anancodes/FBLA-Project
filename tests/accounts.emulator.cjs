@@ -68,6 +68,14 @@ for (const role of ["volunteer","coordinator"]){
     assert.equal(await page.locator(".example-activity details").count() > 0,true);
     await page.locator(".example-activity summary").first().click();
     assert.ok(await page.locator(".example-activity details[open] p").first().isVisible());
+    const views = role === "volunteer" ? ["find","shifts","hours","news"] : ["events","volunteers","reports","news"];
+    for (const view of views){
+      await page.locator(`.rail a[data-v="${view}"]`).click();
+      assert.equal(await page.evaluate(() => ui.view),view);
+      assert.equal(await page.locator(".example-context").isVisible(),true);
+    }
+    assert.equal(await page.evaluate(() => DB.live),false);
+    await page.locator('.rail a[data-v="dashboard"]').click();
     await page.reload();
     await page.getByRole("heading",{name:heading}).waitFor();
     await page.getByRole("button",{name:"Sign out"}).click();
@@ -88,11 +96,13 @@ for (const role of ["volunteer","coordinator"]){
     });
     assert.equal(verified.status,200);
     await fresh.getByRole("button",{name:"Check verification"}).click();
-    await fresh.waitForFunction(() => DB.live && !Cloud.loadPhase);
+    await fresh.waitForFunction(() => DB.live && !Cloud.loadPhase && !Sync.outstanding().length);
     assert.equal(await fresh.evaluate(() => currentUser().id),profile.id);
     assert.equal(await fresh.locator('.rail [data-v="events"]').count(),role === "coordinator" ? 1 : 0);
     assert.equal(await fresh.locator('.rail [data-v="settings"]').count(),0);
     assert.equal(await fresh.evaluate(() => state.events.length),0,"Illustrative shifts stay out of live records");
+    if (role === "volunteer") await bookLiveShift(fresh,profile.id);
+
   });
 }
 
@@ -111,3 +121,47 @@ test("an existing sign-in with an interrupted profile can choose its role and re
   await page.getByRole("heading",{name:"Coordinator workspace"}).waitFor();
   assert.equal(await page.evaluate(() => Cloud.previewProfile.name),"Morgan Hill");
 });
+
+// Publish a single synthetic shift in the loopback emulator, then use the normal volunteer UI.
+async function bookLiveShift(page,uid){
+  const {initializeTestEnvironment} = require("@firebase/rules-unit-testing");
+  const {doc,writeBatch} = require("firebase/firestore");
+  const env = await initializeTestEnvironment({projectId:project,firestore:{host:"127.0.0.1",port:8875}});
+  const date = await page.evaluate(() => ({today:TODAY, next:addDays(8)}));
+  const event = {id:701,postedBy:"fixture-organizer",postedAt:date.today,updatedAt:date.today,title:"Saturday pantry packing",
+    category:"Food Pantry",date:date.next,start:"09:00",end:"10:00",location:"Pantry",slots:5,skills:[],desc:"Pack groceries for neighbors.",clubId:null};
+  const fixtures = [["events/701",event],["organizers/fixture-organizer",{id:event.postedBy,name:"Pat Green",org:"Pantry",verified:true}],
+    ["notices/visit",{id:"visit",userId:uid,text:"Your pantry team is ready.",at:new Date().toISOString(),read:false,clubId:null}]];
+  try {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore(), batch = writeBatch(db);
+      fixtures.forEach(([path,record]) => batch.set(doc(db,path),record));
+      await batch.commit();
+    });
+    await page.locator('.rail a[data-v="find"]').click();
+    await page.locator("#f-q").fill("pantry"); await page.getByRole("button",{name:"Search",exact:true}).click();
+    await page.getByRole("button",{name:"Sign up for Saturday pantry packing"}).click();
+    await page.getByRole("button",{name:"Confirm sign-up"}).click();
+    await page.waitForFunction(() => myReg(currentUser().id,701)?.status === "registered");
+    await page.locator('.rail a[data-v="shifts"]').click();
+    await page.getByText(event.title,{exact:true}).first().waitFor();
+    await page.locator('.rail a[data-v="hours"]').click();
+    await page.locator('.subtabs a[data-v="clubs"]').click();
+    await page.getByRole("heading",{name:"My clubs",exact:true}).waitFor();
+    await page.locator('.rail a[data-v="news"]').click();
+    await page.getByText("Your pantry team is ready.",{exact:true}).first().waitFor();
+    await page.reload();
+    await page.waitForFunction(() => DB.live && !Sync.outstanding().length);
+    assert.equal(await page.evaluate(() => myReg(currentUser().id,701)?.status),"registered");
+    assert.equal(await page.evaluate(() => ui.view),"news");
+    assert.equal(await page.locator(".account-disclaimer").textContent(),"(Demo activity is fictional.)");
+    assert.deepEqual(await page.evaluate(() => Sync.history),[]);
+  } finally {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore(), batch = writeBatch(db);
+      fixtures.forEach(([path]) => batch.delete(doc(db,path)));
+      batch.delete(doc(db,"regs/701_" + uid)); await batch.commit();
+    });
+    await env.cleanup();
+  }
+}

@@ -8,7 +8,7 @@ test.after(helper.stop);
 // Drive the Firebase compat boundary. Queries emit cache and server snapshots
 // independently, and writes can be observed locally before they are acknowledged.
 function installFirebaseMock(){
-  const listeners = new Map(), reads = new Map();
+  const listeners = new Map(), reads = new Map(), counts = new Map(), deferred = new Set();
   function ref(path, filter = null){
     return {
       path,
@@ -20,6 +20,7 @@ function installFirebaseMock(){
         const key = filter ? path + "|" + JSON.stringify(filter) : path;
         const listener = {next, error, filter};
         listeners.set(key, listener);
+        counts.set(path, (counts.get(path) || 0) + 1);
         return () => { if (listeners.get(key) === listener) listeners.delete(key); };
       },
     };
@@ -43,13 +44,23 @@ function installFirebaseMock(){
         async reload(){ this.emailVerified = mock.emailVerified; }, async getIdToken(){}, async sendEmailVerification(){}};
       auth.notify(auth.currentUser);
     },
-    fail(path, code){ listeners.get(path).error({code}); },
+    listens:path => counts.get(path) || 0,
+    defer:path => deferred.add(path),
+    fail(path, code){
+      for (const [key, listener] of listeners){
+        if (key !== path && !key.startsWith(path + "|")) continue;
+        listeners.delete(key); // A Firestore listener terminates after a permission error.
+        listener.error({code});
+      }
+      deferred.delete(path);
+    },
     doc(path, record, fromCache = false){
       const snapshot = {exists:!!record, metadata:{fromCache}, data:() => structuredClone(record)};
       if (reads.has(path)){ reads.get(path)(snapshot); reads.delete(path); }
       else listeners.get(path).next(snapshot);
     },
     push(path, records, {fromCache = false, pending = []} = {}){
+      if (deferred.has(path)) return;
       for (const [key, listener] of listeners){
         if (key !== path && !key.startsWith(path + "|")) continue;
         const scoped = records.filter(record => {
@@ -112,6 +123,7 @@ function initialRecords(role){
     {...source, id:902, date:TODAY, slots:5, postedBy:organizer.id, clubId:null, skills:me.skills},
   ];
   const roster = [3,4].map((userId, k) => ({id:801 + k, userId, eventId:902, status:"registered", hours:0}));
+  firebaseMock.doc("settings/org",null);
   firebaseMock.user(me.id);
   firebaseMock.doc(`users/${me.id}`, me);
   for (const name of ["events","regs","announcements","notices","concerns","clubs","memberships","hourLogs","users","organizers","invites"]){
@@ -126,7 +138,7 @@ test('account startup and workspace hold empty cache results and recover without
   assert.match(await page.locator('h1').textContent(), /Show up for your community/);
   assert.equal(await page.locator('.load-status').count(), 0, 'The public landing page stays available');
   await page.locator('.landing-actions a[href="#login"]').click();
-  assert.equal(await page.locator('#loginForm button').isDisabled(), true);
+  assert.equal(await page.locator('#loginForm [type="submit"]').isDisabled(), true);
   await page.clock.fastForward(250);
   assert.match(await page.locator('#connection-status').textContent(), /Connecting to VolunteerHub sign-in/);
   await page.evaluate(() => {
@@ -144,27 +156,61 @@ test('account startup and workspace hold empty cache results and recover without
   });
   await page.clock.fastForward(350);
   const sidebar = page.locator('.pv-sidebar');
-  assert.equal(await sidebar.evaluate(element => element.inert), true);
-  await page.locator('.rail a[data-v="find"]').dispatchEvent('click');
-  assert.equal(await page.evaluate(() => ui.view), "dashboard", "Navigation stays frozen while events load");
-  assert.match(await page.locator('.load-status').textContent(),/Loading your shifts and service hours/);
+  assert.equal(await sidebar.evaluate(element => element.inert), false);
+  await page.locator('.rail a[data-v="find"]').click();
+  assert.equal(await page.evaluate(() => ui.view), "find");
+  assert.match(await page.locator('.load-status').textContent(),/Loading opportunities/);
   assert.equal(await page.locator('.load-skeleton-row span').first().evaluate(e => getComputedStyle(e).animationName), 'none');
-  assert.equal(await page.locator('#findForm').count(), 0, 'No empty results before the live reads arrive');
-  await page.clock.fastForward(8100);
-  assert.match(await page.locator('.load-status').textContent(),/Still loading your shifts and service hours/);
-  await page.clock.fastForward(7000);
-  assert.match(await page.locator('.load-status').textContent(),/couldn't load your shifts and service hours/);
-  assert.equal(await page.getByRole('button',{name:'Try again',exact:true}).isEnabled(), true);
+  assert.equal(await page.locator('#findForm').isVisible(), true);
+  assert.equal(await page.locator('#search-results').count(), 0, 'An empty cache is not an empty organization');
+  await page.clock.fastForward(8050); await page.clock.runFor(60);
+  assert.match(await page.locator('.load-status').textContent(),/Still loading opportunities/);
+  await page.clock.fastForward(7100); await page.clock.runFor(60);
+  assert.match(await page.locator('.load-status').textContent(),/Couldn’t load opportunities/);
+  assert.equal(await page.evaluate(() => firebaseMock.listens("events")),1);
+  await page.getByRole('button',{name:'Try again',exact:true}).click();
+  assert.equal(await page.evaluate(() => firebaseMock.listens("events")),2);
+  assert.equal(await page.evaluate(() => firebaseMock.listens("notices")),1);
+  await page.getByRole('link',{name:'Help',exact:true}).click();
+  await page.getByRole('heading',{name:'Help',exact:true}).waitFor();
   await page.evaluate(() => {
     for (const name of ["events","regs","announcements","notices","concerns","clubs","memberships","hourLogs","users","organizers","invites"]) firebaseMock.push(name,[]);
+    firebaseMock.doc("settings/org",null);
   });
-  await page.clock.fastForward(100);
-  await page.waitForFunction(() => !document.querySelector('.pv-sidebar').inert);
+  await page.clock.runFor(80);
   await page.locator('.rail a[data-v="find"]').click();
   assert.equal(await page.locator('#findForm').isVisible(), true);
   assert.equal(await page.locator('.load-skeleton').count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
+
+for (const timing of ["initial read","after synchronization"]){
+  test("a terminal organizer denial " + timing + " leaves other pages active and retries only the failed feed", async t => {
+    const page = await livePage(t);
+    if (timing === "initial read") await page.evaluate(() => firebaseMock.defer("organizers"));
+    await page.evaluate(initialRecords,"volunteer");
+    await page.evaluate(() => firebaseMock.fail("organizers","permission-denied"));
+    await page.clock.runFor(100);
+    await page.locator(".pv-greeting h1").waitFor();
+    assert.match(await page.locator("#sync-status").textContent(), /Some records unavailable/);
+    for (const view of ["shifts","hours","news","profile","help","find"]){
+      await page.locator(`a[data-act="nav"][data-v="${view}"]`).first().click();
+      assert.equal(await page.evaluate(() => ui.view),view);
+      assert.equal(await page.locator("#main h1").isVisible(),true);
+    }
+    await page.locator("#main").getByRole("button",{name:"View sync details"}).click();
+    assert.match(await page.locator("#modal").textContent(),/organizer verification.*permission-denied/s);
+    await page.locator("#modal").getByRole("button",{name:"Retry unavailable records"}).click();
+    assert.equal(await page.evaluate(() => firebaseMock.listens("organizers")),2);
+    assert.equal(await page.evaluate(() => firebaseMock.listens("regs")),1);
+    await page.evaluate(() => firebaseMock.push("organizers",seed().users.filter(u => u.role === "coordinator")));
+    await page.clock.runFor(100);
+    assert.equal(await page.locator("#sync-status").textContent(),"Connected");
+    await page.locator('.rail a[data-v="dashboard"]').click();
+    await page.locator('.pv-recommendation button[data-act="signup"]').first().click();
+    await page.getByRole("dialog",{name:"Sign up for this shift?"}).waitFor();
+  });
+}
 
 test('sign-in submits once, preserves input after failure and observes the Firebase rate-limit cooldown', async t => {
   const page = await livePage(t);
@@ -298,7 +344,12 @@ test('a signed-in volunteer sees example shifts while verification protects shar
   assert.equal(await page.evaluate(() => firebaseMock.singleReads),1);
   assert.ok(await page.locator('.activity-row').count() > 0);
   await page.getByRole('heading', {name:'Verify your email'}).waitFor();
-  assert.equal(await page.locator('.pv-sidebar').count(), 0);
+  for (const view of ["find","shifts","hours","news","dashboard"]){
+    await page.locator(`.rail a[data-v="${view}"]`).click();
+    assert.equal(await page.evaluate(() => ui.view),view);
+  }
+  assert.equal(await page.evaluate(() => DB.live),false);
+  assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
   await page.getByRole('button', {name:'Check verification'}).click();
   assert.match(await page.locator('#toast').textContent(), /still unverified/);
   await page.evaluate(() => { firebaseMock.emailVerified = true; });
@@ -320,4 +371,23 @@ test('text remains literal in the event list and exported spreadsheet fields', a
   assert.equal(results.title, 'Service <strong>Workshop</strong>');
   assert.equal(results.markup, false);
   assert.equal(results.csv, `"'+Community Centre","Line one\rLine two",-12,O’Connor`);
+});
+
+test("sign-in plays and pauses its local film and respects a change to reduced motion", async t => {
+  const page = await livePage(t,{viewport:{width:1280,height:850}});
+  await page.evaluate(() => firebaseMock.signedOut());
+  await page.locator('.landing-actions a[href="#login"]').click();
+  await page.waitForFunction(() => {
+    const v = document.querySelector(".auth-scene video"); return v && !v.paused && v.readyState >= 2;
+  });
+  await page.getByRole("button",{name:"Pause motion"}).click();
+  assert.equal(await page.locator(".auth-scene video").evaluate(v => v.paused),true);
+  await page.getByRole("button",{name:"Play motion"}).click();
+  await page.waitForFunction(() => !document.querySelector(".auth-scene video").paused);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.waitForFunction(() => document.querySelector(".auth-scene video").paused);
+  assert.equal(await page.locator(".auth-scene video").isVisible(),false);
+  assert.equal(await page.locator(".auth-scene img").evaluate(i => i.complete && i.naturalWidth > 1000),true);
+  await page.reload();
+  assert.equal(await page.locator(".auth-scene video").getAttribute("src"),null);
 });

@@ -194,7 +194,7 @@ function doGuestJoin(form){
 /* ----- After signing in: finish what the link asked for ----- */
 function consumeInvite(){
   const invite = ui.invite, u = currentUser();
-  if (!invite || !u || (DB.live && Cloud.loadPhase)) return;
+  if (!invite || !u || Cloud.previewProfile || (DB.live && (Cloud.loadPhase || Sync.outstanding(["events","clubs","memberships","clubEvents"]).length))) return;
   if (invite.club && invite.code){
     ui.invite = invite.event ? {event:invite.event} : null;    // open the event once the club's events arrive
     if (u.role === "volunteer") joinWithCode(invite.code);

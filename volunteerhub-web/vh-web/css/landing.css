@@ -193,3 +193,52 @@ form:not(:has(#su-role-volunteer:checked)) .volunteer-waiver{display:none}
   .account-verification .row{grid-column:2;grid-row:1/3}
 }
 .landing-intro .landing-note{margin-top:1rem;font-size:.9375rem;max-width:40ch}
+
+/* Account entry pairs a working form with a scene from community service. */
+.auth-entry{--auth-gutter:clamp(1rem,4.2vw,4.75rem)}
+.auth-entry .auth-masthead{display:flex;align-items:center;justify-content:space-between;padding-inline:var(--auth-gutter)}
+.auth-home-link{color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-size:.93rem;text-decoration:underline}
+.public-auth .auth-spread{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);align-self:center;align-items:stretch;
+  max-width:81rem;width:calc(100% - 2 * var(--auth-gutter));margin:clamp(1rem,3vw,3rem) auto;padding:0;flex:0 0 auto;
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.auth-entry .auth-form-panel{align-self:center;min-width:0;padding:clamp(1.5rem,4.4vw,4.5rem)}
+.auth-entry .login-card{max-width:26rem;margin-inline:auto;border:0;border-radius:0;background:none;padding:0;gap:1.35rem;box-shadow:none}
+body.open-agenda .auth-entry .auth-title{font-size:clamp(2.7rem,4.1vw,4rem);line-height:1.06;letter-spacing:-.04em;margin-bottom:.85rem}
+.auth-entry .auth-intro{font-size:1rem;max-width:33ch;margin:0;line-height:1.55}
+.auth-entry .stack{gap:1rem}
+.auth-entry .field label{font-weight:600}
+.auth-entry .field input:not([type=radio]):not([type=checkbox]){min-height:3rem;border-radius:7px;background:var(--surface);caret-color:var(--accent);transition:border-color .16s ease,box-shadow .16s ease}
+.auth-entry .field input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.auth-entry .password-control{position:relative}
+.auth-entry .password-control input{width:100%;padding-inline-end:4.6rem}
+.auth-entry .password-reveal{position:absolute;top:2px;bottom:2px;right:3px;border:0;border-radius:5px;background:transparent;color:var(--accent);padding-inline:.75rem;font:inherit;font-size:.88rem;font-weight:600;cursor:pointer}
+.auth-entry .password-reveal:hover{background:var(--accent-soft)}
+.auth-entry .auth-submit{display:flex;justify-content:space-between;align-items:center;min-height:3rem;width:100%;padding-inline:1.1rem}
+.auth-entry .auth-submit .icon{width:1.15rem;height:1.15rem}
+.auth-entry .auth-account-link:last-child{border-top:1px solid var(--line);padding-top:1rem}
+.auth-entry .formerr:empty,.auth-entry .load-account:has(p[hidden]):not(:has(button)){display:none}
+.auth-entry .formerr:not(:empty){border-radius:6px;background:var(--clay-soft);color:var(--clay);padding:.65rem .85rem;line-height:1.4}
+.auth-entry .public-footer{margin-top:auto}
+.auth-scene{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(29rem,42vw,39rem);margin:0;background:#214635;color:#fff}
+.auth-scene img,.auth-scene video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 43%}
+.auth-scene video[hidden],.auth-scene button[hidden]{display:none}
+.auth-scene figcaption{position:absolute;inset:auto 0 0;display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;padding:4rem clamp(1rem,2vw,2rem) 1.25rem;background:linear-gradient(transparent,rgba(13,28,20,.86));color:#fff}
+.auth-scene figcaption span{font-family:"Bitter",Georgia,serif;font-size:clamp(1.05rem,1.6vw,1.4rem)}
+.auth-scene button{min-height:44px;padding:.45rem .9rem;color:#fff;background:#193e33;border:1px solid #b6c9bb;border-radius:7px;cursor:pointer;font:inherit;font-size:.85rem}
+.auth-scene button:hover{background:#113025}
+.auth-scene button:focus-visible{outline:3px solid #f8ce77;outline-offset:2px}
+.example-context{display:flex;align-items:baseline;gap:.35rem 1rem;flex-wrap:wrap;background:var(--accent-soft);padding:.75rem 1rem;margin-bottom:1.5rem;border-radius:8px;font-size:.875rem}
+.example-intro{margin:1.5rem 0 .75rem;color:var(--muted)}
+.sync-log{padding-left:1.25rem;overflow-wrap:anywhere}
+.sync-log li{margin-block:.5rem}
+@media(max-width:760px){
+  .public-auth .auth-spread{grid-template-columns:1fr;max-width:35rem;margin:1rem auto 1.5rem}
+  .auth-entry .auth-form-panel{padding:clamp(1.2rem,5vw,2rem)}
+  .auth-scene{min-height:0;aspect-ratio:2.65/1}
+  .auth-scene img{object-position:50% 32%}
+  .auth-scene figcaption{padding:2.3rem 1rem .65rem}
+}
+@media(prefers-reduced-motion:no-preference){
+  .auth-entry .auth-submit .icon{transition:transform .18s ease-out}
+  .auth-entry .auth-submit:hover .icon{transform:translateX(3px)}
+}

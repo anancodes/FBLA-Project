@@ -39,6 +39,7 @@ function helpView(u){
     ["Can I export my hours?","In Hours & clubs, open My hours and choose Download CSV to get a spreadsheet file."],
   ];
   return `<div class="head"><div><h1>Help</h1><p class="muted">How VolunteerHub works for ${coord ? "coordinators" : "volunteers"}.</p></div></div>
+  ${DB.live ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}
   <section class="steps">${steps.map(([t, d], i) => `<div class="card step"><span class="n">${i+1}</span><h2>${t}</h2><p class="muted small">${d}</p></div>`).join("")}</section>
   <section class="card spread"><div><h2>New here?</h2><p class="muted small">Take a one-minute tour of every screen.</p></div><button class="btn" data-act="tour">Take the tour</button></section>
   <section><h2 style="margin-bottom:10px">Common questions</h2>${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</section>

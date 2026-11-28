@@ -78,6 +78,7 @@ function concernForm(e){
 
 function vFind(u){
   const f = ui.find, q = f.q.trim().toLowerCase(), saved = userLocation(u), origin = searchOrigin();
+  const missing = DB.live ? Sync.outstanding([...requiredFeeds("find"),"organizers"]) : [];
   const canShow = !!saved || !!q || f.cat !== "all";
   let list = state.events.filter(e => canSignUpFor(e, u)).sort(byDate);
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
@@ -98,7 +99,7 @@ function vFind(u){
       <div class="grid2">${cityField("f-location", placeName(origin || saved), "Search near")}<div class="field"><label for="f-radius">Distance from city center</label><select id="f-radius" name="radius">${[["5","Within about 5 miles"],["10","Within about 10 miles"],["25","Within about 25 miles"],["50","Within about 50 miles"],["any","Any distance"]].map(([v,l]) => `<option value="${v}" ${f.radius === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
     </details>` : `<p class="muted small">Add a city or town in your <a href="#profile" data-act="nav" data-v="profile">profile</a> to search nearby.</p>`}
   </form>
-  ${canShow ? `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
+  ${missing.length ? feedFeedback(missing) : canShow ? `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
     ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u))).join("")}</ul>` : `<p class="empty">No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.</p>`}</section>`
     : `<p class="muted">Search for an event, a place, or choose a cause to see available shifts.</p>`}`;
 }

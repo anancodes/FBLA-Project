@@ -50,6 +50,7 @@ const GmailAlerts = {
       this.phase = "ready";
     } catch (error){
       if (this.owner !== owner) return;
+      Sync.report("connector", "gmail", {code:error.name === "TimeoutError" ? "deadline-exceeded" : error.message === "Site admin access is required." ? "permission-denied" : "unavailable"});
       this.phase = "error";
       this.note = (error.message === "Site admin access is required." ? error.message : "Couldn’t reach the Gmail service. Check your connection and that the Firebase functions are deployed.");
     }

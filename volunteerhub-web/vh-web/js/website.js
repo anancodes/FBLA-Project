@@ -19,36 +19,46 @@ function followPageURL(){
 
 function websiteShell(u){
   const section = sectionOf(u,ui.view), tabs = section ? tabsFor(u,section) : [];
-  const loading = !!(DB.live && Cloud.loadPhase);
-  const syncFailed = Cloud.loadStatus === "retry";
+  const profile = Cloud.previewProfile || u;
+  const example = !!Cloud.previewProfile;
+  const missing = DB.live ? Sync.outstanding(requiredFeeds(ui.view,u.role)) : [];
+  const outstanding = DB.live ? Sync.outstanding() : [];
+  const failed = outstanding.filter(feed => Sync.failed(feed));
+  const loading = missing.length > 0;
   const labels = [...menuFor(u), ...tabs, ["profile","Profile"], ["help","Help"]];
   const pending = managedClubs(u).reduce((n,c) => n + state.hourLogs.filter(l => l.clubId === c.id && l.status === "pending" && l.userId !== u.id).length,0);
   const pendingOrgs = u.admin ? state.users.filter(x => x.role === "coordinator" && !x.verified).length : 0;
   const counts = {shifts:u.role === "volunteer" ? userStats(u.id).upcoming.length : 0,hours:pending,news:unreadCount(u),volunteers:pending+pendingOrgs};
   const countLabel = {shifts:"upcoming shifts",hours:"hours awaiting review",news:"unread messages",volunteers:"items awaiting review"};
-  const role = u.admin ? "Site admin" : u.role === "coordinator" ? (u.verified ? "Coordinator" : "Coordinator · not yet verified") : u.guest ? "Volunteer · Guest" : "Volunteer";
+  const role = profile.admin ? "Site admin" : profile.role === "coordinator" ? (profile.verified ? "Coordinator" : "Coordinator · not yet verified") : profile.guest ? "Volunteer · Guest" : "Volunteer";
   const home = u.role === "volunteer" && ui.view === "dashboard";
+  let content;
+  if (example && ui.view === "dashboard") content = accountOverview(profile);
+  else if (example && ui.view === "profile") content = `<header class="head"><h1>Profile</h1></header><section class="card"><h2>${esc(profile.name)}</h2><p>${esc(profile.email)}</p><p>${esc(role)}</p></section>${verificationPanel(profile)}`;
+  else if (loading && !(u.role === "volunteer" && ["dashboard","find"].includes(ui.view))) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
+  else content = VIEWS[u.role][ui.view](u);
+  const examples = DB.live && ui.view === "dashboard" ? (state.events.length
+    ? `<details class="disclosure" id="community-examples"><summary>Example community activity</summary>${exampleActivity(u.role)}</details>`
+    : exampleActivity(u.role)) : "";
+  const syncText = !Cloud.online ? "Offline" : failed.length ? "Some records unavailable" : outstanding.length ? "Syncing records" : "Connected";
   return `<div class="shell pv-shell">
     <a class="pv-skip" href="#main">Skip to main content</a>
     <div class="frame pv-frame">
-      <aside class="pv-sidebar" ${loading ? "inert" : ""}>
+      <aside class="pv-sidebar">
         <div class="pv-brand"><a href="#dashboard" data-act="nav" data-v="dashboard">${LOGO}VolunteerHub</a>${state.org.name !== "Your Organization" ? `<span>${esc(state.org.name)}</span>` : ""}</div>
-        <nav class="rail" aria-label="Main">${menuFor(u).map(([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${label}</span>${!loading && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`).join("")}</nav>
+        <nav class="rail" aria-label="Main">${menuFor(u).map(([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`).join("")}</nav>
         <div class="pv-tools">
           <a class="pv-utility" href="#help" data-act="nav" data-v="help">${icon("help")}<span>Help</span></a>
           ${displaySettingsTrigger("pv-utility", icon("sliders"))}
           ${displaySettingsPanel()}
         </div>
         <div class="pv-sidebar-bottom">
-          <div class="pv-account"><div><strong>${esc(u.name)}</strong><small>${role}</small></div>${u.role === "volunteer" ? `<a class="pv-profile" href="#profile" data-act="nav" data-v="profile">Profile</a>` : ""}</div>
+          <div class="pv-account"><div><strong>${esc(profile.name)}</strong><small>${role}</small></div>${u.role === "volunteer" ? `<a class="pv-profile" href="#profile" data-act="nav" data-v="profile">Profile</a>` : ""}</div>
         </div>
       </aside>
       <div class="pv-workspace">
-        <main id="main" tabindex="-1"><div class="page pv-page">${!loading && !home ? tourCard(u) : ""}${tabs.length ? `<nav class="subtabs" ${loading ? "inert" : ""} aria-label="${esc(menuFor(u).find(n => n[0] === section)[1])}">${tabs.map(([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${label}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${loading ? workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1]) : VIEWS[u.role][ui.view](u)}
-          ${DB.live && !loading && ui.view === "dashboard" ? (state.events.length
-            ? `<details class="disclosure" id="community-examples"><summary>Example community activity</summary>${exampleActivity(u.role)}</details>`
-            : exampleActivity(u.role)) : ""}</div></main>
-        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span><span class="pill ${Cloud.online && !syncFailed && !loading ? "good" : "warn"}" id="sync-status">${syncFailed ? "Couldn’t sync records" : loading ? "Syncing your records" : Cloud.online ? "Connected" : "Offline: changes will sync when you reconnect"}</span>` : `<span>Saved in this browser.</span>`}</div><div class="pv-utility-links">${!loading ? '<button data-act="tour">Take the tour</button>' : ""}<button data-act="logout">Sign out</button></div>${accountDisclaimer()}</footer>
+        <main id="main" tabindex="-1"><div class="page pv-page">${!loading && !home ? tourCard(u) : ""}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menuFor(u).find(n => n[0] === section)[1])}">${tabs.map(([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${label}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${example && !["dashboard","profile"].includes(ui.view) ? `<aside class="example-context"><strong>Example workspace</strong><span>Explore as ${esc(u.name)}. Changes here last for this visit.</span><a class="linkbtn" href="#dashboard" data-act="nav" data-v="dashboard">Verify email</a></aside>` : ""}${content}${examples}</div></main>
+        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live || example ? `<span>${profile.guest && !example ? "Guest pass on this browser" : `Signed in as ${esc(profile.email)}`}</span>` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div><div class="pv-utility-links">${!loading && !example ? '<button data-act="tour">Take the tour</button>' : ""}<button data-act="logout">Sign out</button></div>${accountDisclaimer()}</footer>
       </div>
     </div>
   </div>`;
@@ -118,17 +128,20 @@ function agendaRecommendation(e){
 }
 function volunteerHome(u){
   const s = userStats(u.id), up = s.upcoming.map(r => eventById(r.eventId)).filter(Boolean).sort(byDate);
+  const waiting = types => DB.live ? Sync.outstanding(types) : [];
+  const schedule = waiting(requiredFeeds("shifts")), hours = waiting([...requiredFeeds("shifts"),"hourLogs"]);
+  const organizers = waiting(["organizers"]);
   const recs = state.events.filter(e => canSignUpFor(e,u) && e.skills.some(k => u.skills.includes(k))).sort(byDate).slice(0,3);
   return `<header class="pv-greeting"><h1>Welcome back, ${esc(u.name.split(" ")[0])}</h1><a class="btn" href="#find" data-act="nav" data-v="find">Find opportunities</a></header>
     ${tourCard(u)}
     ${u.guest ? `<div class="banner guest-banner"><span class="banner-icon">${icon("clock")}</span><div><b>You're using a guest pass</b><span>It's saved in this browser only. <a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add an email</a> to keep your hours on any device.</span></div></div>` : ""}
     <div class="pv-home-grid">
       <section class="pv-schedule" aria-labelledby="next-shifts-heading"><div class="pv-section-head"><h2 id="next-shifts-heading">Your next shifts</h2><a class="linkbtn" href="#shifts" data-act="nav" data-v="shifts">View schedule</a></div>
-        ${up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(agendaShift).join("")}</ol><p class="pv-scheduled-total">${up.length} upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><h3>Your schedule is open</h3><p>Shifts appear here after you sign up.</p></div>`}
+        ${schedule.length ? feedFeedback(schedule) : up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(agendaShift).join("")}</ol><p class="pv-scheduled-total">${up.length} upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><h3>Your schedule is open</h3><p>Shifts appear here after you sign up.</p></div>`}
       </section>
-      <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2><p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${HOUR_GOAL}-hour goal</p>${progressMeter(s.hours,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(s.hours)} of ${HOUR_GOAL} hours`)}<p class="pv-hours-percent">${Math.round(progressPercent(s.hours,HOUR_GOAL))}% complete</p><a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
-      ${recs.length || !u.skills.length ? `<section class="pv-recommended" aria-labelledby="recommendations-heading"><div class="pv-section-head"><h2 id="recommendations-heading">Recommended for you</h2></div>
-        ${recs.length ? `<ul class="pv-recommendations">${recs.map(agendaRecommendation).join("")}</ul>` : '<a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add my skills</a>'}
+      <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2>${hours.length ? feedFeedback(hours) : `<p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${HOUR_GOAL}-hour goal</p>${progressMeter(s.hours,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(s.hours)} of ${HOUR_GOAL} hours`)}<p class="pv-hours-percent">${Math.round(progressPercent(s.hours,HOUR_GOAL))}% complete</p>`}<a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
+      ${!schedule.length && (recs.length || !u.skills.length || organizers.length) ? `<section class="pv-recommended" aria-labelledby="recommendations-heading"><div class="pv-section-head"><h2 id="recommendations-heading">Recommended for you</h2></div>
+        ${organizers.length ? feedFeedback(organizers) : recs.length ? `<ul class="pv-recommendations">${recs.map(agendaRecommendation).join("")}</ul>` : '<a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add my skills</a>'}
       </section>` : ""}
     </div>`;
 }

@@ -110,9 +110,12 @@ function saveHourLog(form){
     contact: !V.email(d.contact) || (!V.phone(d.contact.trim()) && d.contact.trim().length > 0) ? "" : "Enter your supervisor's email or 10-digit phone, so officers can confirm.",
   };
   if (!showErrors(form, errs)) return;
-  DB.add("hourLogs", {id:DB.newId("hourLogs"), clubId, userId:u.id, name:u.name, date:d.date, hours, place:d.place.trim(), activity:d.activity.trim(),
-    supervisor:d.supervisor.trim(), contact:d.contact.trim(), status:"pending", at:new Date().toISOString()});
-  save(); closeModal(); render(); toast(`Logged ${fmtH(hours)} hours for ${clubById(clubId).name}. An officer will review them.`);
+  const record = {id:DB.newId("hourLogs"), clubId, userId:u.id, name:u.name, date:d.date, hours, place:d.place.trim(), activity:d.activity.trim(),
+    supervisor:d.supervisor.trim(), contact:d.contact.trim(), status:"pending", at:new Date().toISOString()};
+  return saveFormRecord(form,"hourLogs",{id:record.id,record},"Submitting hours…", () => {
+    save(); if (form.isConnected) closeModal(); render();
+    toast(`Logged ${fmtH(hours)} hours for ${clubById(clubId).name}. An officer will review them.`);
+  });
 }
 
 function reviewLog(id, status, note = ""){

@@ -38,7 +38,7 @@ const DB = {
   },
   setOrg(org){
     state.org = org;
-    if (this.live) Cloud.setOrg(org);
+    if (this.live) return Cloud.setOrg(org);
   },
 
   // Wait for the server on actions that require a confirmed outcome. Firestore batches

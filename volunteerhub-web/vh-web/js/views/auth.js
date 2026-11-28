@@ -29,7 +29,6 @@ function accountHeader(){
 function loginView(){
   const hosted = Cloud.enabled || !OFFLINE_WORKBOOK;
   if (Cloud.auth?.currentUser){
-    if (Cloud.previewProfile) return accountOverview(Cloud.previewProfile);
     const panel = Cloud.needsProfile ? profileForm(true, true) : `<div class="login-card"><h1>Opening your workspace</h1>${loadAccountStatus()}</div>`;
     return `<div class="public-site public-auth">${accountHeader()}<main id="main" tabindex="-1">${panel}</main>${publicFooter(true)}</div>`;
   }
@@ -44,17 +43,53 @@ function loginView(){
       <button class="btn" type="submit">Send reset link</button></form>
     <p class="auth-account-link"><a href="#login" data-act="authmode" data-v="login">Back to sign in</a></p></div>`;
   else panel = `<div class="login-card">
-    <div><h1 class="auth-title">Sign in</h1><p class="auth-intro">Use the email and password for your VolunteerHub account.</p></div>
+    <div><h1 class="auth-title">Sign in</h1><p class="auth-intro">Open your schedule, service hours, and community updates.</p></div>
     <form id="loginForm" class="stack" novalidate>
-      <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" maxlength="254" autocomplete="username" required></div>
-      <div class="field"><label for="li-pass">Password</label><input id="li-pass" name="password" type="password" autocomplete="current-password" maxlength="4096" required></div>
-      <p class="formerr" id="li-err" role="alert"></p><button class="btn" type="submit">Sign in</button>
+      <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="li-err"></div>
+      <div class="field"><label for="li-pass">Password</label><div class="password-control"><input id="li-pass" name="password" type="password" autocomplete="current-password" maxlength="4096" required aria-describedby="li-err"><button type="button" class="password-reveal" data-act="togglePassword" aria-controls="li-pass" aria-label="Show password">Show</button></div></div>
+      <p class="formerr" id="li-err" role="alert"></p><button class="btn auth-submit" type="submit">Sign in${icon("arrow")}</button>
     </form>
     ${hosted ? '<p class="auth-account-link"><a href="#reset" data-act="authmode" data-v="reset">Forgot password?</a></p>' : ""}
     <p class="auth-account-link">Volunteering? Open the link or scan the QR code from your coordinator. No account needed.</p>
     <p class="auth-account-link">Coordinating? <a href="#signup" data-act="authmode" data-v="signup">Create an account</a></p></div>`;
-  return `<div class="public-site public-auth">${publicHeader()}<main id="main" tabindex="-1">${loadAccountStatus()}${panel}</main>${publicFooter()}</div>`;
+  return `<div class="public-site public-auth auth-entry"><a class="pv-skip" href="#main">Skip to content</a>
+    <header class="public-header auth-masthead"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a><a class="auth-home-link" href="#home" data-act="authmode" data-v="landing">Back to home</a></header>
+    <main id="main" class="auth-spread" tabindex="-1"><div class="auth-form-panel">${loadAccountStatus()}${panel}</div>
+      <figure class="auth-scene" id="auth-scene">
+        <img src="images/pantry-shift.webp" width="1200" height="800" alt="Two volunteers pack boxes of fresh produce at a neighborhood food pantry.">
+        <video hidden muted playsinline loop preload="none" aria-hidden="true"></video>
+        <figcaption><span>Community food pantry</span><button type="button" data-act="sceneMotion" hidden>Pause motion</button></figcaption>
+      </figure>
+    </main>${publicFooter()}</div>`;
 }
+
+const scenePreference = matchMedia("(prefers-reduced-motion: reduce)");
+const sceneSize = matchMedia("(min-width: 761px)");
+let scenePaused = false;
+function updateAuthScene(){
+  const scene = document.getElementById("auth-scene");
+  if (!scene) return;
+  const video = scene.querySelector("video"), control = scene.querySelector("button");
+  const permitted = !OFFLINE_WORKBOOK && !scenePreference.matches && !navigator.connection?.saveData && sceneSize.matches;
+  control.hidden = true;
+  if (!permitted || ui.authMode !== "login" || scene.dataset.failed){
+    video.pause(); video.hidden = true; return;
+  }
+  if (!video.hasAttribute("src")){
+    video.src = "images/pantry-shift.mp4";
+    video.addEventListener("error", () => { scene.dataset.failed = "true"; video.hidden = true; control.hidden = true; }, {once:true});
+  }
+  control.hidden = false;
+  control.textContent = scenePaused ? "Play motion" : "Pause motion";
+  if (scenePaused || document.hidden){ video.pause(); return; }
+  video.muted = true;
+  video.play().then(() => { video.hidden = false; }, error => {
+    if (error.name === "NotAllowedError"){ scenePaused = true; control.textContent = "Play motion"; }
+  });
+}
+scenePreference.addEventListener("change", updateAuthScene);
+sceneSize.addEventListener("change", updateAuthScene);
+document.addEventListener("visibilitychange", updateAuthScene);
 
 // The illustrative schedule has no database references or actions that can change real records.
 let activityExamples;
@@ -90,15 +125,19 @@ function exampleActivity(role){
   </section>`;
 }
 
-function accountOverview(profile){
+function verificationPanel(profile){
   const coordinator = profile.role === "coordinator";
   const sent = Cloud.verificationSentUid === profile.id;
-  return `<div class="public-site account-overview">${accountHeader()}<main id="main" tabindex="-1">
-    <header class="account-welcome"><p>${esc(profile.name)}</p><h1>${coordinator ? "Coordinator workspace" : "Volunteer workspace"}</h1></header>
-    <section class="account-verification"><h2>Verify your email</h2>
+  return `<section class="account-verification"><h2>Verify your email</h2>
       <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to ${coordinator ? "open your organization’s records. An administrator approves new coordinators before they can manage volunteers." : "join shifts and record your own service hours."}`}</p>
       <div class="row"><button class="btn" data-act="resendVerification">${sent ? "Resend email" : "Send verification email"}</button>
       <button class="btn secondary" data-act="checkVerification">Check verification</button></div>
-    </section>
-    ${exampleActivity(profile.role)}</main>${publicFooter(true)}</div>`;
+    </section>`;
+}
+
+function accountOverview(profile){
+  return `<header class="account-welcome"><p>${esc(profile.name)}</p><h1>${profile.role === "coordinator" ? "Coordinator" : "Volunteer"} workspace</h1></header>
+    ${verificationPanel(profile)}
+    <p class="example-intro">Explore the example activity below, or choose a page to try the workspace.</p>
+    ${exampleActivity(profile.role)}`;
 }

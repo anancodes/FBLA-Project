@@ -27,8 +27,8 @@ const Cloud = {
   previewProfile:null, needsProfile:false, creatingProfile:false,
   clubEvents:new Map(), announcementParts:{general:[], targeted:[]},
   loadPhase:"", loadStatus:"", loadTimers:[], retryAt:0,
-  initialReads:null, pendingWrites:new Map(),
-  meSub:null, subs:[], roleKey:"", me:null,
+  authEpoch:0, pendingWrites:new Map(),
+  meSub:null, roleKey:"", me:null,
   data:{users:[], events:[], regs:[], announcements:[], notices:[], concerns:[], clubs:[], memberships:[], hourLogs:[], clubCodes:{}, invites:[]},
   parts:{coords:[], all:null},
   club:{key:"", subs:[], myM:[], myL:[], allM:null, allL:null, m:{}, l:{}},   // club data: yours + clubs you manage
@@ -94,42 +94,48 @@ const Cloud = {
     this.loadTimers.forEach(clearTimeout);
     this.loadStatus = "retry";
     this.loadDenied = err?.code === "permission-denied";
-    if (this.loadDenied) console.warn("VolunteerHub could not load", this.loadPhase, err?.code);
+    Sync.report("read", this.loadPhase === "profile" ? "profile" : "session", err || {code:"deadline-exceeded"});
     this.renderLoad();
   },
   retryLoad(){
     if (this.loadStatus !== "retry" || Date.now() < this.retryAt) return;
     this.retryAt = Date.now() + 3000;
     if (this.loadPhase === "session") return location.reload();
-    if (this.loadPhase === "workspace" && this.me) this.attach(this.me);
-    else this.onAuth(this.auth.currentUser);
+    this.onAuth(this.auth.currentUser);
     document.getElementById("page-title")?.focus({preventScroll:true});
     setTimeout(() => { if (this.loadStatus === "retry") this.renderLoad(); }, 3000);
   },
   async init(cfg){
-    try { firebase.initializeApp(cfg); } catch(e){ /* already started */ }
+    if (!firebase.apps?.length) firebase.initializeApp(cfg);
     if (window.FIREBASE_APP_CHECK_SITE_KEY){
       const provider = new firebase.appCheck.ReCaptchaEnterpriseProvider(window.FIREBASE_APP_CHECK_SITE_KEY);
       firebase.appCheck().activate(provider, true);
     }
     this.auth = firebase.auth(); this.fs = firebase.firestore();
+    // Long polling also works through school networks that buffer streaming responses.
+    if (!window.FIREBASE_EMULATOR && this.fs.settings) this.fs.settings({experimentalForceLongPolling:true});
     if (window.FIREBASE_EMULATOR) window.FIREBASE_EMULATOR(this.auth, this.fs);   // used only for testing
     // Guests have no password, so their pass must survive closing the tab. Everyone else signs in per tab.
     let guest = false; try { guest = localStorage.getItem(GUEST_FLAG) === "1"; } catch(e){}
     await this.auth.setPersistence(firebase.auth.Auth.Persistence[guest ? "LOCAL" : "SESSION"]);
     // Do not persist live personal records on a shared device. Clear the old version's cache when possible.
-    await this.fs.clearPersistence().catch(() => {});
+    await this.fs.clearPersistence().catch(err => Sync.report("cache", "service", err));
     // Only the published organization settings are public.
-    this.fs.doc("settings/org").onSnapshot(d => {
-      if (d.exists){ this.org = d.data(); state.org = Object.assign(this.emptyState().org, this.org); this.later(); }
-    }, () => {});
+    const applyOrg = data => {
+      this.org = data;
+      if (!this.previewProfile) state.org = this.emptyState().org;
+      this.later();
+    };
+    Sync.watch("settings", this.fs.doc("settings/org"), doc => applyOrg(doc.exists ? doc.data() : null), () => applyOrg(null));
     this.auth.onAuthStateChanged(user => this.onAuth(user), err => this.loadFailed(err));
   },
 
   /* ----- Signed in / signed out ----- */
-  onAuth(user){
+  async onAuth(user){
+    const epoch = ++this.authEpoch;
     this.ready = true;
     this.detach();
+    clearTimeout(this.profileProbe);
     if (this.meSub){ this.meSub(); this.meSub = null; }
     this.me = null; this.previewProfile = null; this.needsProfile = false; this.roleKey = ""; DB.live = false;
     this.pendingWrites = new Map();
@@ -139,7 +145,8 @@ const Cloud = {
     this.parts = {coords:[], all:null};
     closeModal(false);
     state = this.emptyState();
-    ui.tour = null;
+    Sync.history = []; Sync.lastReport.clear();
+    ui.tour = null; ui.newsSeen = ui.newNotices = null;
     ui.disclosures.clear();
     if (!user){ render(); return; }
     this.startLoad("profile");
@@ -147,13 +154,24 @@ const Cloud = {
     if (this.verificationUser){
       // Illustrative activity needs just the saved role. A short server request also works
       // on connections that delay Firestore's long-lived listener.
-      if (!this.creatingProfile) this.fs.runTransaction(tx => tx.get(ref)).then(snapshot => {
-        if (this.verificationUser === user && !this.previewProfile) this.showAccountProfile(user, snapshot.exists ? snapshot.data() : null);
-      }, error => { if (this.verificationUser === user && !this.previewProfile) this.loadFailed(error); });
+      this.fs.runTransaction(tx => tx.get(ref)).then(snapshot => {
+        if (this.authEpoch !== epoch || this.verificationUser !== user || this.previewProfile) return;
+        if (snapshot.exists || !this.creatingProfile) this.showAccountProfile(user, snapshot.exists ? snapshot.data() : null);
+      }, error => {
+        if (this.authEpoch === epoch && !this.previewProfile && !this.creatingProfile) this.loadFailed(error);
+      });
       return;
     }
-    this.meSub = ref.onSnapshot({includeMetadataChanges:true}, d => {
-      if (this.auth.currentUser?.uid !== user.uid || d.metadata.hasPendingWrites || (d.metadata.fromCache && this.online)) return;
+    if (!user.isAnonymous && user.getIdTokenResult){
+      try {
+        const token = await user.getIdTokenResult();
+        if (!token.claims.email_verified) await user.getIdToken(true);
+      } catch (err){ if (this.authEpoch === epoch) this.loadFailed(err); return; }
+      if (this.authEpoch !== epoch) return;
+    }
+    const receive = d => {
+      if (this.authEpoch !== epoch || this.auth.currentUser?.uid !== user.uid || d.metadata.hasPendingWrites || d.metadata.fromCache) return;
+      clearTimeout(this.profileProbe);
       if (!d.exists){
         if (this.me){
           if (this.deletingUid !== user.uid) this.logout().catch(err => this.loadFailed(err));
@@ -163,7 +181,14 @@ const Cloud = {
         return;
       }
       this.needsProfile = false;
-      const me = d.data(), key = `${me.role}|${!!me.verified}|${!!me.admin}`;
+      const record = d.data();
+      if (!["volunteer","coordinator"].includes(record.role)){
+        this.detach(); this.me = null; DB.live = false; state = this.emptyState(); closeModal(false);
+        this.startLoad("profile"); this.loadFailed({code:"invalid-profile"}); return;
+      }
+      const me = {...record, id:user.uid, email:user.email || record.email, name:record.name || "VolunteerHub member",
+        skills:Array.isArray(record.skills) ? record.skills : [], availability:Array.isArray(record.availability) ? record.availability : []};
+      const key = `${me.role}|${!!me.verified}|${!!me.admin}`;
       // A guest who added an email and verified it: switch the profile to that email (see firestore.rules).
       if (me.guest && !user.isAnonymous && user.emailVerified && user.email && !d.metadata.fromCache && !this.finishingGuest){
         this.finishingGuest = true;
@@ -179,35 +204,59 @@ const Cloud = {
         if (me.role === "coordinator" && !d.metadata.fromCache) this.ensureOrganizer(me).catch(err => this.loadError("organizer listing", err));
       }
       this.mergeUsers();
-    }, err => {
-      if (this.loadPhase === "profile") this.loadFailed(err);
-      else this.loadError("your profile", err);
+    };
+    this.meSub = ref.onSnapshot({includeMetadataChanges:true}, receive, err => {
+      if (this.authEpoch !== epoch) return;
+      clearTimeout(this.profileProbe);
+      this.detach(); this.me = null; DB.live = false; state = this.emptyState();
+      closeModal(false); this.startLoad("profile"); this.loadFailed(err);
     });
+    // Some networks buffer the streaming connection. An authenticated server transaction
+    // can establish the same profile first. Keep the listener for revocations and changes.
+    this.profileProbe = setTimeout(() => {
+      if (this.authEpoch !== epoch || this.me || this.needsProfile || this.loadStatus === "retry") return;
+      this.fs.runTransaction(tx => tx.get(ref)).then(snapshot => {
+        if (!this.me && !this.needsProfile && this.loadStatus !== "retry") receive(snapshot);
+      }, err => {
+        if (this.authEpoch === epoch && !this.me) Sync.report("read", "profile", err);
+      });
+    }, SLOW_LOADING_DELAY);
   },
 
   // Subscribe to what this person is allowed to see (matches firestore.rules).
   attach(me){
     this.detach();
     const fs = this.fs, coordLike = me.role === "coordinator" && (me.verified || me.admin);
-    this.initialReads = new Set();
-    this.startLoad("workspace");
-    const watch = (coll, query, onDocs) => {
-      this.initialReads.add(coll);
-      this.subs.push(query.onSnapshot({includeMetadataChanges:true}, snapshot => {
-        if (this.initialReads?.has(coll) && snapshot.metadata.fromCache && this.online) return;
-        const pending = this.pendingWrites.get(coll);
-        const previous = new Map(pending ? this.data[coll].map(record => [String(record.id), record]) : []);
-        const docs = snapshot.docs.map(doc => pending?.has(doc.id) && doc.metadata.hasPendingWrites
-          ? previous.get(doc.id) : doc.data()).filter(Boolean);
-        if (onDocs) onDocs(docs);
-        else { this.data[coll] = docs; this.apply(); }
-        this.finishRead(coll);
-      }, err => {
-        if (this.initialReads?.has(coll)) this.loadFailed(err);
-        else this.loadError(coll, err);
-      }));
+    this.clearLoad();
+    closeModal(false);
+    state = this.emptyState();
+    this.data = this.emptyState();
+    this.parts = {coords:[], all:null};
+    this.club = {key:"", myM:[], myL:[], allM:null, allL:null, m:{}, l:{}, subs:[]};
+    this.mergeUsers();
+    const watch = (key, query, onDocs) => {
+      const set = onDocs || (docs => { this.data[key] = docs; this.apply(); });
+      Sync.watch(key, query, snapshot => {
+        const pending = this.pendingWrites.get(key);
+        const previous = new Map(pending ? this.data[key].map(record => [String(record.id), record]) : []);
+        set(snapshot.docs.map(doc => pending?.has(doc.id) && doc.metadata.hasPendingWrites
+          ? previous.get(doc.id) : doc.data()).filter(Boolean));
+      }, () => set([]));
     };
-    watch("events", coordLike ? fs.collection("events") : fs.collection("events").where("clubId", "==", null));
+    // Only public events need the public organizer directory. Coordinators already have
+    // the authorized member directory. An empty organization needs neither lookup.
+    watch("events", coordLike ? fs.collection("events") : fs.collection("events").where("clubId","==",null), docs => {
+      this.data.events = docs;
+      if (!coordLike && docs.length && !Sync.feeds.has("organizers")){
+        watch("organizers", fs.collection("organizers").where("verified","==",true), organizers => {
+          this.parts.coords = organizers.map(doc => ({...doc, role:"coordinator"}));
+          this.mergeUsers();
+        });
+      } else if (!docs.length && Sync.feeds.has("organizers")){
+        Sync.remove("organizers"); this.parts.coords = []; this.mergeUsers();
+      }
+      this.apply();
+    });
     watch("regs", fs.collection("regs"));
     if (coordLike) watch("announcements", fs.collection("announcements"));
     else {
@@ -220,8 +269,6 @@ const Cloud = {
     // Clubs: everyone sees the list. Verified coordinators see all memberships and logged hours;
     // students see their own, plus everything for clubs they manage (see syncClubSubs).
     watch("clubs", fs.collection("clubs"));
-    const organizers = fs.collection("organizers");
-    watch("organizers", coordLike ? organizers : organizers.where("verified", "==", true), docs => { this.parts.coords = docs.map(doc => ({...doc, role:"coordinator"})); this.mergeUsers(); });
     const C = this.club; C.key = ""; C.allM = C.allL = null; C.myM = []; C.myL = [];
     if (coordLike){
       watch("memberships", fs.collection("memberships"), docs => { C.allM = docs; this.mergeClubs(); });
@@ -239,21 +286,10 @@ const Cloud = {
     else this.parts.all = null;
   },
   detach(){
-    this.subs.forEach(stop => stop());
-    this.subs = [];
-    this.initialReads = null;
-    this.stopClubSubs();
-    this.clubEvents.forEach(entry => entry.stop());
+    Sync.workspaceReset();
     this.clubEvents.clear();
+    this.stopClubSubs();
     this.announcementParts = {general:[], targeted:[]};
-  },
-
-  finishRead(key){
-    if (!this.initialReads?.delete(key) || this.initialReads.size) return;
-    this.initialReads = null;
-    this.clearLoad();
-    this.apply();
-    setTimeout(() => { if (!this.loadPhase) maybeStartTour(); }, 50);
   },
 
   mergeAnnouncements(part, docs){
@@ -265,30 +301,18 @@ const Cloud = {
 
   watchClubEvents(){
     const ids = new Set(this.club.myM.map(membership => membership.clubId));
-    if ([...ids].some(id => !this.clubEvents.has(id)) && !this.initialReads){
-      this.initialReads = new Set();
-      this.startLoad("workspace");
-    }
     for (const id of ids){
       if (this.clubEvents.has(id)) continue;
-      const key = `club-events:${id}`, entry = {docs:[], stop:null};
-      this.initialReads?.add(key);
-      entry.stop = this.fs.collection("events").where("clubId", "==", id).onSnapshot({includeMetadataChanges:true}, snapshot => {
-        if (this.initialReads?.has(key) && snapshot.metadata.fromCache && this.online) return;
-        entry.docs = snapshot.docs.map(doc => doc.data());
-        this.finishRead(key);
-        this.apply();
-      }, error => {
-        if (this.initialReads?.has(key)) this.loadFailed(error);
-        else this.loadError("club events", error);
-      });
+      const entry = {docs:[]};
       this.clubEvents.set(id, entry);
+      const set = docs => { entry.docs = docs; this.apply(); };
+      Sync.watch(`clubEvents:${id}`, this.fs.collection("events").where("clubId", "==", id),
+        snapshot => set(snapshot.docs.map(doc => doc.data())), () => set([]));
     }
-    for (const [id, entry] of this.clubEvents){
+    for (const id of this.clubEvents.keys()){
       if (ids.has(id)) continue;
-      entry.stop();
+      Sync.remove(`clubEvents:${id}`);
       this.clubEvents.delete(id);
-      this.finishRead(`club-events:${id}`);
     }
   },
 
@@ -314,12 +338,28 @@ const Cloud = {
     state.memberships = this.data.memberships;
     state.hourLogs = this.data.hourLogs;
     ids.forEach(id => {
-      if (!C.allM) C.subs.push(this.fs.collection("memberships").where("clubId", "==", id).onSnapshot(s => { C.m[id] = s.docs.map(d => d.data()); this.mergeClubs(); }, e => this.loadError("club members", e)));
-      if (!C.allL) C.subs.push(this.fs.collection("hourLogs").where("clubId", "==", id).onSnapshot(s => { C.l[id] = s.docs.map(d => d.data()); this.mergeClubs(); }, e => this.loadError("club hours", e)));
-      C.subs.push(this.fs.collection("clubSecrets").doc(String(id)).onSnapshot(d => { if (d.exists){ this.data.clubCodes[id] = d.data().code; this.apply(); } }, () => {}));
+      const watch = (type, ref, receive, clear) => {
+        const key = type + ":" + id;
+        C.subs.push(key);
+        Sync.watch(key, ref, receive, clear);
+      };
+      if (!DB.isVerifiedCoordinator(this.me)){
+        for (const [type, collection, target] of [["clubMembers","memberships",C.m],["clubHours","hourLogs",C.l]]){
+          const set = docs => { target[id] = docs; this.mergeClubs(); };
+          watch(type, this.fs.collection(collection).where("clubId","==",id),
+            snapshot => set(snapshot.docs.map(doc => doc.data())), () => set([]));
+        }
+      }
+      const setCode = code => {
+        if (code) this.data.clubCodes[id] = code;
+        else delete this.data.clubCodes[id];
+        this.apply();
+      };
+      watch("clubCodes", this.fs.collection("clubSecrets").doc(String(id)),
+        doc => setCode(doc.exists && doc.data().code), () => setCode(null));
     });
   },
-  stopClubSubs(){ const C = this.club; C.subs.forEach(stop => stop()); C.subs = []; C.m = {}; C.l = {}; C.key = ""; },
+  stopClubSubs(){ const C = this.club; C.subs.forEach(key => Sync.remove(key)); C.subs = []; C.m = {}; C.l = {}; C.key = ""; },
   mergeUsers(){
     const list = (this.parts.all || this.parts.coords).filter(u => !this.me || u.id !== this.me.id);
     this.data.users = this.me ? [this.me, ...list] : list;
@@ -348,7 +388,7 @@ const Cloud = {
   //  2. If a spot opened while someone was offline, fill it from the waitlist.
   // Volunteers can only change their own sign-ups; managers can change any for their events.
   autoPromote(){
-    if (!DB.live || !this.online || this.loadPhase || this.pendingWrites.size || this.promoting || !currentUser()) return;
+    if (!DB.live || !this.online || this.loadPhase || Sync.outstanding(requiredFeeds("shifts")).length || this.pendingWrites.size || this.promoting || !currentUser()) return;
     this.promoting = true;
     try {
       const upcoming = state.events.filter(e => e.date >= TODAY);
@@ -367,11 +407,14 @@ const Cloud = {
       else batch.update(ref, clean(fields));
     }
     const writes = this.pendingWrites;
-    const pending = writes.get(coll) || new Set();
-    for (const {id} of changes) pending.add(String(id));
+    const pending = writes.get(coll) || new Map();
+    for (const {id} of changes) pending.set(String(id), (pending.get(String(id)) || 0) + 1);
     writes.set(coll, pending);
-    return batch.commit().finally(() => {
-      for (const {id} of changes) pending.delete(String(id));
+    return batch.commit().catch(err => { Sync.report("write", coll, err); throw err; }).finally(() => {
+      for (const {id} of changes){
+        const key = String(id), count = pending.get(key) - 1;
+        if (count) pending.set(key, count); else pending.delete(key);
+      }
       if (!pending.size) writes.delete(coll);
     });
   },
@@ -380,11 +423,18 @@ const Cloud = {
     if (coll === "regs") data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
     return data;
   },
-  write(promise){ promise.catch(err => toast(`That change didn't save: ${this.friendly(err)}`, "bad")); },
-  set(coll, obj){ this.write(this.fs.collection(coll).doc(String(obj.id)).set(this.writeData(coll, obj))); },
-  update(coll, id, fields){ this.write(this.fs.collection(coll).doc(String(id)).update(clean(fields))); },
-  remove(coll, id){ this.write(this.fs.collection(coll).doc(String(id)).delete()); },
-  setOrg(org){ this.write(this.fs.doc("settings/org").set(clean(org))); },
+  write(coll, promise){
+    const epoch = this.authEpoch;
+    promise.catch(err => {
+      if (this.authEpoch !== epoch) return;
+      Sync.report("write", coll, err);
+      toast(`That change didn't save. ${this.friendly(err)}`, "bad");
+    });
+  },
+  set(coll, obj){ this.write(coll, this.fs.collection(coll).doc(String(obj.id)).set(this.writeData(coll, obj))); },
+  update(coll, id, fields){ this.write(coll, this.fs.collection(coll).doc(String(id)).update(clean(fields))); },
+  remove(coll, id){ this.write(coll, this.fs.collection(coll).doc(String(id)).delete()); },
+  setOrg(org){ return this.fs.doc("settings/org").set(clean(org)); },
   // Join codes: clubSecrets shows managers the code; joinCodes lets members look one up.
   createClub(club, adviser, code){
     const batch = this.fs.batch();
@@ -452,6 +502,14 @@ const Cloud = {
   showAccountProfile(user, profile){
     if (this.auth.currentUser?.uid !== user.uid || this.auth.currentUser.emailVerified) return;
     this.verificationUser = user;
+    if (profile && !this.previewProfile){
+      // Examples live only in memory. All Firebase writes require DB.live.
+      state = seed();
+      state.prefs = loadPrefs();
+      const example = state.users.find(record => record.role === profile.role);
+      state.session.userId = example.id;
+      example.toured = true;
+    }
     this.previewProfile = profile?.guest ? {...profile, email:user.email} : profile;   // a guest adding an email
     this.needsProfile = !profile;
     this.clearLoad(); render();
@@ -575,11 +633,8 @@ const Cloud = {
     return map[code] || "VolunteerHub couldn't complete the request. Please try again.";
   },
   loadError(what, err){
-    console.warn("Couldn't load", what, err?.code);
-    if (err && err.code === "permission-denied") toast(`Couldn't load ${what}. The database rules may need updating (see SETUP-FIREBASE.md).`, "bad");
+    Sync.report("read", what === "organizer listing" ? "organizers" : what, err);
+    if (what === "organizer listing") toast("Your public organizer listing could not be updated.", "bad");
   },
-  showSync(){
-    const el = document.getElementById("sync-status");
-    if (el && !this.loadPhase){ el.textContent = this.online ? "Connected" : "Offline: changes will sync when you reconnect"; el.className = `pill ${this.online ? "good" : "warn"}`; }
-  },
+  showSync(){ this.later(); },
 };

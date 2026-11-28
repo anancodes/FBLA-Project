@@ -18,7 +18,8 @@ function operationKey(button){
     if (["loginForm", "signupForm", "resetForm", "completeProfileForm", "guestForm"].includes(id)) return "auth";
     if (id === "guestUpgradeForm") return "guest-upgrade";
     if (id === "joinForm") return "join-club";
-    if (id === "clubForm" && !dataset.id) return "create-club";
+    if (id === "clubForm") return dataset.id ? "edit-club" : "create-club";
+    if (["profileForm","annForm","concernForm","logForm","orgForm"].includes(id)) return id;
     if (id === "deleteAccountForm") return "delete-account";
     if (id === "eventForm") return `event:${dataset.id || "new"}`;
     if (id === "walkinForm") return `attendance:${ui.ciEvent}`;
@@ -105,6 +106,7 @@ async function runPending(key, label, trigger, request, succeeded, failed){
       authRetryAt = Date.now() + AUTH_RETRY_DELAY;
       setTimeout(syncPendingControls, AUTH_RETRY_DELAY);
     }
+    if (Cloud.enabled && err?.code && !["auth/email-not-verified","auth/verification-cooldown"].includes(err.code)) Sync.report(key === "auth" || key === "verify-email" ? "auth" : "write", key === "auth" || key === "verify-email" ? "profile" : "service", err);
     if (stillHere()) failed(err);
     return false;
   } finally {
@@ -149,22 +151,39 @@ function loadAccountStatus(){
   </div>`;
 }
 
-function workspaceLoading(u, title){
-  const failed = Cloud.loadStatus === "retry";
-  const subject = ({find:"volunteer opportunities", shifts:"your schedule", hours:"your service hours", clubs:"your clubs",
-    news:"your inbox", events:"events", checkin:"the check-in roster", volunteers:"the volunteer directory", manage:"club records",
-    organizers:"organizer records", reports:"report data", settings:"organization settings", profile:"your profile",
-  })[ui.view] || (u.role === "volunteer" ? "your shifts and service hours" : "your events and volunteer records");
-  const message = failed
-    ? Cloud.loadDenied ? "VolunteerHub couldn't access these records. Contact your administrator for help."
-      : `VolunteerHub couldn't load ${subject}. Check your connection and try again.`
-    : Cloud.loadStatus === "slow" ? `Still loading ${subject}. Check your connection if the wait continues.`
-      : `Loading ${subject}…`;
-  return `<section class="workspace-load">
-    <h1>${esc(title)}</h1>
-    <p class="load-status" ${Cloud.loadStatus === "starting" ? "hidden" : ""}>${message}</p>
-    ${failed ? retryLoadButton() : `<div class="load-skeleton" aria-hidden="true" ${Cloud.loadStatus === "starting" ? "hidden" : ""}>
-      ${Array.from({length:3}, () => '<div class="load-skeleton-row"><span></span><div><span></span><span></span></div></div>').join("")}
-    </div>`}
-  </section>`;
+function workspaceLoading(u, title, missing){
+  return `<section class="workspace-load"><h1>${esc(title)}</h1>${feedFeedback(missing)}</section>`;
+}
+
+function feedFeedback(missing){
+  const types = [...new Set(missing.map(feed => Sync.type(feed.key)))].join(",");
+  const failed = missing.filter(feed => Sync.failed(feed));
+  const labels = [...new Set((failed.length ? failed : missing).map(f => feedLabels[Sync.type(f.key)]))].join(", ");
+  const slow = missing.some(feed => feed.status === "slow");
+  const message = failed.length ? `Couldn’t load ${labels}. You can keep using other pages.`
+    : `${slow ? "Still loading" : "Loading"} ${labels}…`;
+  return `<div class="record-feedback"><p class="load-status">${esc(message)}</p>
+    ${failed.length ? `<div class="row"><button class="btn secondary" data-act="retryFeeds" data-v="${esc(types)}">Try again</button><button class="linkbtn" data-act="syncDetails">View sync details</button></div>` : `<div class="load-skeleton" aria-hidden="true">
+      ${Array.from({length:3}, () => '<div class="load-skeleton-row"><span></span><div><span></span><span></span></div></div>').join("")}</div>`}
+  </div>`;
+}
+
+function syncDetails(){
+  const outstanding = Sync.outstanding();
+  const labels = [...new Set(outstanding.map(f => feedLabels[Sync.type(f.key)]))];
+  return `<div class="spread"><h2>Sync details</h2><button class="btn secondary sm" data-act="close">Close</button></div>
+    <p>${labels.length ? "Waiting for " + esc(labels.join(", ")) + "." : "Your workspace is up to date."}</p>
+    ${Sync.history.length ? `<ul class="sync-log">${Sync.history.map(entry => `<li><time>${esc(new Date(entry.time).toLocaleTimeString())}</time> · ${esc(feedLabels[entry.collection] || entry.collection)} · ${esc(entry.operation)} · <code>${esc(entry.code)}</code></li>`).join("")}</ul>` : ""}
+    ${outstanding.some(feed => Sync.failed(feed)) ? '<button class="btn" data-act="retryAllFeeds">Retry unavailable records</button>' : ""}`;
+}
+
+// Keep submitted values available when a live write fails, and confirm only acknowledged records.
+function saveFormRecord(form, coll, change, label, done){
+  if (DB.live){
+    return runPending(form.id, label, form.querySelector('[type="submit"]'), () => DB.commit(coll,[change]), done,
+      error => toast("Couldn’t save this change. " + Cloud.friendly(error), "bad"));
+  }
+  if (change.record) DB.add(coll, change.record);
+  else DB.update(coll,state[coll].find(record => record.id === change.id),change.fields);
+  done();
 }

@@ -26,7 +26,7 @@ function render(){
     ui.view = ui.requestedRoute;
     if (!Cloud.loadPhase) ui.requestedRoute = null;
   }
-  if (confirmation && (confirmation.userId !== u?.id || confirmation.view !== ui.view || (DB.live && Cloud.loadPhase === "workspace"))) closeConfirmation(false);
+  if (confirmation && (confirmation.userId !== u?.id || confirmation.view !== ui.view)) closeConfirmation(false);
   GmailAlerts.observe(u);
   const previousViewKey = ui.renderKey;
   const displayWasOpen = Boolean(activeDisplaySettings());
@@ -38,21 +38,26 @@ function render(){
   // Keep anything typed into a form (live updates from other devices redraw the screen)
   const typed = [...document.querySelectorAll("#app form [id]")].filter(el => !el.dataset.filter && "value" in el && el.form && el.form.id !== ui.justSubmitted)
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+  const scene = document.getElementById("auth-scene");
+  const reveal = document.getElementById("li-pass")?.type === "text";
   $("#app").innerHTML = u ? shell(u) : loginView();
+  if (scene && document.getElementById("auth-scene")) document.getElementById("auth-scene").replaceWith(scene);
+  if (reveal && document.getElementById("li-pass")) handlers.togglePassword();
+  updateAuthScene();
   document.body.classList.add("open-agenda");
   document.body.classList.toggle("public-view",!u);
   if (u && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
   const pageTitle = $("#main h1"); if (pageTitle){ pageTitle.id = "page-title"; pageTitle.tabIndex = -1; }
   document.title = pageTitle ? `${pageTitle.textContent} | VolunteerHub` : "VolunteerHub";
-  if (Cloud.previewProfile) setPageURL("dashboard",true);
   const openingWorkspace = (DB.live || Cloud.previewProfile) && ui.renderKey?.startsWith("auth:") && !Cloud.loadPhase;
   ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.previewProfile ? `${Cloud.previewProfile.id}:activity` : `auth:${ui.authMode}`;
-  const keepDisplayOpen = displayWasOpen && previousViewKey === ui.renderKey && !(DB.live && Cloud.loadPhase === "workspace");
+  const keepDisplayOpen = displayWasOpen && previousViewKey === ui.renderKey;
   document.querySelectorAll("#app details[id]").forEach(el => { if (ui.disclosures.has(`${ui.renderKey}:${el.id}`)) el.open = true; });
   ui.expandClub = null;
   typed.forEach(([id, v]) => { const el = document.getElementById(id); if (!el) return; if (typeof v === "boolean") el.checked = v; else el.value = v; });
   // Keep an open event pop-up in sync (e.g. it shows "You're signed up" right after signing up).
   const m = $("#modal .modal");
+  if (m && ui.modalEvent && !eventById(ui.modalEvent)) closeModal(false);
   if (m && ui.modalEvent && eventById(ui.modalEvent) && u){
     const hadFocus = m.contains(a);
     const detailsOpen = m.querySelector(".event-details")?.open;
@@ -115,7 +120,6 @@ document.addEventListener("click", ev => {
   const el = ev.target.closest("[data-act]");
   if (!el || el.disabled) return;
   if ($("#action-confirmation").open && !el.closest("#action-confirmation")){ ev.preventDefault(); return; }
-  if (Cloud.loadPhase === "workspace" && DB.live && !["retryLoad","logout"].includes(el.dataset.act)){ ev.preventDefault(); return; }
   if (actionBlocked(el)){ ev.preventDefault(); return; }
   if (el.tagName === "A" && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button !== 0)) return;
   const act = el.dataset.act;
@@ -157,7 +161,6 @@ document.addEventListener("change", ev => {
 document.addEventListener("submit", ev => {
   const form = ev.target; ev.preventDefault();
   if ($("#action-confirmation").open) return;
-  if (Cloud.loadPhase === "workspace" && DB.live) return;
   if (actionBlocked(form.querySelector('button[type="submit"]'))) return;
   ui.justSubmitted = form.id;                      // a saved form starts fresh instead of keeping old text
   try { handleSubmit(form); } finally { ui.justSubmitted = null; }

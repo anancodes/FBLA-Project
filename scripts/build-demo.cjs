@@ -20,6 +20,7 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (_,url) => {
   const file = url.split("?")[0];
   let source = file === "js/firebase-config.js" ? "window.FIREBASE_CONFIG = {}; window.VH_OFFLINE_WORKBOOK = true;" : read(file);
   if (file === "js/views/landing.js") source = source.replace("images/community-garden.webp", asset("images/community-garden.webp","image/webp"));
+  if (file === "js/views/auth.js") source = source.replace("images/pantry-shift.webp", asset("images/pantry-shift.webp","image/webp"));
   source = source.replace(/<\/script/gi, "<\\/script").replace(/\r\n/g, "\n");
   hashes.push("'sha256-" + createHash("sha256").update(source).digest("base64") + "'");
   return "<script>" + source + "</script>";

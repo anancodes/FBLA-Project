@@ -48,6 +48,8 @@ test('keyboard users can skip navigation, enter sign-in and recover from missing
   await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.id),'li-email');
   await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.id),'li-pass');
   await p.keyboard.press('Tab');await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#li-pass').getAttribute('type'),'text');
+  await p.keyboard.press('Tab');await p.keyboard.press('Enter');
   assert.match(await p.locator('#li-err').textContent(),/Enter your email and password/);
   await p.locator('#li-email').fill('maya.chen@example.org');await p.locator('#li-pass').fill('demo1234');
   await p.locator('#loginForm [type="submit"]').click();

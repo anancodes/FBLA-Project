@@ -397,7 +397,8 @@ test("a refused profile save keeps the draft and confirms only a successful retr
   await page.evaluate(initialRecords,"volunteer");
   await page.locator('.pv-profile').click();
   const name = page.locator("#p-name"), submit = page.getByRole("button",{name:"Save profile"});
-  await name.fill("River Morgan"); await submit.click(); await submit.dispatchEvent("click");
+  await name.fill("River Morgan"); await submit.click();
+  await page.locator('#profileForm button[type="submit"]').dispatchEvent("click");
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),1);
   assert.notEqual(await page.evaluate(() => currentUser().name),"River Morgan");
   await page.evaluate(() => firebaseMock.batches[0].reject({code:"permission-denied"}));

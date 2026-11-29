@@ -183,10 +183,12 @@ test('the canvas paints exact frames at both ends, across the cut and on reversa
 test('reduced motion and data saver show the poster and skip the film download and scroll runway',async t=>{
   for (const setting of ['reduced','saveData']){
     const page = await helper.page(t,{reducedMotion:setting==='reduced'?'reduce':'no-preference'});
+    const home = page.url();
+    await page.goto('about:blank');
     if (setting==='saveData') await page.addInitScript(()=>Object.defineProperty(navigator.connection,'saveData',{value:true}));
     let downloads = 0;
     page.on('request',req=>{ if(/frames\/frame_(?!0001)\d{4}\.webp/.test(req.url())) downloads++; });
-    await page.reload();
+    await page.goto(home);
     await page.locator('.portal-film img').waitFor();
     const track = await page.locator('.portal-track').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
     assert.equal(track.height,stage.height);

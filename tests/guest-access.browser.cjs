@@ -164,8 +164,8 @@ test('live guests sign in anonymously, keep the pass in this browser, and skip e
   assert.equal(record.email, ''); assert.equal(record.guest, true); assert.equal(record.invite, 'LIVEINVITE23'); assert.equal(record.role, 'volunteer');
   assert.deepEqual(await p.evaluate(() => guestMock.auth.persistence), ['session','local']);
   assert.equal(await p.evaluate(() => localStorage.getItem('volunteerhub-guest')), '1');
-  await p.waitForFunction(() => Cloud.loadPhase === 'workspace'); await p.evaluate(() => guestMock.pushAll());
-  await p.waitForFunction(() => !Cloud.loadPhase && currentUser()?.guest);
+  await p.waitForFunction(() => DB.live && Sync.feeds.has('regs')); await p.evaluate(() => guestMock.pushAll());
+  await p.waitForFunction(() => !Sync.outstanding(requiredFeeds('dashboard','volunteer')).length && currentUser()?.guest);
   assert.equal(await p.locator('text=Verify your email').count(), 0);
   assert.match(await p.locator('.pv-footer-data').textContent(), /Guest pass on this browser/);
   // Signing out warns first, then clears the saved pass.

@@ -24,7 +24,6 @@ const Sync = {
     feed.stop?.();
     clearTimeout(feed.timer);
     feed.status = "loading";
-    feed.since = Date.now();
     feed.timer = setTimeout(() => {
       if (feed.attempt !== attempt) return;
       feed.status = "slow";
@@ -36,15 +35,7 @@ const Sync = {
         Cloud.later();
       }, LOAD_RECOVERY_DELAY - SLOW_LOADING_DELAY);
     }, SLOW_LOADING_DELAY);
-    feed.stop = feed.reference.onSnapshot({includeMetadataChanges:true}, snapshot => {
-      if (feed.attempt !== attempt) return;
-      // An empty cache snapshot cannot establish that the organization has no records.
-      if (snapshot.metadata.fromCache && feed.status !== "ready") return;
-      clearTimeout(feed.timer);
-      feed.status = "ready";
-      feed.receive(snapshot);
-      Cloud.later();
-    }, error => {
+    const fail = error => {
       if (feed.attempt !== attempt) return;
       clearTimeout(feed.timer);
       feed.attempt = null;
@@ -55,7 +46,17 @@ const Sync = {
       }
       feed.clear();  // discard records when the server withdraws access
       Cloud.later();
-    });
+    };
+    feed.stop = feed.reference.onSnapshot({includeMetadataChanges:true}, snapshot => {
+      if (feed.attempt !== attempt) return;
+      // An empty cache snapshot cannot establish that the organization has no records.
+      if (snapshot.metadata.fromCache && feed.status !== "ready") return;
+      clearTimeout(feed.timer);
+      feed.status = "ready";
+      try { feed.receive(snapshot); }
+      catch { fail({code:"data-loss"}); return; }
+      Cloud.later();
+    }, fail);
   },
   remove(key){
     const feed = this.feeds.get(key);

@@ -391,3 +391,21 @@ test("sign-in plays and pauses its local film and respects a change to reduced m
   await page.reload();
   assert.equal(await page.locator(".auth-scene video").getAttribute("src"),null);
 });
+
+test("a refused profile save keeps the draft and confirms only a successful retry", async t => {
+  const page = await livePage(t);
+  await page.evaluate(initialRecords,"volunteer");
+  await page.locator('.pv-profile').click();
+  const name = page.locator("#p-name"), submit = page.getByRole("button",{name:"Save profile"});
+  await name.fill("River Morgan"); await submit.click(); await submit.dispatchEvent("click");
+  assert.equal(await page.evaluate(() => firebaseMock.batches.length),1);
+  assert.notEqual(await page.evaluate(() => currentUser().name),"River Morgan");
+  await page.evaluate(() => firebaseMock.batches[0].reject({code:"permission-denied"}));
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Couldn’t save"));
+  assert.equal(await name.inputValue(),"River Morgan");
+  assert.doesNotMatch(await page.locator("#toast").textContent(),/Profile saved/);
+  await submit.click();
+  await page.evaluate(() => firebaseMock.batches[1].resolve());
+  await page.waitForFunction(() => currentUser().name === "River Morgan");
+  assert.match(await page.locator("#toast").textContent(),/Profile saved/);
+});

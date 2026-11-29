@@ -60,3 +60,25 @@ Volunteers don't need accounts. A verified coordinator opens **People & clubs �
 - **Cost:** The browser demo has no hosting-service dependency. Live Firestore use is subject to Firebase quotas, and scheduled Gmail alerts require a billing-enabled project.
 - **Competition day:** use the separately packaged offline workbook when an internet connection is unavailable. The online sign-in requires Firebase.
 - **Who can see what:** volunteers' phone numbers, ZIP codes, and emergency contacts are visible only to themselves and verified coordinators. Verified coordinators and authorized club managers can mark attendance. Only site admins can verify organizers or change organization settings. `firestore.rules` has the details.
+
+## Account and data synchronization
+
+The hosted client uses Firebase Authentication and Cloud Firestore. Registration creates the email sign-in, then a Firestore transaction reads or creates `users/{uid}`. A second tab or a retried registration keeps the saved role. An interrupted setup resumes at **Finish your profile**. Returning users open their own server-confirmed profile before the app starts any shared collection queries.
+
+Before email verification, both roles can navigate and interact with the original fictional records in memory. Verification refreshes the ID token and opens a new workspace for the authenticated UID. The production account profile and the fictional records have separate lifetimes.
+
+| Area | Firebase access and verification |
+| --- | --- |
+| Home, Opportunities, My schedule | Public shifts use an explicit null club ID. Membership adds each authorized club’s shifts. Shift registrations supply capacity and attendance. A public event triggers a read of verified public organizers. Booking waits for the required records. |
+| Hours & clubs | Volunteers read their own memberships and logs. Club managers also subscribe to their authorized rosters, service records, and join codes. Club creation and code rotation commit related records atomically. |
+| Inbox | Members receive general announcements, their targeted announcements, and their personal notices. Verified coordinators can publish announcements. The private member directory is restricted to approved coordinators. |
+| Profiles, settings and concerns | An account can read its own profile before verification. Public organization settings can be absent. Profile edits, reports of concerns, and settings edits show success after server acknowledgement. |
+| Session changes | Sign-out and role changes dispose old subscriptions and discard protected data. A terminal read error clears the affected records. A fresh authorized subscription is required to restore them. |
+
+Each page tracks its own required subscriptions. A successful empty server result renders the empty state. Pending results show loading feedback. A terminal error or a timed-out read offers retry. **Help → View sync details** lists affected record types and recent Firebase error codes. Retrying reopens only failed or timed-out subscriptions.
+
+The browser logs sanitized request failures and sends a custom `workspace_request_failure` trace to Firebase Performance Monitoring when the SDK is available. Its `failures` metric and `operation`, `collection`, and `code` attributes can be inspected in the project's Performance dashboard. The local history holds at most 20 entries for the current session. User IDs, email addresses and document contents are excluded from the diagnostic fields.
+
+The account browser suite exercises both roles, interrupted profile setup, verification, a shift booking and a returning session against the Auth and Firestore emulators. The rules suite exercises permitted and denied reads and writes. The loading suite exercises a denied initial query, access lost after success, an empty cache, a timeout, and selective retry. The app uses no Realtime Database client.
+
+Guest links use an authorized invite or club code before an anonymous profile can be written. Coordinators subscribe only to the invites they created. The Gmail connector and scheduled hour checks run in Firebase Functions. The emulator tests exercise admin consent, disconnect, both recipients, deduplication, and a retry with a simulated Gmail transport.

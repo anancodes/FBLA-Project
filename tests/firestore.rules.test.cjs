@@ -257,8 +257,8 @@ test("guests sign up for shifts, join clubs and log hours, but get no coordinato
   await assertFails(updateDoc(ref(db,"users/guest"),{guest:false}));
   await assertFails(updateDoc(ref(db,"users/guest"),{role:"coordinator"}));
   await assertSucceeds(setDoc(ref(db,"memberships/5_guest"),{id:"5_guest",clubId:5,userId:"guest",role:"member",
-    name:"Riley Guest",email:"",joinedAt:today,code:"NHS-ABC234DEF567"}));
-  await assertSucceeds(setDoc(ref(db,"hourLogs/70"),{id:70,clubId:5,userId:"guest",name:"Riley Guest",date:today,hours:2,
+    name:"Riley Q. Guest",email:"",joinedAt:today,code:"NHS-ABC234DEF567"}));
+  await assertSucceeds(setDoc(ref(db,"hourLogs/70"),{id:70,clubId:5,userId:"guest",name:"Riley Q. Guest",date:today,hours:2,
     place:"City food bank",activity:"Sorted canned food donations.",supervisor:"Dana Whitfield",contact:"dana@example.org",status:"pending",at:now}));
   await assertFails(getDocs(collection(db,"users")));
   await assertFails(getDoc(ref(db,"users/volunteer")));

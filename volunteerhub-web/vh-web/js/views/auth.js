@@ -56,7 +56,7 @@ function loginView(){
     <header class="public-header auth-masthead"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a><a class="auth-home-link" href="#home" data-act="authmode" data-v="landing">Back to home</a></header>
     <main id="main" class="auth-spread" tabindex="-1"><div class="auth-form-panel">${loadAccountStatus()}${panel}</div>
       <figure class="auth-scene" id="auth-scene">
-        <img src="images/pantry-shift.webp" width="1200" height="800" alt="Two volunteers pack boxes of fresh produce at a neighborhood food pantry.">
+        <img src="images/pantry-shift.webp" width="1200" height="900" alt="Two volunteers pack boxes of fresh produce at a neighborhood food pantry.">
         <video hidden muted playsinline loop preload="none" aria-hidden="true"></video>
         <figcaption><span>Community food pantry</span><button type="button" data-act="sceneMotion" hidden>Pause motion</button></figcaption>
       </figure>

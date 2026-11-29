@@ -146,7 +146,7 @@ function loadAccountStatus(){
       : profile ? "Opening your VolunteerHub profile…" : "Connecting to VolunteerHub sign-in…";
   return `<div class="load-account">
     <p class="load-status" ${Cloud.loadStatus === "starting" ? "hidden" : ""}>${message}</p>
-    ${failed ? `<div class="row">${retryLoadButton()}` +
+    ${failed ? `<div class="row">${retryLoadButton()}<button class="linkbtn" data-act="syncDetails">View sync details</button>` +
       (profile ? '<button class="linkbtn" data-act="cloudSignOut">Sign out</button>' : "") + '</div>' : ""}
   </div>`;
 }
@@ -172,7 +172,7 @@ function syncDetails(){
   const outstanding = Sync.outstanding();
   const labels = [...new Set(outstanding.map(f => feedLabels[Sync.type(f.key)]))];
   return `<div class="spread"><h2>Sync details</h2><button class="btn secondary sm" data-act="close">Close</button></div>
-    <p>${labels.length ? "Waiting for " + esc(labels.join(", ")) + "." : "Your workspace is up to date."}</p>
+    <p>${labels.length ? "Waiting for " + esc(labels.join(", ")) + "." : Cloud.loadPhase ? "Your account connection is waiting for a successful response." : "Your workspace is up to date."}</p>
     ${Sync.history.length ? `<ul class="sync-log">${Sync.history.map(entry => `<li><time>${esc(new Date(entry.time).toLocaleTimeString())}</time> · ${esc(feedLabels[entry.collection] || entry.collection)} · ${esc(entry.operation)} · <code>${esc(entry.code)}</code></li>`).join("")}</ul>` : ""}
     ${outstanding.some(feed => Sync.failed(feed)) ? '<button class="btn" data-act="retryAllFeeds">Retry unavailable records</button>' : ""}`;
 }

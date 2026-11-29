@@ -38,11 +38,15 @@ function render(){
   // Keep anything typed into a form (live updates from other devices redraw the screen)
   const typed = [...document.querySelectorAll("#app form [id]")].filter(el => !el.dataset.filter && "value" in el && el.form && el.form.id !== ui.justSubmitted)
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+  const portal = document.querySelector(".portal-track");
   const scene = document.getElementById("auth-scene");
   const reveal = document.getElementById("li-pass")?.type === "text";
   $("#app").innerHTML = u ? shell(u) : loginView();
   if (scene && document.getElementById("auth-scene")) document.getElementById("auth-scene").replaceWith(scene);
   if (reveal && document.getElementById("li-pass")) handlers.togglePassword();
+  const nextPortal = document.querySelector(".portal-track");
+  if (portal && nextPortal) nextPortal.replaceWith(portal);
+  updateLandingMotion(document.querySelector(".landing-page"));
   updateAuthScene();
   document.body.classList.add("open-agenda");
   document.body.classList.toggle("public-view",!u);

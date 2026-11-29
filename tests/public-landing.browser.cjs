@@ -89,7 +89,8 @@ test('public pages remain readable across sizes, themes and a missing hero image
   await p.setViewportSize({width:320,height:1000});
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Enlarged text and high contrast');
   assert.equal(await p.locator('main img').count(),1,'One photographic scene');
-  await p.route('**/images/community-garden.webp',r=>r.abort());
+  await p.route('**/images/pantry-shift.webp',r=>r.abort());
+  await p.route('**/images/pantry-scroll.mp4',r=>r.abort());
   await p.goto(p.url().split('#')[0]+'#home');await p.reload();
   assert.equal(await p.locator('.landing-actions a[href="#login"]').isVisible(),true);
   await p.locator('.landing-actions a[href="#login"]').click();assert.equal(await p.locator('#li-email').isVisible(),true);
@@ -136,4 +137,52 @@ test('a hosted page with unavailable Firebase keeps old browser sessions signed 
   assert.equal(await p.locator('#loginForm [type="submit"]').isDisabled(),true);
   assert.match(await p.locator('.load-status').textContent(),/Sign-in is unavailable/);
   assert.equal(await p.locator('.rail,[data-act="demo"]').count(),0);
+});
+
+test('the opening film stays beneath the menu and scrubs in both directions',async t=>{
+  const page = await helper.page(t);
+  for (const width of [1440,390]){
+    await page.setViewportSize({width,height:844});
+    for (const fraction of [.75,.2]){
+      await page.evaluate(fraction=>{
+        const track = document.querySelector('.portal-track'),stage = track.firstElementChild;
+        scrollTo(0,(track.offsetHeight-stage.offsetHeight)*fraction);
+      },fraction);
+      await page.waitForFunction(fraction=>{
+        const film = document.querySelector('.portal-film video');
+        return Number.isFinite(film.duration) && !film.seeking && Math.abs(film.currentTime/film.duration-fraction)<.025;
+      },fraction);
+      const header = await page.locator('.public-header').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
+      assert.equal(header.y,0);
+      assert.ok(Math.abs(header.height-stage.y)<=1);
+    }
+  }
+  await page.evaluate(()=>{ window.originalFilm = document.querySelector('.portal-film video'); render(); });
+  assert.equal(await page.evaluate(()=>window.originalFilm===document.querySelector('.portal-film video')),true);
+  await page.locator('.nav-create').click();
+  await page.locator('#signupForm').waitFor();
+  assert.equal(new URL(page.url()).hash,'#signup');
+  assert.equal(await page.locator('.portal-ripple').count(),1);
+  await page.waitForSelector('.portal-ripple',{state:'detached'});
+  await page.goBack();
+  await page.locator('.nav-login').click();
+  await page.locator('#loginForm').waitFor();
+});
+
+test('reduced motion and data saver show the poster and skip the film download and scroll runway',async t=>{
+  for (const setting of ['reduced','saveData']){
+    const page = await helper.page(t,{reducedMotion:setting==='reduced'?'reduce':'no-preference'});
+    if (setting==='saveData') await page.addInitScript(()=>Object.defineProperty(navigator.connection,'saveData',{value:true}));
+    let downloads = 0;
+    page.on('request',req=>{ if(req.url().includes('pantry-scroll.mp4')) downloads++; });
+    await page.reload();
+    await page.locator('.portal-film img').waitFor();
+    const track = await page.locator('.portal-track').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
+    assert.equal(track.height,stage.height);
+    assert.equal(await page.locator('.portal-film video[src]').count(),0);
+    await page.locator('.portal-explore').click();
+    await page.waitForFunction(()=>document.activeElement.id==='how-it-works');
+    assert.equal(await page.locator('.portal-ripple').count(),0);
+    assert.equal(downloads,0);
+  }
 });

@@ -17,6 +17,18 @@ exports.start = async () => {
     if (!file.startsWith(root+path.sep)) return res.writeHead(403).end();
     fs.readFile(file,(err,data) => {
       if (err) return res.writeHead(404).end();
+      if (path.extname(file) === '.mp4'){
+        res.setHeader('Accept-Ranges','bytes');
+        const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+        if (range){
+          const first = Number(range[1]), last = range[2] ? Math.min(data.length-1,Number(range[2])) : data.length-1;
+          if (first > last) return res.writeHead(416,{'Content-Range':'bytes */'+data.length}).end();
+          res.statusCode = 206;
+          res.setHeader('Content-Range',`bytes ${first}-${last}/${data.length}`);
+          data = data.subarray(first,last+1);
+        }
+        res.setHeader('Content-Length',data.length);
+      }
       res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mp4':'video/mp4','.webp':'image/webp','.woff2':'font/woff2'})[path.extname(file)] || 'application/octet-stream'); res.end(data);
     });
   });

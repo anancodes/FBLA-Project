@@ -1,0 +1,88 @@
+/*
+ * Quiet polish for the Open agenda workspace.
+ * Keep the established garden-green identity; use color for state, not decoration.
+ */
+
+/* The account role is also the persistent active-mode cue. */
+.pv-account small{
+  display:inline-flex;
+  align-items:center;
+  max-width:100%;
+  margin-top:6px;
+  padding:3px 8px;
+  border:1px solid var(--rail-edge);
+  border-radius:4px;
+  background:var(--rail-hover);
+  color:var(--rail-ink);
+  font-size:.8125rem;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.pv-account small::before{
+  content:"Mode: ";
+  font-weight:600;
+}
+
+/* Keep decorative accents from competing with event and service information. */
+.pv-home-grid .pv-hours{
+  padding:16px 0 0;
+  border:0;
+  border-top:1px solid var(--line);
+  border-radius:0;
+  background:transparent;
+  color:var(--ink);
+}
+.pv-home-grid .pv-hours :is(.pv-hours-total,h2,.pv-hours-percent,.pv-hours-goal,.linkbtn){
+  color:inherit;
+}
+.pv-home-grid .pv-hours .pv-hours-total strong{font-size:2.3rem}
+.pv-home-grid .pv-hours .meter{background:var(--surface-2)}
+.hours-overview{
+  border:0;
+  border-radius:0;
+  background:var(--surface-2);
+}
+.mail-panel{
+  border:0;
+  border-block:1px solid var(--line);
+  border-radius:0;
+  background:var(--surface-2);
+}
+.mail-symbol{color:var(--accent)}
+.mail-status{color:var(--accent)}
+.club-alert-panel h3 .icon{color:var(--accent)}
+
+/* One product accent across role choices and demo content; status colors remain semantic. */
+.landing-steps>li>.icon,
+.landing-steps>li:nth-child(2)>.icon,
+.landing-steps>li:nth-child(3)>.icon{
+  color:var(--accent);
+  background:var(--accent-soft);
+}
+.activity-card,
+.activity-card:nth-child(2),
+.activity-card:nth-child(3),
+.activity-card:nth-child(4){
+  border-top:1px solid var(--line);
+}
+.role-path.coordinator{background:var(--surface-2)}
+.role-path.coordinator>.icon{color:var(--accent)}
+
+/* Keep the dense coordinator directory readable without pretending each row is a card. */
+.tablewrap{max-width:100%;overscroll-behavior-inline:contain}
+.tablewrap table{font-variant-numeric:tabular-nums}
+.tablewrap th{vertical-align:bottom}
+.tablewrap :is(th,td){overflow-wrap:anywhere}
+
+@media(max-width:900px){
+  /* Keep the active role visible on narrow layouts, where the full account block is compacted. */
+  .pv-account>div{display:block}
+  .pv-account>div>strong{display:none}
+  .pv-account small{margin-top:0}
+}
+
+@media(max-width:620px){
+  .pv-home-grid .pv-hours{padding-top:14px}
+  .hours-overview{padding:14px 0}
+  .mail-panel{padding:16px 0}
+}

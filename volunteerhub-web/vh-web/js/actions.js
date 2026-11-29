@@ -482,7 +482,14 @@ const handlers = {
   createInvite: () => createInvite(),
   shareEvent: (_, id) => shareEvent(asId(id)),
   shareClub: (_, id) => shareClub(asId(id)),
-  sceneMotion: () => { scenePaused = !scenePaused; updateAuthScene(); },
+  sampleTask: () => {
+    if (!["demo-volunteer","demo-coordinator"].includes(ui.authMode)) return;
+    const role = ui.authMode.slice(5);
+    demoCompleted[role] = !demoCompleted[role];
+    const {status,action} = demoTaskLabels(role);
+    document.querySelector(".demo-status").textContent = status;
+    document.getElementById("demo-action").textContent = action;
+  },
   togglePassword: () => {
     const input = document.getElementById("li-pass"), button = document.querySelector(".password-reveal");
     const show = input.type === "password";

@@ -89,7 +89,7 @@ test('public pages remain readable across sizes, themes and a missing hero image
   await p.setViewportSize({width:320,height:1000});
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Enlarged text and high contrast');
   assert.equal(await p.locator('main img').count(),1,'One photographic scene');
-  await p.route('**/frames/*.webp',r=>r.abort());
+  await p.route('**/images/garden-loop.*',r=>r.abort());
   await p.goto(p.url().split('#')[0]+'#home');await p.reload();
   assert.equal(await p.locator('.landing-actions a[href="#login"]').isVisible(),true);
   await p.locator('.landing-actions a[href="#login"]').click();assert.equal(await p.locator('#li-email').isVisible(),true);
@@ -100,7 +100,7 @@ test('public pages confine the disclaimer to the footer and offer both roles at 
   const p=await helper.page(t);
   for (const mode of ['landing','login','signup']){
     await p.evaluate(mode=>navigatePublic(mode),mode);
-    assert.equal(await p.locator('main, header').allTextContents().then(parts=>/demo/i.test(parts.join(' '))),false);
+    assert.equal(await p.locator('main, header').allTextContents().then(parts=>parts.join(' ').includes('(Demo activity is fictional.)')),false);
     assert.equal(await p.locator('footer small').textContent(),'(Demo activity is fictional.)');
   }
   await p.locator('#signupForm [type="submit"]').click();
@@ -138,46 +138,39 @@ test('a hosted page with unavailable Firebase keeps old browser sessions signed 
   assert.equal(await p.locator('.rail,[data-act="demo"]').count(),0);
 });
 
-test('the canvas paints exact frames at both ends, across the cut and on reversal',async t=>{
-  const page = await helper.page(t);
-  for (const width of [1440,390]){
-    await page.setViewportSize({width,height:844});
-    const samples = new Map();
-    for (const fraction of [0,.55,.58,1,.2,.75,.2]){
-      await page.evaluate(fraction=>{
-        const track = document.querySelector('.portal-track'),stage = track.firstElementChild;
-        scrollTo(0,(track.offsetHeight-stage.offsetHeight)*fraction);
-      },fraction);
-      await page.waitForFunction(fraction=>{
-        return Number(document.querySelector('.portal-film canvas').dataset.frame) === Math.round(119*fraction)+1;
-      },fraction);
-      const header = await page.locator('.public-header').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
-      assert.equal(await page.locator('.portal-track').evaluate(el=>el.offsetHeight),4*844);
-      const opacity = await page.locator('.portal-copy').evaluate(el=>Number(getComputedStyle(el).opacity));
-      assert.ok(fraction >= .34 ? opacity === 0 : opacity > 0);
-      const pixels = await page.locator('.portal-film canvas').evaluate(canvas=>{
-        const thumb=document.createElement('canvas');
-        thumb.width=24; thumb.height=16;
-        thumb.getContext('2d').drawImage(canvas,0,0,24,16);
-        return thumb.toDataURL();
-      });
-      if (samples.has(fraction)) assert.equal(pixels,samples.get(fraction),'Returning to a frame reproduces its pixels');
-      samples.set(fraction,pixels);
-      assert.equal(header.y,0);
-      assert.ok(Math.abs(header.height-stage.y)<=1);
-    }
-    assert.notEqual(samples.get(0),samples.get(1),'The sequence ends in another scene');
+test('the background plays independently of scrolling and can be paused',async t=>{
+  const page=await helper.page(t);
+  const video=page.locator('.portal-film video');
+  await page.waitForFunction(()=>document.querySelector('.portal-film video').currentTime>.1);
+  await page.getByRole('button',{name:'Pause background'}).click();
+  const pausedTime=await video.evaluate(v=>v.currentTime);
+  await page.locator('.role-section').scrollIntoViewIfNeeded();
+  assert.equal(await video.evaluate(v=>v.currentTime),pausedTime);
+  await page.getByRole('button',{name:'Play background'}).click();
+  await page.waitForFunction(t=>document.querySelector('.portal-film video').currentTime!==t,pausedTime);
+  assert.equal(await video.evaluate(v=>v.loop && v.muted && v.playsInline),true);
+  assert.equal(await page.locator('canvas').count(),0);
+});
+
+test('both demos support reversible actions and lead to the matching account role',async t=>{
+  const page=await helper.page(t,{viewport:{width:390,height:844}});
+  for(const role of ['volunteer','coordinator']){
+    const card=page.locator('.role-path.'+role);
+    await card.locator('.role-cta').click();
+    assert.equal(await page.locator('#su-role-'+role).isChecked(),true);
+    await page.goBack();
+    await card.locator('.role-demo').click();
+    const status=page.locator('.demo-status'), before=await status.textContent();
+    await page.locator('#demo-action').click();assert.notEqual(await status.textContent(),before);
+    await page.locator('#demo-action').click();assert.equal(await status.textContent(),before);
+    assert.equal(await page.evaluate(()=>currentUser()),null);
+    await page.locator('.demo-records summary').first().click();
+    assert.ok(await page.locator('.example-activity .activity-row').count()>0);
+    await page.locator('main a[href="#signup-'+role+'"]').click();
+    await page.reload();
+    assert.equal(await page.locator('#su-role-'+role).isChecked(),true);
+    await page.locator('.auth-masthead .public-brand').click();
   }
-  await page.evaluate(()=>{ window.originalFilm = document.querySelector('.portal-film canvas'); render(); });
-  assert.equal(await page.evaluate(()=>window.originalFilm===document.querySelector('.portal-film canvas')),true);
-  await page.locator('.nav-create').click();
-  await page.locator('#signupForm').waitFor();
-  assert.equal(new URL(page.url()).hash,'#signup');
-  assert.equal(await page.locator('.portal-ripple').count(),1);
-  await page.waitForSelector('.portal-ripple',{state:'detached'});
-  await page.goBack();
-  await page.locator('.nav-login').click();
-  await page.locator('#loginForm').waitFor();
 });
 
 test('reduced motion and data saver show the poster and skip the film download and scroll runway',async t=>{
@@ -187,15 +180,15 @@ test('reduced motion and data saver show the poster and skip the film download a
     await page.goto('about:blank');
     if (setting==='saveData') await page.addInitScript(()=>Object.defineProperty(navigator.connection,'saveData',{value:true}));
     let downloads = 0;
-    page.on('request',req=>{ if(/frames\/frame_(?!0001)\d{4}\.webp/.test(req.url())) downloads++; });
+    page.on('request',req=>{ if(req.url().includes('/images/garden-loop.mp4')) downloads++; });
     await page.goto(home);
     await page.locator('.portal-film img').waitFor();
     const track = await page.locator('.portal-track').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
     assert.equal(track.height,stage.height);
-    assert.equal(await page.locator('.portal-film canvas[data-frame]').count(),0);
+    assert.equal(await page.locator('.portal-film video[src]').count(),0);
     await page.locator('.portal-explore').click();
     await page.waitForFunction(()=>document.activeElement.id==='how-it-works');
-    assert.equal(await page.locator('.portal-ripple').count(),0);
+    assert.equal(await page.locator('.film-control').isVisible(),false);
     assert.equal(downloads,0);
   }
 });

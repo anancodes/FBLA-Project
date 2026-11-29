@@ -19,9 +19,7 @@ html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,url) => {
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (_,url) => {
   const file = url.split("?")[0];
   let source = file === "js/firebase-config.js" ? "window.FIREBASE_CONFIG = {}; window.VH_OFFLINE_WORKBOOK = true;" : read(file);
-  if (["js/vendor/gsap.min.js","js/vendor/ScrollTrigger.min.js","js/vendor/lenis.min.js"].includes(file)) return "";
-  if (file === "js/views/landing.js") source = source.replace("frames/frame_0001.webp", asset("frames/frame_0001.webp","image/webp"));
-  if (file === "js/views/auth.js") source = source.replace("images/pantry-shift.webp", asset("images/pantry-shift.webp","image/webp"));
+  if (file === "js/views/landing.js") source = source.replace("images/garden-loop.webp", asset("images/garden-loop.webp","image/webp"));
   source = source.replace(/<\/script/gi, "<\\/script").replace(/\r\n/g, "\n");
   hashes.push("'sha256-" + createHash("sha256").update(source).digest("base64") + "'");
   return "<script>" + source + "</script>";

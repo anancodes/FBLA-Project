@@ -1,13 +1,13 @@
 /* Public accounts and the role-specific activity shown after signing in. */
 "use strict";
 
-function profileForm(completing, hosted){
-  const description = completing ? "Your sign-in is ready. Choose how you’ll use VolunteerHub." : "Coordinators create an account to post events and invite volunteers. Volunteers can skip this and join from a coordinator’s link or QR code.";
+function profileForm(completing, hosted, role = ""){
+  const description = completing ? "Your sign-in is ready. Choose how you’ll use VolunteerHub." : "Choose your role to get started. Volunteers can also join from a coordinator’s link or QR code.";
   return `<div class="login-card"><div><h1 class="auth-title">${completing ? "Finish your profile" : "Create an account"}</h1><p class="auth-intro">${description}</p></div>
     <form id="${completing ? "completeProfileForm" : "signupForm"}" class="stack" novalidate>
       <fieldset class="field"><legend>Account role</legend><div class="account-roles">
-        <label class="account-role"><input id="su-role-volunteer" type="radio" name="role" value="volunteer" required aria-describedby="e-role"><span><strong>Volunteer</strong><small>Find shifts and track hours.</small></span></label>
-        <label class="account-role"><input id="su-role-coordinator" type="radio" name="role" value="coordinator" required aria-describedby="e-role"><span><strong>Coordinator</strong><small>Organize shifts and review service.</small></span></label>
+        <label class="account-role"><input id="su-role-volunteer" type="radio" name="role" value="volunteer" ${role === "volunteer" ? "checked" : ""} required aria-describedby="e-role"><span><strong>Volunteer</strong><small>Find shifts and track hours.</small></span></label>
+        <label class="account-role"><input id="su-role-coordinator" type="radio" name="role" value="coordinator" ${role === "coordinator" ? "checked" : ""} required aria-describedby="e-role"><span><strong>Coordinator</strong><small>Organize shifts and review service.</small></span></label>
       </div><span class="ferr" id="e-role"></span></fieldset>
       <div class="field"><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span class="ferr" id="e-name"></span></div>
       ${completing ? `<p class="small muted">Signed in as ${esc(Cloud.auth.currentUser.email)}</p>` : `
@@ -34,8 +34,9 @@ function loginView(){
   }
   if (ui.authMode === "landing") return landingView();
   if (ui.authMode === "join") return guestView();
+  if (ui.authMode.startsWith("demo-")) return demoView(ui.authMode.slice(5));
   let panel;
-  if (ui.authMode === "signup") panel = profileForm(false, hosted);
+  if (ui.authMode === "signup" || ui.authMode.startsWith("signup-")) panel = profileForm(false, hosted, ui.authMode.slice(7));
   else if (ui.authMode === "reset" && hosted) panel = `<div class="login-card">
     <div><h1 class="auth-title">Reset your password</h1><p class="auth-intro">We'll email you a link to choose a new password.</p></div>
     <form id="resetForm" class="stack" novalidate>
@@ -51,45 +52,12 @@ function loginView(){
     </form>
     ${hosted ? '<p class="auth-account-link"><a href="#reset" data-act="authmode" data-v="reset">Forgot password?</a></p>' : ""}
     <p class="auth-account-link">Volunteering? Open the link or scan the QR code from your coordinator. No account needed.</p>
-    <p class="auth-account-link">Coordinating? <a href="#signup" data-act="authmode" data-v="signup">Create an account</a></p></div>`;
+    <p class="auth-account-link">New to VolunteerHub? <a href="#signup" data-act="authmode" data-v="signup">Create an account</a></p></div>`;
   return `<div class="public-site public-auth auth-entry"><a class="pv-skip" href="#main">Skip to content</a>
-    <header class="public-header auth-masthead"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a><a class="auth-home-link" href="#home" data-act="authmode" data-v="landing">Back to home</a></header>
+    <header class="public-header auth-masthead"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a></header>
     <main id="main" class="auth-spread" tabindex="-1"><div class="auth-form-panel">${loadAccountStatus()}${panel}</div>
-      <figure class="auth-scene" id="auth-scene">
-        <img src="images/pantry-shift.webp" width="1200" height="900" alt="Two volunteers pack boxes of fresh produce at a neighborhood food pantry.">
-        <video hidden muted playsinline loop preload="none" aria-hidden="true"></video>
-        <figcaption><span>Community food pantry</span><button type="button" data-act="sceneMotion" hidden>Pause motion</button></figcaption>
-      </figure>
     </main>${publicFooter()}</div>`;
 }
-
-const scenePreference = matchMedia("(prefers-reduced-motion: reduce)");
-const sceneSize = matchMedia("(min-width: 761px)");
-let scenePaused = false;
-function updateAuthScene(){
-  const scene = document.getElementById("auth-scene");
-  if (!scene) return;
-  const video = scene.querySelector("video"), control = scene.querySelector("button");
-  const permitted = !OFFLINE_WORKBOOK && !scenePreference.matches && !navigator.connection?.saveData && sceneSize.matches;
-  control.hidden = true;
-  if (!permitted || ui.authMode !== "login" || scene.dataset.failed){
-    video.pause(); video.hidden = true; return;
-  }
-  if (!video.hasAttribute("src")){
-    video.src = "images/pantry-shift.mp4";
-    video.addEventListener("error", () => { scene.dataset.failed = "true"; video.hidden = true; control.hidden = true; }, {once:true});
-  }
-  control.hidden = false;
-  control.textContent = scenePaused ? "Play motion" : "Pause motion";
-  if (scenePaused || document.hidden){ video.pause(); return; }
-  video.muted = true;
-  video.play().then(() => { if (!video.paused && !scenePreference.matches && sceneSize.matches && !navigator.connection?.saveData) video.hidden = false; }, error => {
-    if (error.name === "NotAllowedError"){ scenePaused = true; control.textContent = "Play motion"; }
-  });
-}
-scenePreference.addEventListener("change", updateAuthScene);
-sceneSize.addEventListener("change", updateAuthScene);
-document.addEventListener("visibilitychange", updateAuthScene);
 
 // The illustrative schedule has no database references or actions that can change real records.
 let activityExamples;

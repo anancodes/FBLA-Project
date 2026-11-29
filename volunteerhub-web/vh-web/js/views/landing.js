@@ -1,8 +1,8 @@
 /* Public website and account navigation. */
 "use strict";
 
-const PUBLIC_MODES = ["landing", "login", "signup", "reset", "join"];
-const PUBLIC_SECTIONS = ["how-it-works", "schools"];
+const PUBLIC_MODES = ["landing", "login", "signup", "reset", "join", "signup-volunteer", "signup-coordinator", "demo-volunteer", "demo-coordinator"];
+const PUBLIC_SECTIONS = ["how-it-works", "schools", "get-started"];
 function isPublicRoute(route){ return !route || route === "home" || PUBLIC_MODES.includes(route) || PUBLIC_SECTIONS.includes(route); }
 function publicModeFromURL(route = pageFromURL()){
   if (!route || route === "home" || PUBLIC_SECTIONS.includes(route)) return "landing";
@@ -51,8 +51,8 @@ function landingView(){
       <section class="portal-track" aria-labelledby="page-title">
         <div class="portal-stage">
           <div class="portal-film" aria-hidden="true">
-            <img src="frames/frame_0001.webp" width="1280" height="720" fetchpriority="high" alt="">
-            <canvas aria-hidden="true"></canvas>
+            <img src="images/garden-loop.webp" width="910" height="512" fetchpriority="high" alt="">
+            <video hidden muted playsinline loop preload="none" aria-hidden="true"></video>
           </div>
           <div class="portal-foreground">
             <div class="portal-copy">
@@ -61,9 +61,13 @@ function landingView(){
               <div class="landing-actions"><a class="btn portal-signin" href="#login" data-act="authmode" data-v="login">Sign in</a><a class="btn portal-create" href="#signup" data-act="authmode" data-v="signup">Create an account ${icon("arrow")}</a></div>
             </div>
             <div class="portal-caption"><a href="#how-it-works" class="portal-explore"><span aria-hidden="true">↓</span> How it works</a>
-              <span class="portal-rule" aria-hidden="true"></span></div>
+              <button class="film-control" type="button" hidden>Pause background</button></div>
           </div>
         </div>
+      </section>
+      <section id="get-started" class="landing-section role-section" tabindex="-1" aria-labelledby="role-heading">
+        <h2 id="role-heading">How would you like to get involved?</h2>
+        <div class="role-paths">${rolePath("volunteer")}${rolePath("coordinator")}</div>
       </section>
       <section id="how-it-works" class="landing-section landing-process" tabindex="-1" aria-labelledby="process-title">
         <h2 id="process-title">From your first shift to approved hours.</h2>
@@ -77,8 +81,40 @@ function landingView(){
       <section id="schools" class="landing-section landing-audiences" tabindex="-1" aria-labelledby="audiences-title"><h2 id="audiences-title">For the people who make service happen.</h2>
         <div><h3>Nonprofits & organizers</h3><p>Post opportunities, manage sign-ups and waitlists, record attendance, and export service reports.</p>
           <h3>Schools & clubs</h3><p>Set a term goal, approve outside service, and send a Gmail check-in when a member falls behind.</p>
-          <a class="linkbtn" href="#signup" data-act="authmode" data-v="signup">Create a coordinator account</a></div>
+          <a class="linkbtn" href="#signup-coordinator" data-act="authmode" data-v="signup-coordinator">Create a coordinator account</a></div>
       </section>
       ${orgName || state.org.about ? `<section class="landing-section landing-org"><h2>${orgName ? esc(orgName) : "Your community"}</h2>${state.org.about ? `<p>${esc(state.org.about)}</p>` : ""}</section>` : ""}
+    </main>${publicFooter()}</div>`;
+}
+
+function rolePath(role){
+  const volunteer = role === "volunteer";
+  return `<article class="role-path ${role}">${icon(volunteer ? "calendar" : "users")}
+    <h3>${volunteer ? "Volunteer" : "Coordinator"}</h3>
+    <p>${volunteer ? "Find local shifts, build your schedule, and see your service hours add up." : "Bring volunteers together, fill shifts, and approve your team’s service hours."}</p>
+    <a class="btn role-cta" href="#signup-${role}" data-act="authmode" data-v="signup-${role}">Create a ${role} account ${icon("arrow")}</a>
+    <a class="role-demo" href="#demo-${role}" data-act="authmode" data-v="demo-${role}">Try the ${role} demo</a></article>`;
+}
+
+// Demo actions change only the sample displayed in this tab.
+const demoCompleted = {volunteer:false,coordinator:false};
+function demoTaskLabels(role){
+  const volunteer = role === "volunteer", done = demoCompleted[role];
+  const status = volunteer ? (done ? "You’re on the schedule · 2 spots left" : "Open for signups · 3 spots left")
+    : (done ? "Approved · 2 hours added to Maya’s record" : "Awaiting review · 2 service hours");
+  const action = volunteer ? (done ? "Cancel reservation" : "Reserve a spot") : (done ? "Undo approval" : "Approve hours");
+  return {status,action};
+}
+function demoView(role){
+  const volunteer = role === "volunteer";
+  const {status,action} = demoTaskLabels(role);
+  return `<div class="public-site demo-site">${publicHeader()}
+    <main id="main" tabindex="-1"><div class="demo-intro"><h1>${volunteer ? "Volunteer" : "Coordinator"} demo</h1>
+    <p>${volunteer ? "Try reserving a sample shift in the community garden." : "Review a sample service record and approve the volunteer’s hours."}</p></div>
+    <section class="demo-task"><h2>${volunteer ? "Community garden planting" : "Maya Chen’s service record"}</h2>
+    <p>${volunteer ? "Saturday · 9–11 a.m. · Community garden" : "Community garden · Prepared planting beds and watered seedlings."}</p>
+    <p class="demo-status" role="status">${status}</p><button id="demo-action" class="btn" data-act="sampleTask">${action}</button></section>
+    <details class="demo-records"><summary>Explore sample ${volunteer ? "shifts and hours" : "coverage and reports"}</summary>${exampleActivity(role)}</details>
+    <div class="row"><a class="btn" href="#signup-${role}" data-act="authmode" data-v="signup-${role}">Create a ${role} account</a><a href="#get-started">Back to account choices</a></div>
     </main>${publicFooter()}</div>`;
 }

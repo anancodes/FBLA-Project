@@ -373,23 +373,15 @@ test('text remains literal in the event list and exported spreadsheet fields', a
   assert.equal(results.csv, `"'+Community Centre","Line one\rLine two",-12,O’Connor`);
 });
 
-test("sign-in plays and pauses its local film and respects a change to reduced motion", async t => {
+test("sign-in keeps a single static form across reloads", async t => {
   const page = await livePage(t,{viewport:{width:1280,height:850}});
   await page.evaluate(() => firebaseMock.signedOut());
   await page.locator('.landing-actions a[href="#login"]').click();
-  await page.waitForFunction(() => {
-    const v = document.querySelector(".auth-scene video"); return v && !v.paused && v.readyState >= 2;
-  });
-  await page.getByRole("button",{name:"Pause motion"}).click();
-  assert.equal(await page.locator(".auth-scene video").evaluate(v => v.paused),true);
-  await page.getByRole("button",{name:"Play motion"}).click();
-  await page.waitForFunction(() => !document.querySelector(".auth-scene video").paused);
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await page.waitForFunction(() => document.querySelector(".auth-scene video").paused);
-  assert.equal(await page.locator(".auth-scene video").isVisible(),false);
-  assert.equal(await page.locator(".auth-scene img").evaluate(i => i.complete && i.naturalWidth > 1000),true);
+  await page.locator("#li-email").waitFor();
+  assert.equal(await page.locator("main img,main video,main canvas").count(),0);
   await page.reload();
-  assert.equal(await page.locator(".auth-scene video").getAttribute("src"),null);
+  await page.locator("#li-pass").waitFor();
+  assert.equal(await page.locator("main img,main video").count(),0);
 });
 
 test("a refused profile save keeps the draft and confirms only a successful retry", async t => {

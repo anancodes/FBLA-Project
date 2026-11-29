@@ -39,15 +39,12 @@ function render(){
   const typed = [...document.querySelectorAll("#app form [id]")].filter(el => !el.dataset.filter && "value" in el && el.form && el.form.id !== ui.justSubmitted)
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
   const portal = document.querySelector(".portal-track");
-  const scene = document.getElementById("auth-scene");
   const reveal = document.getElementById("li-pass")?.type === "text";
   $("#app").innerHTML = u ? shell(u) : loginView();
-  if (scene && document.getElementById("auth-scene")) document.getElementById("auth-scene").replaceWith(scene);
   if (reveal && document.getElementById("li-pass")) handlers.togglePassword();
   const nextPortal = document.querySelector(".portal-track");
   if (portal && nextPortal) nextPortal.replaceWith(portal);
   updateLandingMotion(document.querySelector(".landing-page"));
-  updateAuthScene();
   document.body.classList.add("open-agenda");
   document.body.classList.toggle("public-view",!u);
   if (u && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
@@ -58,7 +55,9 @@ function render(){
   const keepDisplayOpen = displayWasOpen && previousViewKey === ui.renderKey;
   document.querySelectorAll("#app details[id]").forEach(el => { if (ui.disclosures.has(`${ui.renderKey}:${el.id}`)) el.open = true; });
   ui.expandClub = null;
-  typed.forEach(([id, v]) => { const el = document.getElementById(id); if (!el) return; if (typeof v === "boolean") el.checked = v; else el.value = v; });
+  typed.forEach(([id, v]) => {
+    if (id.startsWith("su-role-") && previousViewKey !== ui.renderKey) return;
+    const el = document.getElementById(id); if (!el) return; if (typeof v === "boolean") el.checked = v; else el.value = v; });
   // Keep an open event pop-up in sync (e.g. it shows "You're signed up" right after signing up).
   const m = $("#modal .modal");
   if (m && ui.modalEvent && !eventById(ui.modalEvent)) closeModal(false);

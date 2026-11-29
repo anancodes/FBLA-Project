@@ -51,10 +51,9 @@ function landingView(){
       <section class="portal-track" aria-labelledby="page-title">
         <div class="portal-stage">
           <div class="portal-film" aria-hidden="true">
-            <img src="images/pantry-shift.webp" width="1200" height="900" fetchpriority="high" alt="">
-            <video muted playsinline preload="none"></video>
+            <img src="frames/frame_0001.webp" width="1280" height="720" fetchpriority="high" alt="">
+            <canvas aria-hidden="true"></canvas>
           </div>
-          <div class="portal-leaf left" aria-hidden="true"></div><div class="portal-leaf right" aria-hidden="true"></div>
           <div class="portal-foreground">
             <div class="portal-copy">
               <h1 id="page-title">Show up for your <em>community.</em></h1>
@@ -62,7 +61,7 @@ function landingView(){
               <div class="landing-actions"><a class="btn portal-signin" href="#login" data-act="authmode" data-v="login">Sign in</a><a class="btn portal-create" href="#signup" data-act="authmode" data-v="signup">Create an account ${icon("arrow")}</a></div>
             </div>
             <div class="portal-caption"><a href="#how-it-works" class="portal-explore"><span aria-hidden="true">↓</span> How it works</a>
-              <span class="portal-rule" aria-hidden="true"></span><span class="portal-location">Community food pantry</span></div>
+              <span class="portal-rule" aria-hidden="true"></span></div>
           </div>
         </div>
       </section>

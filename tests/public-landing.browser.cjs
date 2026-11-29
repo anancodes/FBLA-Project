@@ -89,8 +89,7 @@ test('public pages remain readable across sizes, themes and a missing hero image
   await p.setViewportSize({width:320,height:1000});
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Enlarged text and high contrast');
   assert.equal(await p.locator('main img').count(),1,'One photographic scene');
-  await p.route('**/images/pantry-shift.webp',r=>r.abort());
-  await p.route('**/images/pantry-scroll.mp4',r=>r.abort());
+  await p.route('**/frames/*.webp',r=>r.abort());
   await p.goto(p.url().split('#')[0]+'#home');await p.reload();
   assert.equal(await p.locator('.landing-actions a[href="#login"]').isVisible(),true);
   await p.locator('.landing-actions a[href="#login"]').click();assert.equal(await p.locator('#li-email').isVisible(),true);
@@ -139,26 +138,38 @@ test('a hosted page with unavailable Firebase keeps old browser sessions signed 
   assert.equal(await p.locator('.rail,[data-act="demo"]').count(),0);
 });
 
-test('the opening film stays beneath the menu and scrubs in both directions',async t=>{
+test('the canvas paints exact frames at both ends, across the cut and on reversal',async t=>{
   const page = await helper.page(t);
   for (const width of [1440,390]){
     await page.setViewportSize({width,height:844});
-    for (const fraction of [.75,.2]){
+    const samples = new Map();
+    for (const fraction of [0,.55,.58,1,.2,.75,.2]){
       await page.evaluate(fraction=>{
         const track = document.querySelector('.portal-track'),stage = track.firstElementChild;
         scrollTo(0,(track.offsetHeight-stage.offsetHeight)*fraction);
       },fraction);
       await page.waitForFunction(fraction=>{
-        const film = document.querySelector('.portal-film video');
-        return Number.isFinite(film.duration) && !film.seeking && Math.abs(film.currentTime/film.duration-fraction)<.025;
+        return Number(document.querySelector('.portal-film canvas').dataset.frame) === Math.round(119*fraction)+1;
       },fraction);
       const header = await page.locator('.public-header').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
+      assert.equal(await page.locator('.portal-track').evaluate(el=>el.offsetHeight),4*844);
+      const opacity = await page.locator('.portal-copy').evaluate(el=>Number(getComputedStyle(el).opacity));
+      assert.ok(fraction >= .34 ? opacity === 0 : opacity > 0);
+      const pixels = await page.locator('.portal-film canvas').evaluate(canvas=>{
+        const thumb=document.createElement('canvas');
+        thumb.width=24; thumb.height=16;
+        thumb.getContext('2d').drawImage(canvas,0,0,24,16);
+        return thumb.toDataURL();
+      });
+      if (samples.has(fraction)) assert.equal(pixels,samples.get(fraction),'Returning to a frame reproduces its pixels');
+      samples.set(fraction,pixels);
       assert.equal(header.y,0);
       assert.ok(Math.abs(header.height-stage.y)<=1);
     }
+    assert.notEqual(samples.get(0),samples.get(1),'The sequence ends in another scene');
   }
-  await page.evaluate(()=>{ window.originalFilm = document.querySelector('.portal-film video'); render(); });
-  assert.equal(await page.evaluate(()=>window.originalFilm===document.querySelector('.portal-film video')),true);
+  await page.evaluate(()=>{ window.originalFilm = document.querySelector('.portal-film canvas'); render(); });
+  assert.equal(await page.evaluate(()=>window.originalFilm===document.querySelector('.portal-film canvas')),true);
   await page.locator('.nav-create').click();
   await page.locator('#signupForm').waitFor();
   assert.equal(new URL(page.url()).hash,'#signup');
@@ -174,12 +185,12 @@ test('reduced motion and data saver show the poster and skip the film download a
     const page = await helper.page(t,{reducedMotion:setting==='reduced'?'reduce':'no-preference'});
     if (setting==='saveData') await page.addInitScript(()=>Object.defineProperty(navigator.connection,'saveData',{value:true}));
     let downloads = 0;
-    page.on('request',req=>{ if(req.url().includes('pantry-scroll.mp4')) downloads++; });
+    page.on('request',req=>{ if(/frames\/frame_(?!0001)\d{4}\.webp/.test(req.url())) downloads++; });
     await page.reload();
     await page.locator('.portal-film img').waitFor();
     const track = await page.locator('.portal-track').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
     assert.equal(track.height,stage.height);
-    assert.equal(await page.locator('.portal-film video[src]').count(),0);
+    assert.equal(await page.locator('.portal-film canvas[data-frame]').count(),0);
     await page.locator('.portal-explore').click();
     await page.waitForFunction(()=>document.activeElement.id==='how-it-works');
     assert.equal(await page.locator('.portal-ripple').count(),0);

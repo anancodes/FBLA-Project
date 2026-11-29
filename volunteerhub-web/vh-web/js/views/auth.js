@@ -83,7 +83,7 @@ function updateAuthScene(){
   control.textContent = scenePaused ? "Play motion" : "Pause motion";
   if (scenePaused || document.hidden){ video.pause(); return; }
   video.muted = true;
-  video.play().then(() => { video.hidden = false; }, error => {
+  video.play().then(() => { if (!video.paused && !scenePreference.matches && sceneSize.matches && !navigator.connection?.saveData) video.hidden = false; }, error => {
     if (error.name === "NotAllowedError"){ scenePaused = true; control.textContent = "Play motion"; }
   });
 }

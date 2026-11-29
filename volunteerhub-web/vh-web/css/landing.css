@@ -242,3 +242,5 @@ body.open-agenda .auth-entry .auth-title{font-size:clamp(2.7rem,4.1vw,4rem);line
   .auth-entry .auth-submit .icon{transition:transform .18s ease-out}
   .auth-entry .auth-submit:hover .icon{transform:translateX(3px)}
 }
+
+@media(prefers-reduced-motion:reduce){.auth-scene video,.auth-scene button{display:none}}

@@ -38,5 +38,5 @@ test('website form fields retain focused and invalid borders with their error me
  assert.equal(await input.getAttribute('aria-invalid'),'true');assert.match(await p.locator('#e-location').textContent(),/Choose a city/);
  assert.equal(await input.evaluate(e=>getComputedStyle(e).borderTopColor),'rgb(166, 62, 56)');
  await input.fill('Washington, DC');await p.locator('#profileForm [type="submit"]').click();await input.focus();
- assert.notEqual(await input.getAttribute('aria-invalid'),'true');assert.equal(await input.evaluate(e=>getComputedStyle(e).borderTopColor),'rgb(34, 98, 77)');
+ assert.notEqual(await input.getAttribute('aria-invalid'),'true');assert.equal(await input.evaluate(e=>getComputedStyle(e).borderTopColor),'rgb(43, 97, 80)');
 });

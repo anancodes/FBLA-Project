@@ -2,16 +2,16 @@
 name: VolunteerHub — Open agenda
 description: A readable service website with forest-green wayfinding and clear records.
 colors:
-  action: "#22624d"
-  action-hover: "#164837"
-  sidebar: "#193e33"
+  action: "#2b6150"
+  action-hover: "#1f4a3d"
+  sidebar: "#1f3a32"
   field: "#ffffff"
-  field-quiet: "#f0f4ed"
-  ink: "#192f2b"
-  muted: "#4c6159"
-  divider: "#d8e1d8"
-  control-line: "#798c80"
-  selected: "#e3efdf"
+  field-quiet: "#f3f5f2"
+  ink: "#1c2723"
+  muted: "#53625c"
+  divider: "#dde3de"
+  control-line: "#7f8d86"
+  selected: "#e4eee8"
   schedule-ink: "#335978"
   schedule-field: "#e8f1f6"
   hours-ink: "#594570"
@@ -23,20 +23,20 @@ colors:
   progress-mid: "#ad851b"
   progress-full: "#248348"
 typography:
-  headline: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "1.875rem", fontWeight: 600, lineHeight: 1.35, letterSpacing: "-0.025em"}
-  title: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "1.3125rem", fontWeight: 600, lineHeight: 1.5, letterSpacing: "-0.018em"}
-  event: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "1.125rem", fontWeight: 600, lineHeight: 1.4, letterSpacing: "-0.012em"}
-  body: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "1rem", fontWeight: 400, lineHeight: 1.5}
-  label: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "0.9375rem", fontWeight: 500, lineHeight: 1}
-  meta: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "0.875rem", fontWeight: 400, lineHeight: 1.5}
+  headline: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "1.875rem", fontWeight: 600, lineHeight: 1.35, letterSpacing: "-0.025em"}
+  title: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "1.3125rem", fontWeight: 600, lineHeight: 1.5, letterSpacing: "-0.018em"}
+  event: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "1.125rem", fontWeight: 600, lineHeight: 1.4, letterSpacing: "-0.012em"}
+  body: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "1rem", fontWeight: 400, lineHeight: 1.5}
+  label: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "0.9375rem", fontWeight: 500, lineHeight: 1}
+  meta: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "0.875rem", fontWeight: 400, lineHeight: 1.5}
   public-display: {fontFamily: 'Bitter, Georgia, serif', fontSize: "clamp(3rem, 5.5vw, 5.8rem)", fontWeight: 550, lineHeight: 1.03, letterSpacing: "-0.025em"}
   public-headline: {fontFamily: 'Bitter, Georgia, serif', fontSize: "clamp(1.75rem, 2.4vw, 2.25rem)", fontWeight: 500, lineHeight: 1.25, letterSpacing: "-0.025em"}
   public-title: {fontFamily: 'Bitter, Georgia, serif', fontSize: "1.1875rem", fontWeight: 600, lineHeight: 1.4, letterSpacing: "-0.025em"}
-  public-body: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "1rem", fontWeight: 400, lineHeight: 1.65}
-  public-label: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "0.9375rem", fontWeight: 600, lineHeight: 1}
-  public-field: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "1rem", fontWeight: 400, lineHeight: 1.65}
-  public-meta: {fontFamily: 'Atkinson Hyperlegible Next, "Segoe UI", sans-serif', fontSize: "0.875rem", fontWeight: 400, lineHeight: 1.65}
-rounded: {control: "4px", dialog: "12px"}
+  public-body: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "1rem", fontWeight: 400, lineHeight: 1.65}
+  public-label: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "0.9375rem", fontWeight: 600, lineHeight: 1}
+  public-field: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "1rem", fontWeight: 400, lineHeight: 1.65}
+  public-meta: {fontFamily: 'Public Sans, "Segoe UI", sans-serif', fontSize: "0.875rem", fontWeight: 400, lineHeight: 1.65}
+rounded: {control: "6px", menu: "8px", dialog: "12px"}
 spacing: {fine: "4px", small: "8px", compact: "12px", normal: "16px", group: "24px", section: "32px", desktop: "36px", public-gutter: "clamp(1.25rem, 4vw, 4rem)", public-section: "3.5rem", public-columns: "4rem"}
 components:
   button-primary: {backgroundColor: "{colors.action}", textColor: "{colors.field}", typography: "{typography.label}", rounded: "{rounded.control}", padding: "10px 18px"}
@@ -58,7 +58,7 @@ components:
 
 **Creative North Star: "Open agenda"**
 
-The website builds on the owner’s Open agenda layout. Forest-green wayfinding, a white reading field, readable Atkinson Hyperlegible Next and ordinary web controls establish a simple, ordered service website for both signed-in roles. The approved public landing, sign-in, signup and reset variant uses Bitter's sturdy serif voice within the same navy, white and slate system.
+The website builds on the owner’s Open agenda layout. Forest-green wayfinding, a white reading field, readable Public Sans and ordinary web controls establish a simple, ordered service website for both signed-in roles. The approved public landing, sign-in, signup and reset variant uses Bitter's sturdy serif voice within the same navy, white and slate system.
 
 Schools and nonprofits receive equal care. Clear dates, explicit actions and distinct service states support people finding opportunities and coordinators maintaining accurate records. Organization details remain configurable; sample content does not establish customers or endorsements.
 
@@ -71,7 +71,7 @@ The current branch gives the public entry two immediate paths. Returning users c
 **Key Characteristics:**
 
 - Forest-green navigation and flat, generously spaced reading areas.
-- Bitter for public headings, Atkinson Hyperlegible Next for reading and controls, tabular dates and amounts, explicit task labels.
+- Bitter for public headings, Public Sans for reading and controls, tabular dates and amounts, explicit task labels.
 - Real navigation links, browser history, natural page scrolling and visible mobile destinations.
 - Numeric and verbal status alongside color, with retained display preferences and keyboard access.
 
@@ -93,7 +93,7 @@ Dark mode uses deep green surfaces, pale mint actions and lighter semantic foreg
 
 ## Typography
 
-Atkinson Hyperlegible Next is self-hosted with Latin and extended Latin subsets in `fonts/`, weights (400–700) and a Segoe UI fallback. It carries signed-in headings and body text, public body text, and controls. Its distinct letter and number shapes help in addresses, times, join codes and hour records. Bitter is self-hosted at `fonts/bitter-latin.woff2` with Georgia fallback and is reserved for public headings and the public wordmark.
+Public Sans is self-hosted with Latin and extended Latin subsets in `fonts/`, weights (400–700) and a Segoe UI fallback. It carries signed-in headings and body text, public body text, and controls. Public Sans is the U.S. Web Design System's civic typeface, derived from Libre Franklin. It reads as public-service lettering rather than a startup default, and its tabular figures keep times, hours and percentages aligned in columns. Bitter is self-hosted at `fonts/bitter-latin.woff2` with Georgia fallback and is reserved for public headings and the public wordmark.
 
 The runtime preference starts at (16px), preserves saved preferences, and adjusts the root between (13px) and (21px). Body copy follows the root; the stylesheet's pre-runtime fallback is (15px).
 
@@ -105,7 +105,7 @@ The runtime preference starts at (16px), preserves saved preferences, and adjust
 
 **The Readable Preference Rule.** Use rem-based hierarchy and retain text size, Auto/Light/Dark and high-contrast controls across the website.
 
-**The Public Type Scope Rule.** Use Bitter for public display type. Use Atkinson Hyperlegible Next for the text people read and enter across the site.
+**The Public Type Scope Rule.** Use Bitter for public display type. Use Public Sans for the text people read and enter across the site.
 
 ## Layout
 
@@ -156,6 +156,13 @@ Regular controls and the desktop public introduction use the small frontmatter r
 **Public navigation and content.** The masthead links to process and school/nonprofit sections and keeps sign-in primary. The hero's adjacent demo link leads to both existing volunteer and coordinator demo handlers. Ordinary fragment links, browser history, a skip link, route-heading focus and focusable section targets support keyboard navigation. The lower page pairs an ordered three-step process with a labeled sample record, gives schools and nonprofits equal standing, offers both fictional role demos and ends with footer access to the demo and display settings. Dark and high-contrast colors and root text-size preferences remain shared. The sample record gains an ink outline in high contrast.
 
 **Public photograph.** The generated garden scene is identified as illustrative. Keep the volunteers visible in the desktop and phone crops. If the image fails, the heading and both entry actions remain available. The asset provenance accompanies the image.
+
+## Workspace refinements (css/workspace.css)
+
+- **Overview grid.** Needs attention and Next events share a lead column (10.5rem: status mark or date and time), the item, and its action, so titles in both sections start on the same line. Every section heading uses one size (1.1875rem). The signed-up count sits beside Roster.
+- **Menus.** "Other export options" is a bordered trigger with a drawn chevron that opens an 8px-radius panel with full-width rows and a hover tint. Inline disclosures share the same chevron. Select fields draw their own chevron with CSS gradients (the CSP allows no image URLs).
+- **Dark theme.** Deep pine-slate surfaces (#18211e, #1f2b27), a darker sidebar (#111916) separated by a hairline, sage links (#9fcbb6) and a mid-green primary button (#3c7b64) with white text instead of a pale mint fill.
+- **Links in lists** are colored and semibold, with an underline on hover.
 
 ## Do's and Don'ts
 

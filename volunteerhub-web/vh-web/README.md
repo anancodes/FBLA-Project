@@ -83,7 +83,7 @@ From the repository root, run `python -m http.server 4173 --directory volunteerh
 ## Credits
 
 - Firebase (Google): accounts and database, loaded from Google's servers in live mode
-- Fonts: locally served Atkinson Hyperlegible Next and Bitter (SIL Open Font License; bundled in `fonts/`)
+- Fonts: locally served Public Sans and Bitter (SIL Open Font License; bundled in `fonts/`)
 - Landing image: generated temporary placeholder, to be replaced with the team's photo
 - Icons: simple line icons drawn for this project (in `js/components.js`)
 - QR codes: `qrcode-generator` 1.4.4 by Kazuhiko Arase (MIT License), bundled in `js/vendor/`, license in `licenses/`

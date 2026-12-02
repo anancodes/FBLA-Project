@@ -113,7 +113,7 @@ test('Home, display settings and event dialogs fit small screens, large text and
 
 test('the new font loads locally without Google Fonts',async t=>{
  const p=await helper.page(t);await p.route('**/fonts.googleapis.com/**',r=>r.abort());await p.reload();await helper.signIn(p);await p.evaluate(()=>document.fonts.ready);
- assert.ok(await p.evaluate(()=>[...document.fonts].some(f=>f.family==='Atkinson Hyperlegible Next'&&f.status==='loaded')));
+ assert.ok(await p.evaluate(()=>[...document.fonts].some(f=>f.family==='Public Sans'&&f.status==='loaded')));
 });
 
 test('expanded Home states pass accessibility checks in light and dark themes',{skip:!axePath},async t=>{

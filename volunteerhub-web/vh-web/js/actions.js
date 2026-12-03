@@ -381,6 +381,7 @@ function addSampleEvents(){
 /* ----- Two-step confirm actions (the button says "Confirm ..." after the first click) ----- */
 
 function confirmAction(kind, id, trigger){
+  if (kind === "resetdemo") return handlers.resetDemo();
   if (kind === "ann"){ DB.remove("announcements", id); toast("Announcement deleted."); }
   if (kind === "verify" || kind === "unverify"){
     const u = userById(id);
@@ -448,6 +449,21 @@ function copyText(text, what){
   catch(e){ copyCSV(text); }
 }
 
+// Opens the full workspace with fictional sample records for either role.
+function startDemo(role, resume = false){
+  role = role === "coordinator" ? "coordinator" : "volunteer";
+  const view = resume && ui.requestedRoute ? ui.requestedRoute : "dashboard";
+  closeModal(false);
+  Object.assign(ui.find, {q:"", location:null}); ui.disclosures.clear(); ui.armed = null; ui.tour = null;
+  Cloud.enterDemo(role);
+  ui.view = view; ui.requestedRoute = null;
+  setPageURL(view, resume);
+  save(); render();
+  if (resume) return;
+  toast(`You're in the ${role} demo. Sample records only.`);
+  maybeStartTour();
+}
+
 /* ----- Button handlers ----- */
 
 const handlers = {
@@ -482,6 +498,8 @@ const handlers = {
   createInvite: () => createInvite(),
   shareEvent: (_, id) => shareEvent(asId(id)),
   shareClub: (_, id) => shareClub(asId(id)),
+  startDemo: (v) => startDemo(v),
+  resetDemo: () => { try { localStorage.removeItem(DEMO_KEY); } catch(e){} const role = currentUser()?.role; Cloud.enterDemo(role); ui.view = "dashboard"; render(); toast("Sample data was reset."); },
   sampleTask: () => {
     if (!["demo-volunteer","demo-coordinator"].includes(ui.authMode)) return;
     const role = ui.authMode.slice(5);
@@ -511,6 +529,7 @@ const handlers = {
     closeModal(false);
     clearPageURL(); setPageURL("login",true);
     ui.authMode = "login"; ui.armed = null; ui.tour = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = ui.ev.mode = "list"; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.view = "dashboard";
+    if (ui.demo){ clearPageURL(); setPageURL("home",true); ui.authMode = "landing"; save(); return Cloud.exitDemo(); }
     if (Cloud.enabled) return Cloud.logout().catch(error => toast(Cloud.friendly(error), "bad"));
     state.session.userId = null; save();
     render();

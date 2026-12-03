@@ -40,8 +40,20 @@ function loadPrefs(){ try { return Object.assign({font:16, hc:false, theme:"auto
 function save(){
   try {
     localStorage.setItem(KEY + "-prefs", JSON.stringify(state.prefs));
-    if (OFFLINE_WORKBOOK && !Cloud.enabled) localStorage.setItem(KEY, JSON.stringify(state));   // demo data only
+    if (ui.demo) localStorage.setItem(DEMO_KEY, JSON.stringify(state));   // sample workspace only
+    else if (OFFLINE_WORKBOOK && !Cloud.enabled) localStorage.setItem(KEY, JSON.stringify(state));   // demo data only
   } catch(e){}
+}
+// The public demo keeps its own copy of the sample records, separate from any account.
+const DEMO_KEY = KEY + "-sample";
+function demoWorkspace(){
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEMO_KEY) || "null");
+    if (saved && saved.v === DATA_VERSION){ saved.prefs = loadPrefs(); return saved; }
+  } catch(e){}
+  const sample = seed();
+  sample.prefs = loadPrefs();
+  return sample;
 }
 function offlineState(){
   const cached = load();
@@ -60,6 +72,7 @@ let state = OFFLINE_WORKBOOK ? offlineState() : emptyWorkspace();
 const ui = {
   view:"dashboard", authMode:"landing", armed:null, csv:null, tour:null,
   requestedRoute:null, fromHistory:false,
+  demo:false,        // true while the sample workspace is open (no Firebase reads or writes)
   find:{q:"", cat:"all", location:null, radius:"25"},
   shifts:{mode:"list"},
   disclosures:new Set(), expandClub:null,

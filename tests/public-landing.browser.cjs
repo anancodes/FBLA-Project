@@ -152,7 +152,7 @@ test('the background plays independently of scrolling and can be paused',async t
   assert.equal(await page.locator('canvas').count(),0);
 });
 
-test('both demos support reversible actions and lead to the matching account role',async t=>{
+test('both demos open the full workspace for their role and lead back to account choices',async t=>{
   const page=await helper.page(t,{viewport:{width:390,height:844}});
   for(const role of ['volunteer','coordinator']){
     const card=page.locator('.role-path.'+role);
@@ -160,16 +160,13 @@ test('both demos support reversible actions and lead to the matching account rol
     assert.equal(await page.locator('#su-role-'+role).isChecked(),true);
     await page.goBack();
     await card.locator('.role-demo').click();
-    const status=page.locator('.demo-status'), before=await status.textContent();
-    await page.locator('#demo-action').click();assert.notEqual(await status.textContent(),before);
-    await page.locator('#demo-action').click();assert.equal(await status.textContent(),before);
-    assert.equal(await page.evaluate(()=>currentUser()),null);
-    await page.locator('.demo-records summary').first().click();
-    assert.ok(await page.locator('.example-activity .activity-row').count()>0);
-    await page.locator('main a[href="#signup-'+role+'"]').click();
-    await page.reload();
-    assert.equal(await page.locator('#su-role-'+role).isChecked(),true);
-    await page.locator('.auth-masthead .public-brand').click();
+    await page.waitForSelector('.pv-sidebar');
+    assert.equal(await page.evaluate(()=>currentUser().role),role);
+    assert.equal(await page.evaluate(()=>ui.demo),true);
+    const tourEnd=page.locator('[data-act="tourEnd"]');if(await tourEnd.count())await tourEnd.click();
+    await page.locator('.pv-utility-links [data-act="logout"]').click();
+    await page.waitForFunction(()=>!ui.demo&&!currentUser());
+    assert.equal(await card.count(),1);
   }
 });
 

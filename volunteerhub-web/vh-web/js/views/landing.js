@@ -22,6 +22,7 @@ function navigatePublic(mode){
 function followPublicURL(){
   if (location.hash === "#main" || location.hash === "#page-title") return;
   const route = pageFromURL(), mode = publicModeFromURL(route);
+  if (mode.startsWith("demo-")) return startDemo(mode.slice(5));
   ui.requestedRoute = isPublicRoute(route) ? null : route;
   if (ui.authMode !== mode){ ui.authMode = mode; render(); focusPublicPage(); }
   if (PUBLIC_SECTIONS.includes(route)){
@@ -93,7 +94,7 @@ function rolePath(role){
     <h3>${volunteer ? "Volunteer" : "Coordinator"}</h3>
     <p>${volunteer ? "Find local shifts, build your schedule, and see your service hours add up." : "Bring volunteers together, fill shifts, and approve your team’s service hours."}</p>
     <a class="btn role-cta" href="#signup-${role}" data-act="authmode" data-v="signup-${role}">Create a ${role} account ${icon("arrow")}</a>
-    <a class="role-demo" href="#demo-${role}" data-act="authmode" data-v="demo-${role}">Try the ${role} demo</a></article>`;
+    <a class="role-demo" href="#demo-${role}" data-act="startDemo" data-v="${role}">Try the ${role} demo</a></article>`;
 }
 
 // Demo actions change only the sample displayed in this tab.

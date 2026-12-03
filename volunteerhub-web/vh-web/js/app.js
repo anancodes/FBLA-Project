@@ -217,3 +217,8 @@ window.addEventListener("popstate",followPageURL);
 window.addEventListener("hashchange",followPageURL);
 if (OFFLINE_WORKBOOK && !window.FIREBASE_CONFIG?.apiKey) render();
 else Cloud.boot();
+if (ui.authMode.startsWith("demo-")) startDemo(ui.authMode.slice(5));   // a shared #demo-volunteer or #demo-coordinator link
+else {
+  let resume = null; try { resume = sessionStorage.getItem("volunteerhub-demo"); } catch(e){}
+  if (resume && !ui.invite) startDemo(resume, true);                    // refreshing a page inside the demo
+}

@@ -123,7 +123,7 @@ const Cloud = {
     // Only the published organization settings are public.
     const applyOrg = data => {
       this.org = data;
-      if (!this.previewProfile) state.org = this.emptyState().org;
+      if (!this.previewProfile && !ui.demo) state.org = this.emptyState().org;
       this.later();
     };
     Sync.watch("settings", this.fs.doc("settings/org"), doc => applyOrg(doc.exists ? doc.data() : null), () => applyOrg(null));
@@ -134,6 +134,8 @@ const Cloud = {
   async onAuth(user){
     const epoch = ++this.authEpoch;
     this.ready = true;
+    // The sample workspace stays on screen; the real sign-in state is picked up when the demo ends.
+    if (ui.demo){ this.clearLoad(); return; }
     this.detach();
     clearTimeout(this.profileProbe);
     if (this.meSub){ this.meSub(); this.meSub = null; }
@@ -368,7 +370,7 @@ const Cloud = {
 
   // Only authenticated organizational records enter the shared workspace.
   apply(){
-    if (!this.me) return;
+    if (!this.me || ui.demo) return;
     const d = this.data, events = [...d.events, ...[...this.clubEvents.values()].flatMap(entry => entry.docs)];
     const eventIds = new Set(events.map(e => e.id));
     Object.assign(state, {users:d.users, events, announcements:d.announcements, notices:d.notices, concerns:d.concerns,
@@ -522,6 +524,25 @@ const Cloud = {
   logout(){
     try { localStorage.removeItem(GUEST_FLAG); } catch(e){}
     return this.auth.signOut();
+  },
+  /* ----- Sample workspace (demo) ----- */
+  // Opens the real workspace with fictional sample records. Nothing is read from or written to
+  // Firebase while it is open; changes stay in this browser (see save() in store.js).
+  enterDemo(role){
+    this.clearLoad();
+    this.detach?.();
+    this.me = null; this.previewProfile = null; this.needsProfile = false; this.verificationUser = null;
+    ui.demo = true; DB.live = false;
+    try { sessionStorage.setItem("volunteerhub-demo", role); } catch(e){}   // a refresh reopens the demo
+    state = demoWorkspace();
+    state.session.userId = role === "coordinator" ? 1 : 2;
+  },
+  exitDemo(){
+    ui.demo = false;
+    try { sessionStorage.removeItem("volunteerhub-demo"); } catch(e){}
+    state = OFFLINE_WORKBOOK && !this.enabled ? offlineState() : this.emptyState();
+    if (this.auth) this.onAuth(this.auth.currentUser);
+    else render();
   },
   // A guest signs in anonymously, then saves a profile. The database only accepts the profile
   // while the invite or club code is active, so a stale link can't create guests.

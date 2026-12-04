@@ -42,20 +42,9 @@ function updateLandingMotion(page){
   navigator.connection?.addEventListener("change",configure,options);
   document.addEventListener("visibilitychange",configure,options);
 
-  const arrivals = new IntersectionObserver(entries=>{
-    for (const {target,isIntersecting} of entries){
-      if (!isIntersecting) continue;
-      if (!preference.matches && !navigator.connection?.saveData && !target.contains(document.activeElement)){
-        target.animate([{opacity:.15,transform:"translateY(8px)"},{opacity:1,transform:"none"}],
-          {duration:360,easing:"ease-out"});
-      }
-      arrivals.unobserve(target);
-    }
-  },{threshold:.12});
-  page.querySelectorAll(".role-path").forEach(el=>arrivals.observe(el));
   const header = page.querySelector("header");
   const size = new ResizeObserver(()=>page.style.setProperty("--mast-height",header.offsetHeight+"px"));
   size.observe(header);
   configure();
-  detachLandingMotion = ()=>{ controller.abort(); arrivals.disconnect(); size.disconnect(); };
+  detachLandingMotion = ()=>{ controller.abort(); size.disconnect(); };
 }

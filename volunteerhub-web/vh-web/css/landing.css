@@ -123,10 +123,6 @@ form:not(:has(#su-role-volunteer:checked)) .volunteer-waiver{display:none}
 .account-welcome p{color:var(--accent);font-weight:600;overflow-wrap:anywhere}
 .example-activity{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin-block:1.5rem}
 .activity-card,.account-verification{min-width:0;padding:clamp(1rem,2.5vw,1.6rem);border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.activity-card{border-top:4px solid var(--clay)}
-.activity-card:nth-child(2){border-top-color:var(--violet)}
-.activity-card:nth-child(3){border-top-color:var(--accent)}
-.activity-card:nth-child(4){border-top-color:var(--calendar)}
 @media(min-width:760px){.example-activity{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .activity-card h2,.account-verification h2{font-size:1.35rem}
 .activity-card>p{margin:.3rem 0 .8rem}
@@ -249,10 +245,6 @@ body.open-agenda .role-cta{border-radius:99px;margin-top:auto;gap:.65rem;max-wid
 .demo-status{font-weight:650}
 .demo-records{margin-bottom:1.5rem}
 .demo-records>summary{padding-block:.7rem;cursor:pointer;font-weight:600}
-@media(hover:hover) and (prefers-reduced-motion:no-preference){
-  .role-cta:hover{animation:role-spring .32s ease-out both}
-  @keyframes role-spring{0%{transform:scale(1)}60%{transform:scale(1.045,.99)}100%{transform:scale(1.025)}}
-}
 @media(max-width:680px){
   .role-paths{grid-template-columns:1fr}
   .portal-stage{grid-template-rows:auto 1fr}

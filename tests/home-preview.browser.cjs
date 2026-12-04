@@ -56,7 +56,7 @@ test('display preferences open in a popover, survive redraws, and dismiss from o
  const originalTop=await heading.evaluate(el=>el.getBoundingClientRect().top);
  await trigger.focus();await p.keyboard.press('Enter');
  assert.equal(await trigger.getAttribute('aria-expanded'),'true');assert.equal(await p.locator('#display-settings-panel').isVisible(),true);
- assert.ok((await panel.boundingBox()).x > (await trigger.boundingBox()).x + (await trigger.boundingBox()).width,'The panel opens beside the desktop trigger');
+ assert.ok((await panel.boundingBox()).y >= (await trigger.boundingBox()).y + (await trigger.boundingBox()).height,'The panel opens below the masthead trigger');
  await p.locator('#display-settings-panel [data-act="setTheme"][data-v="dark"]').click();
  assert.equal(await p.locator('html').getAttribute('data-theme'),'dark');assert.equal(await trigger.getAttribute('aria-expanded'),'true');
  await p.locator('#display-settings-panel [data-act="contrast"]').click();assert.equal(await p.locator('body').evaluate(e=>e.classList.contains('hc')),true);

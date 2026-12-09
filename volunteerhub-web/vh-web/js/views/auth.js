@@ -1,14 +1,10 @@
 /* Public accounts and the role-specific activity shown after signing in. */
 "use strict";
 
-function profileForm(completing, hosted, role = ""){
-  const description = completing ? "Your sign-in is ready. Choose how you’ll use VolunteerHub." : "Choose your role to get started. Volunteers can also join from a coordinator’s link or QR code.";
+function profileForm(completing, hosted){
+  const description = completing ? "Your sign-in is ready. Add your contact details to finish." : "Use one account to volunteer, track service hours, and manage clubs. You can also sign up for a shift with an event link or QR code.";
   return `<div class="login-card"><div><h1 class="auth-title">${completing ? "Finish your profile" : "Create an account"}</h1><p class="auth-intro">${description}</p></div>
     <form id="${completing ? "completeProfileForm" : "signupForm"}" class="stack" novalidate>
-      <fieldset class="field"><legend>Account role</legend><div class="account-roles">
-        <label class="account-role"><input id="su-role-volunteer" type="radio" name="role" value="volunteer" ${role === "volunteer" ? "checked" : ""} required aria-describedby="e-role"><span><strong>Volunteer</strong><small>Find shifts and track hours.</small></span></label>
-        <label class="account-role"><input id="su-role-coordinator" type="radio" name="role" value="coordinator" ${role === "coordinator" ? "checked" : ""} required aria-describedby="e-role"><span><strong>Coordinator</strong><small>Organize shifts and review service.</small></span></label>
-      </div><span class="ferr" id="e-role"></span></fieldset>
       <div class="field"><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span class="ferr" id="e-name"></span></div>
       ${completing ? `<p class="small muted">Signed in as ${esc(Cloud.auth.currentUser.email)}</p>` : `
       <div class="field"><label for="su-email">Email</label><input id="su-email" name="email" type="email" maxlength="254" autocomplete="email" required aria-describedby="e-email"><span class="ferr" id="e-email"></span></div>
@@ -36,7 +32,7 @@ function loginView(){
   if (ui.authMode === "join") return guestView();
   if (ui.authMode.startsWith("demo-")) return demoView(ui.authMode.slice(5));
   let panel;
-  if (ui.authMode === "signup" || ui.authMode.startsWith("signup-")) panel = profileForm(false, hosted, ui.authMode.slice(7));
+  if (ui.authMode === "signup" || ui.authMode.startsWith("signup-")) panel = profileForm(false, hosted);
   else if (ui.authMode === "reset" && hosted) panel = `<div class="login-card">
     <div><h1 class="auth-title">Reset your password</h1><p class="auth-intro">We'll email you a link to choose a new password.</p></div>
     <form id="resetForm" class="stack" novalidate>
@@ -94,7 +90,7 @@ function exampleActivity(role){
 }
 
 function verificationPanel(profile){
-  const coordinator = profile.role === "coordinator";
+  const coordinator = isOrganizationOrganizer(profile);
   const sent = Cloud.verificationSentUid === profile.id;
   return `<section class="account-verification"><h2>Verify your email</h2>
       <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to ${coordinator ? "open your organization’s records. An administrator approves new coordinators before they can manage volunteers." : "join shifts and record your own service hours."}`}</p>
@@ -104,7 +100,7 @@ function verificationPanel(profile){
 }
 
 function accountOverview(profile){
-  return `<header class="account-welcome"><p>${esc(profile.name)}</p><h1>${profile.role === "coordinator" ? "Coordinator" : "Volunteer"} workspace</h1></header>
+  return `<header class="account-welcome"><p>${esc(profile.name)}</p><h1>Welcome to VolunteerHub</h1></header>
     ${verificationPanel(profile)}
     <p class="example-intro">Explore the example activity below, or choose a page to try the workspace.</p>
     ${exampleActivity(profile.role)}`;

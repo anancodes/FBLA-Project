@@ -26,7 +26,7 @@ async function runChecks({db, auth, mailbox, sender, site, date = Pace.today()})
   const ledger = firestoreLedger(db);
   const clubs = records(await db.collection("clubs").where("req.emailAlerts", "==", true).get());
   for (const club of clubs){
-    if (!club.req || date < club.req.start || date > club.req.end) continue;
+    if (club.archived || !club.req || date < club.req.start || date > club.req.end) continue;
     const forClub = coll => db.collection(coll).where("clubId", "==", club.id).get().then(records);
     const [members, events, logs] = await Promise.all([forClub("memberships"), forClub("events"), forClub("hourLogs")]);
     const eventIds = events.filter(e => e.date >= club.req.start && e.date <= date).map(e => e.id);

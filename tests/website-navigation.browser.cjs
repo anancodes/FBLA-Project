@@ -7,7 +7,7 @@ test('website links retain the page through browser Back, Forward and refresh',a
  const p=await helper.page(t);await helper.signIn(p);
  await p.locator('.rail a[data-v="shifts"]').click();assert.equal(new URL(p.url()).hash,'#shifts');
  await p.locator('.rail a[data-v="hours"]').click();assert.equal(new URL(p.url()).hash,'#hours');
- await p.goBack();await p.waitForFunction(()=>ui.view==='shifts');assert.equal(await p.locator('h1').textContent(),'My schedule');
+ await p.goBack();await p.waitForFunction(()=>ui.view==='shifts');assert.equal(await p.locator('h1').textContent(),'My Schedule');
  await p.goForward();await p.waitForFunction(()=>ui.view==='hours');assert.equal(await p.locator('h1').textContent(),'My hours');
  await p.reload();assert.equal(await p.locator('h1').textContent(),'My hours');assert.match(await p.title(),/My hours/);
 });
@@ -26,7 +26,7 @@ test('direct URLs enforce the same role restrictions and keep display settings a
  const p=await helper.page(t);await helper.signIn(p);
  await p.evaluate(()=>{state.session.userId=state.users.find(u=>u.role==='coordinator'&&!u.verified).id;save();location.hash='settings'});
  await p.waitForFunction(()=>ui.view==='dashboard');await p.reload();
- assert.equal(await p.locator('h1').textContent(),'Overview');assert.equal(new URL(p.url()).hash,'#dashboard');
+ assert.equal(await p.locator('h1').textContent(),'Welcome back, Casey');assert.equal(new URL(p.url()).hash,'#dashboard');
  assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
  await p.locator('#display-trigger').click();assert.equal(await p.locator('#display-settings-panel').isVisible(),true);
  await p.keyboard.press('Escape');assert.equal(await p.locator('#display-trigger').getAttribute('aria-expanded'),'false');

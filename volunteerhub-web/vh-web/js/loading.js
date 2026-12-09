@@ -99,8 +99,9 @@ async function runPending(key, label, trigger, request, succeeded, failed){
       confirmationStatus.textContent = "Still waiting for the server.";
     } else toast(`${label} Still waiting for confirmation.`);
   }, SLOW_LOADING_DELAY);
+  let result;
   try {
-    await request();
+    result = await request();
   } catch (err) {
     if (key === "auth" && err?.code === "auth/too-many-requests"){
       authRetryAt = Date.now() + AUTH_RETRY_DELAY;
@@ -117,7 +118,7 @@ async function runPending(key, label, trigger, request, succeeded, failed){
     if (confirmationStatus || status.textContent === label) status.textContent = "";
     confirmationStatus?.classList.add("sr-only");
   }
-  if (stillHere()) succeeded?.();
+  if (stillHere()) succeeded?.(result);
   return true;
 }
 

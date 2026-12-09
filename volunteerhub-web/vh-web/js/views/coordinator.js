@@ -7,22 +7,22 @@
 "use strict";
 
 function cHome(u){
-  const upcoming = state.events.filter(e => e.date >= TODAY).sort(byDate);
-  const pending = state.events.filter(e => e.date <= TODAY && activeRegs(e.id).some(r => r.status === "registered")).sort(byDate);
+  const upcoming = state.events.filter(e => canManageEvent(e) && e.date >= TODAY).sort(byDate);
+  const pending = state.events.filter(e => canManageEvent(e) && e.date <= TODAY && activeRegs(e.id).some(r => r.status === "registered")).sort(byDate);
   const concerns = u.admin ? openConcerns().length : 0;
   const clubHours = managedClubs(u).reduce((n, c) => n + state.hourLogs.filter(l => l.clubId === c.id && l.status === "pending" && l.userId !== u.id).length, 0);
-  const waitingOrgs = u.admin ? state.users.filter(x => x.role === "coordinator" && !x.verified).length : 0;
+  const waitingOrgs = u.admin ? state.users.filter(x => isOrganizationOrganizer(x) && !x.verified).length : 0;
   const btn = (act, label, extra = "") => `<button class="btn secondary sm" data-act="${act}" ${extra}>${label}</button>`;
   // Everything that needs action, in one list
   const items = [
-    ...(u.role === "coordinator" && !u.verified && !u.admin ? [{icon:"hourglass", tone:"mark", title:"Your organizer account is waiting for verification", detail:"Your events show as unverified, and volunteers' contact details stay hidden until a site admin verifies you."}] : []),
+    ...(isOrganizationOrganizer(u) && !u.verified && !u.admin ? [{icon:"hourglass", tone:"mark", title:"Your publishing request is awaiting approval", detail:"Your events show as unverified, and volunteers' contact details stay hidden until a site admin verifies you."}] : []),
     ...(state.org.name === "Your Organization" && (DB.live ? u.admin : DB.isVerifiedCoordinator(u)) ? [{icon:"edit", tone:"accent", title:"Add your organization's name and ZIP code", detail:"They appear on the login page, event details, certificates, and reports.", action:btn("nav", "Open Settings", 'data-v="settings"')}] : []),
     ...(concerns ? [{icon:"alert", tone:"bad", title:`${concerns} reported ${concerns === 1 ? "concern" : "concerns"} about listings`, detail:"Volunteers flagged something that looked wrong or unsafe.", action:btn("concerns", "Review")}] : []),
     ...pending.slice(0, 3).map(e => ({icon:"clipboard", tone:"mark", title:`Finish check-in for ${e.title}`, detail:`${fmtDate(e.date)} · ${activeRegs(e.id).filter(r => r.status === "registered").length} not marked yet`, action:btn("goCheckin", "Check in", `data-id="${esc(e.id)}"`)})),
     ...(clubHours ? [{icon:"clock", tone:"accent", title:`${clubHours} club ${clubHours === 1 ? "hour log" : "hour logs"} to review`, detail:managedClubs(u).map(c => esc(c.short)).join(", "), action:btn("nav", "Review", 'data-v="manage"')}] : []),
     ...(waitingOrgs ? [{icon:"shield", tone:"accent", title:`${waitingOrgs} ${waitingOrgs === 1 ? "organizer is" : "organizers are"} waiting for verification`, action:btn("nav", "Review", 'data-v="organizers"')}] : []),
   ];
-  return `<header class="head"><h1>Overview</h1>${(!DB.live || DB.isVerifiedCoordinator(u)) ? '<button class="btn" data-act="newEvent">New event</button>' : ''}</header>
+  return `<header class="head"><h1>Overview</h1>${(DB.isVerifiedCoordinator(u) || managedClubs(u).some(c => !c.archived)) ? '<button class="btn" data-act="newEvent">New event</button>' : ''}</header>
   ${attentionList(items)}
   <section class="section">
     <div class="spread"><h2>Next events</h2><a class="linkbtn" href="#events" data-act="nav" data-v="events">View all events</a></div>
@@ -54,16 +54,16 @@ function staffingText(e){
 
 function cEvents(u){
   const t = ui.ev.tab, q = ui.ev.q.trim().toLowerCase();
-  const upcoming = state.events.filter(e => e.date >= TODAY).sort(byDate);
-  const past = state.events.filter(e => e.date < TODAY).sort((a,b) => byDate(b,a));
+  const upcoming = state.events.filter(e => canManageEvent(e) && e.date >= TODAY).sort(byDate);
+  const past = state.events.filter(e => canManageEvent(e) && e.date < TODAY).sort((a,b) => byDate(b,a));
   const matches = e => !q || `${e.title} ${e.location} ${e.category}`.toLowerCase().includes(q);
   const list = (t === "upcoming" ? upcoming : past).filter(matches);
-  const head = `<header class="head"><h1>Events</h1>${(!DB.live || DB.isVerifiedCoordinator(u)) ? '<button class="btn" data-act="newEvent">New event</button>' : ''}</header>`;
+  const head = `<header class="head"><h1>Events</h1>${(DB.isVerifiedCoordinator(u) || managedClubs(u).some(c => !c.archived)) ? '<button class="btn" data-act="newEvent">New event</button>' : ''}</header>`;
   return `${head}
   <div class="spread event-toolbar">${listCalToggle(ui.ev.mode, "ev")}
     <div class="field"><label for="ev-q">Search events</label><input id="ev-q" data-filter="ev.q" value="${esc(ui.ev.q)}" placeholder="Event name or place"></div>
   </div>
-  ${ui.ev.mode === "calendar" ? calendarView(state.events.filter(matches),
+  ${ui.ev.mode === "calendar" ? calendarView(state.events.filter(e => canManageEvent(e) && matches(e)),
     e => calChip(e,e.date < TODAY ? "done" : "open",`${activeRegs(e.id).length} of ${e.slots} signed up`)) : `
     <div class="tabs" role="group" aria-label="Show events">
       <button type="button" aria-pressed="${t === "upcoming"}" data-act="evtab" data-v="upcoming">Upcoming (${upcoming.length})</button>
@@ -92,7 +92,7 @@ function eventForm(e){
     <div class="field"><label for="ef-desc">Description</label><textarea id="ef-desc" name="desc" rows="3" maxlength="2000" placeholder="What will volunteers do?" aria-describedby="e-desc">${esc(e.desc)}</textarea><span class="ferr" id="e-desc"></span></div>
     <div class="grid2 event-capacity-fields">
       <div class="field"><label for="ef-slots">Maximum volunteers</label><input id="ef-slots" name="slots" type="number" min="1" max="200" value="${esc(e.slots)}" aria-describedby="e-slots"><span class="ferr" id="e-slots"></span></div>
-      <div class="field"><label for="ef-club">Who can sign up</label><select id="ef-club" name="club">${user.role === "coordinator" ? '<option value="">All volunteers</option>' : ""}${managedClubs().map(c => `<option value="${esc(c.id)}" ${e.clubId === c.id ? "selected" : ""}>${esc(c.short)} members only</option>`).join("")}</select></div>
+      <div class="field"><label for="ef-club">Who can sign up</label><select id="ef-club" name="club">${DB.isVerifiedCoordinator(user) ? '<option value="">All volunteers</option>' : ""}${managedClubs().filter(c => !c.archived || e.clubId === c.id).map(c => `<option value="${esc(c.id)}" ${e.clubId === c.id ? "selected" : ""}>${esc(c.short)} members only</option>`).join("")}</select></div>
     </div>
     <details class="disclosure event-form-options"><summary>Optional event details</summary>
       <div class="event-form">
@@ -114,9 +114,17 @@ function eventForm(e){
   </form>`;
 }
 
+function rosterPerson(record){
+  if (record.guestName) return {id:record.userId,name:record.guestName,email:record.guestEmail,phone:"",emergency:""};
+  const user = userById(record.userId);
+  return !state.users.some(person => person.id === record.userId)
+    ? {...user,name:record.participantName || memberName(record.userId),email:record.participantEmail || ""}
+    : user;
+}
+
 function cCheckin(u){
   // Club officers check people in only for their own clubs' events
-  const allowed = u.role === "coordinator" ? state.events : state.events.filter(e => e.clubId && isClubManager(e.clubId, u));
+  const allowed = state.events.filter(canManageEvent);
   const pickable = allowed.filter(e => e.date >= addDays(-45)).sort(byDate);
   if (!ui.ciEvent || !allowed.some(e => e.id === ui.ciEvent)){
     const past = allowed.filter(e => e.date <= TODAY).sort((a,b) => byDate(b,a));
@@ -125,12 +133,12 @@ function cCheckin(u){
   const e = eventById(ui.ciEvent);
   if (!e) return `<h1>Check-in</h1><div class="empty">No events to check in yet.</div>`;
   if (!pickable.includes(e)) pickable.unshift(e);
-  const roster = activeRegs(e.id).map(r => ({r, u:userById(r.userId)})).sort((a,b) => a.u.name.localeCompare(b.u.name));
+  const roster = activeRegs(e.id).map(r => ({r, u:rosterPerson(r)})).sort((a,b) => a.u.name.localeCompare(b.u.name));
   const locked = e.date > TODAY;
   const present = roster.filter(x => x.r.status === "attended").length, absent = roster.filter(x => x.r.status === "no-show").length;
-  const wait = waitlistFor(e.id).map(r => ({r, u:userById(r.userId)}));
+  const wait = waitlistFor(e.id).map(r => ({r, u:rosterPerson(r)}));
   // Walk-ins: club members for a club event, otherwise any volunteer
-  const people = e.clubId ? clubMembers(e.clubId).map(m => ({id:m.userId, name:memberName(m.userId)})) : state.users.filter(x => x.role === "volunteer");
+  const people = e.clubId ? clubMembers(e.clubId).map(m => ({id:m.userId, name:memberName(m.userId)})) : state.users;
   const others = people.filter(p => !roster.some(x => x.u.id === p.id)).sort((a,b) => a.name.localeCompare(b.name));
   ui.csv = {name:`roster-${e.date}-${e.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, build:() => toCSV([[e.title, fmtDate(e.date), timeRange(e), e.location], [], ["Volunteer","Phone","Email","Status","Hours","Signature"], ...roster.map(({r, u}) => [u.name, u.phone, u.email, r.status, r.status === "attended" ? r.hours : "", ""])])};
   return `<div class="head"><div><h1>Check-in</h1><p class="muted">Mark who showed up. Hours are credited to each volunteer automatically.</p></div></div>
@@ -142,7 +150,7 @@ function cCheckin(u){
   </div>
   <div class="spread"><h2>Roster</h2><div class="row">${!locked && roster.some(x => x.r.status === "registered") ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${exportBar(e.id)}</div></div>
   <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
-  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b><span class="sub">${esc(u.phone || u.email)}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}</td>
+  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b><span class="sub">${esc(u.phone || u.email)}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
     <td>${statusPill(r.status)}</td>
     <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" ${locked ? "disabled" : ""}>` : "—"}</td>
     <td><div class="actions">${locked ? `<span class="muted small">Not open yet</span>` : r.status === "registered"
@@ -150,14 +158,14 @@ function cCheckin(u){
       : `<button class="btn secondary sm" data-act="mark" data-v="registered" data-id="${esc(r.id)}">Undo</button>`}</div></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Nobody has signed up yet.</td></tr>`}
   </tbody></table></div>
   ${wait.length ? `<section class="card"><h2>Waitlist (${wait.length})</h2><p class="muted small">If someone cancels, the first person in line gets the spot automatically. You can also add more spots by editing the event.</p>
-    ${wait.map(({r, u}, i) => `<div class="mini"><span class="datechip" style="padding:8px 0"><strong>${i + 1}</strong></span><div><h3>${esc(u.name)}</h3><p>${esc(u.phone || u.email)}</p></div><div></div></div>`).join("")}</section>` : ""}
+    ${wait.map(({r, u}, i) => `<div class="mini"><span class="datechip" style="padding:8px 0"><strong>${i + 1}</strong></span><div><h3>${esc(u.name)}</h3><p>${esc(u.phone || u.email)}</p>${r.comments ? `<p class="muted small">${esc(r.comments)}</p>` : ""}</div><div></div></div>`).join("")}</section>` : ""}
   ${locked ? "" : `<section class="card no-print"><h2>Add a walk-in</h2><p class="muted small">Someone showed up without signing up? Add them here and they'll be marked present.</p>
     <form id="walkinForm" class="row" style="margin-top:12px" novalidate><select id="wi-user" name="user" aria-label="Volunteer to add as a walk-in" style="flex:1;min-width:200px"><option value="">Choose a volunteer…</option>${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join("")}</select><button class="btn" type="submit" aria-haspopup="dialog">Add walk-in</button></form></section>`}`;
 }
 
 function cVolunteers(){
   const q = ui.vq.trim().toLowerCase();
-  let vols = state.users.filter(u => u.role === "volunteer").map(u => ({u, s:userStats(u.id)}));
+  let vols = state.users.map(u => ({u, s:userStats(u.id)}));
   if (q) vols = vols.filter(({u}) => (u.name + " " + u.email + " " + u.skills.join(" ")).toLowerCase().includes(q));
   vols.sort((a,b) => b.s.hours - a.s.hours);
   ui.csv = {name:"volunteers.csv", build:() => toCSV([["Name","Email","Phone","Skills","Availability","Events attended","Hours","No-shows","Reliability %"], ...vols.map(({u, s}) => [u.name, u.email, u.phone, u.skills.join("; "), u.availability.join("; "), s.attended, s.hours, s.noShows, s.attended + s.noShows ? Math.round(s.attended / (s.attended + s.noShows) * 100) : ""])])};
@@ -230,7 +238,7 @@ function cReports(){
     <details class="disclosure" id="report-filters"><summary>More report filters <span class="muted">${f.cat !== "all" || f.vol !== "all" || f.includeOutside ? "(active)" : ""}</span></summary>
       <div class="filters">
         <div class="field"><label for="r-cat">Cause</label><select id="r-cat" data-filter="rep.cat"><option value="all">All causes</option>${CATS.map(c => `<option ${f.cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
-        <div class="field"><label for="r-vol">Volunteer</label><select id="r-vol" data-filter="rep.vol"><option value="all">All volunteers</option>${state.users.filter(u => u.role === "volunteer").sort((a, b) => a.name.localeCompare(b.name)).map(u => `<option value="${esc(u.id)}" ${f.vol === String(u.id) ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></div>
+        <div class="field"><label for="r-vol">Volunteer</label><select id="r-vol" data-filter="rep.vol"><option value="all">All volunteers</option>${state.users.sort((a, b) => a.name.localeCompare(b.name)).map(u => `<option value="${esc(u.id)}" ${f.vol === String(u.id) ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></div>
       </div>
       <label class="toggle-inline"><input type="checkbox" id="r-outside" data-filter="rep.includeOutside" ${f.includeOutside ? "checked" : ""} ${f.cat !== "all" ? "disabled" : ""}> Include approved outside service (all causes)</label>
       <div class="row small"><span class="muted">Quick ranges</span>${preset("Last 30 days", 30)}${preset("Last 90 days", 90)}${preset("Last 12 months", 365)}</div>
@@ -250,7 +258,7 @@ function eventDetail(e){
     ${e.desc ? `<p class="shift-description">${esc(e.desc)}</p>` : ""}
     ${concerns ? `<p class="formerr">${concerns} open ${concerns === 1 ? "concern" : "concerns"} about this listing. See the Overview.</p>` : ""}
     <p>${n} of ${esc(e.slots)} signed up${w ? `, ${w} on the waitlist` : ""}</p>
-    <div class="row">${rosterButton(e)}${(!DB.live || DB.isVerifiedCoordinator() || (e.clubId && isClubManager(e.clubId))) ? `<button class="btn" data-act="editEvent" data-id="${esc(e.id)}">Edit event</button>` : ""}${e.date >= TODAY && (e.clubId ? state.clubCodes[e.clubId] : (!DB.live || DB.isVerifiedCoordinator())) ? `<button class="btn secondary" data-act="shareEvent" data-id="${esc(e.id)}">Share</button>` : ""}</div>
+    <div class="row">${rosterButton(e)}${canManageEvent(e) ? `<button type="button" class="btn secondary" data-act="eventBroadcast" data-id="${e.id}">Message registrants</button>` : ""}${(!DB.live || DB.isVerifiedCoordinator() || (e.clubId && isClubManager(e.clubId))) ? `<button class="btn" data-act="editEvent" data-id="${esc(e.id)}">Edit event</button>` : ""}${!eventHasEnded(e) && canManageEvent(e) && !clubById(e.clubId)?.archived ? `<button class="btn secondary" data-act="shareEvent" data-id="${esc(e.id)}">Share</button>` : ""}</div>
     <details class="disclosure event-details"><summary>Event options</summary>
       ${!isVerified(e) ? trustBox(e) : ""}
       ${eventFacts(e)}

@@ -18,7 +18,7 @@ Source of truth for every page. Implemented in `volunteerhub-web/vh-web/css/civi
 - **Records first.** Dates, names, hours and status are the product. Everything else stays quiet.
 - **One accent.** Civic blue marks actions, links and where you are. Status colors (green, amber, red) appear only for status, always with a word.
 - **Rules, not boxes.** Hierarchy comes from type size, weight and horizontal rules: a 2px ink rule under page titles and table heads, 1px rules between records. No cards inside cards, no tinted tiles behind icons.
-- **Institutional, not trendy.** A dark masthead with plain text navigation, like a public library or city services site. Square-ish corners, no glass, no glow, no gradients.
+- **Institutional, not trendy.** A dark desktop sidebar and narrow-screen masthead with plain text navigation, like a public library or city services site. Square-ish corners, no glass, no glow, no gradients.
 
 ## Tokens
 

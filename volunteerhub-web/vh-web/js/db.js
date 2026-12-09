@@ -13,6 +13,8 @@
  */
 "use strict";
 
+// Older profiles retain their organization approval through their original marker.
+const isOrganizationOrganizer = u => !!u && (u.organizer === true || u.role === "coordinator");
 const DB = {
   live: false,      // true while signed in to the real database
 
@@ -58,7 +60,7 @@ const DB = {
 
   /* Permission checks that mirror the database's security rules (firestore.rules),
      so the app doesn't try something the database will refuse. */
-  isVerifiedCoordinator(u = currentUser()){ return !!u && u.role === "coordinator" && (u.verified || u.admin); },
+  isVerifiedCoordinator(u = currentUser()){ return !!u && !u.guest && (u.admin || (isOrganizationOrganizer(u) && u.verified)); },
   canManageReg(r){
     const u = currentUser();
     if (!this.live) return true;

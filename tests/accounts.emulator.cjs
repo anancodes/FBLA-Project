@@ -21,10 +21,11 @@ async function connectedPage(t){
   const page = await helper.page(t);
   const site = page.url();
   await page.context().grantPermissions(["local-network-access"], {origin:site});
-  await page.route(site, route => route.fulfill({contentType:"text/html", body:html.replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:8875 http://127.0.0.1:9099")}));
+  await page.route(site, route => route.fulfill({contentType:"text/html", body:html.replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:8875 http://127.0.0.1:9099 http://127.0.0.1:5001")}));
   await page.route("**/fixture-sdk/*", route => route.fulfill({path:path.join(sdk,path.basename(new URL(route.request().url()).pathname)),contentType:"application/javascript"}));
   await page.route("**/js/firebase-config.js", route => route.fulfill({contentType:"application/javascript",body:`
     window.FIREBASE_CONFIG = {projectId:"${project}",apiKey:"fixture-api-key",appId:"1:123:web:fixture",authDomain:"localhost"};
+    window.VOLUNTEERHUB_WORKSPACE_URL = "http://127.0.0.1:5001/demo-volunteerhub/us-central1/volunteerWorkspace";
     window.FIREBASE_SDK_BASE = "/fixture-sdk/";
     window.FIREBASE_EMULATOR = (auth, fs) => {
       auth.useEmulator("${authOrigin}", {disableWarnings:true});
@@ -43,23 +44,22 @@ async function signIn(page,email,password){
   await page.locator('#loginForm button[type="submit"]').click();
 }
 
-for (const role of ["volunteer","coordinator"]){
-  test(role + " registration survives sign-out and a fresh browser, then opens real records after email verification", async t => {
+test("one account survives sign-out and a fresh browser, verifies its email, and books an event", async t => {
     const email = "member-" + randomUUID() + "@example.invalid", password = "Service-" + randomUUID();
     const page = await connectedPage(t);
     await page.locator('.landing-actions a[href="#signup"]').click();
-    await page.locator("#su-role-" + role).check();
+    assert.equal(await page.locator('#signupForm [name="role"]').count(),0);
     await page.locator("#su-name").fill("River Park");
     await page.locator("#su-email").fill(email);
     await page.locator("#su-pass").fill(password);
     await page.locator("#su-pass2").fill(password);
-    if (role === "volunteer") await page.locator("#su-waiver").check();
+    await page.locator("#su-waiver").check();
     await page.locator('#signupForm button[type="submit"]').click();
-    const heading = role === "volunteer" ? "Volunteer workspace" : "Coordinator workspace";
+    const heading = "Welcome to VolunteerHub";
     await page.getByRole("heading",{name:heading}).waitFor();
     const profile = await page.evaluate(async () => (await Cloud.fs.doc("users/" + Cloud.auth.currentUser.uid).get({source:"server"})).data());
     assert.equal(profile.name,"River Park");
-    assert.equal(profile.role,role);
+    assert.equal(profile.role,undefined);
     assert.equal(profile.email,email);
     assert.equal(profile.verified,false);
     assert.equal(profile.admin,undefined);
@@ -68,7 +68,7 @@ for (const role of ["volunteer","coordinator"]){
     assert.equal(await page.locator(".example-activity details").count() > 0,true);
     await page.locator(".example-activity summary").first().click();
     assert.ok(await page.locator(".example-activity details[open] p").first().isVisible());
-    const views = role === "volunteer" ? ["find","shifts","hours","news"] : ["events","volunteers","reports","news"];
+    const views = ["find","shifts","hours","news","clubs"];
     for (const view of views){
       await page.locator(`.rail a[data-v="${view}"]`).click();
       assert.equal(await page.evaluate(() => ui.view),view);
@@ -98,15 +98,13 @@ for (const role of ["volunteer","coordinator"]){
     await fresh.getByRole("button",{name:"Check verification"}).click();
     await fresh.waitForFunction(() => DB.live && !Cloud.loadPhase && !Sync.outstanding().length);
     assert.equal(await fresh.evaluate(() => currentUser().id),profile.id);
-    assert.equal(await fresh.locator('.rail [data-v="events"]').count(),role === "coordinator" ? 1 : 0);
+    assert.equal(await fresh.locator('.rail [data-v="events"]').count(),0);
     assert.equal(await fresh.locator('.rail [data-v="settings"]').count(),0);
     assert.equal(await fresh.evaluate(() => state.events.length),0,"Illustrative shifts stay out of live records");
-    if (role === "volunteer") await bookLiveShift(fresh,profile.id);
+    await bookLiveShift(fresh,profile.id);
+});
 
-  });
-}
-
-test("an existing sign-in with an interrupted profile can choose its role and recover", async t => {
+test("an existing sign-in with an interrupted profile can complete setup and recover", async t => {
   const email = "recovery-" + randomUUID() + "@example.invalid", password = "Account-" + randomUUID();
   const created = await fetch(authOrigin + "/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fixture-api-key",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})
@@ -115,10 +113,10 @@ test("an existing sign-in with an interrupted profile can choose its role and re
   const page = await connectedPage(t);
   await signIn(page,email,password);
   await page.getByRole("heading",{name:"Finish your profile"}).waitFor();
-  await page.locator("#su-role-coordinator").check();
+  await page.locator("#su-waiver").check();
   await page.locator("#su-name").fill("Morgan Hill");
   await page.getByRole("button",{name:"Save profile"}).click();
-  await page.getByRole("heading",{name:"Coordinator workspace"}).waitFor();
+  await page.getByRole("heading",{name:"Welcome to VolunteerHub"}).waitFor();
   assert.equal(await page.evaluate(() => Cloud.previewProfile.name),"Morgan Hill");
 });
 
@@ -145,9 +143,8 @@ async function bookLiveShift(page,uid){
     await page.waitForFunction(() => myReg(currentUser().id,701)?.status === "registered");
     await page.locator('.rail a[data-v="shifts"]').click();
     await page.getByText(event.title,{exact:true}).first().waitFor();
-    await page.locator('.rail a[data-v="hours"]').click();
-    await page.locator('.subtabs a[data-v="clubs"]').click();
-    await page.getByRole("heading",{name:"My clubs",exact:true}).waitFor();
+    await page.locator('.rail a[data-v="clubs"]').click();
+    await page.getByRole("heading",{name:"Memberships",exact:true}).waitFor();
     await page.locator('.rail a[data-v="news"]').click();
     await page.getByText("Your pantry team is ready.",{exact:true}).first().waitFor();
     await page.reload();

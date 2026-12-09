@@ -40,14 +40,16 @@ function render(){
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
   const portal = document.querySelector(".portal-track");
   const reveal = document.getElementById("li-pass")?.type === "text";
-  $("#app").innerHTML = u ? shell(u) : loginView();
+  const linkPage = ui.invite?.type === "event" && ui.authMode === "join" ||
+    ui.invite?.type === "coordinator" && (ui.authMode === "join" || u);
+  $("#app").innerHTML = linkPage ? guestView() : u ? shell(u) : loginView();
   if (reveal && document.getElementById("li-pass")) handlers.togglePassword();
   const nextPortal = document.querySelector(".portal-track");
   if (portal && nextPortal) nextPortal.replaceWith(portal);
   updateLandingMotion(document.querySelector(".landing-page"));
   document.body.classList.add("open-agenda");
-  document.body.classList.toggle("public-view",!u);
-  if (u && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
+  document.body.classList.toggle("public-view",!u || linkPage);
+  if (u && !linkPage && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
   const pageTitle = $("#main h1"); if (pageTitle){ pageTitle.id = "page-title"; pageTitle.tabIndex = -1; }
   document.title = pageTitle ? `${pageTitle.textContent} | VolunteerHub` : "VolunteerHub";
   const openingWorkspace = (DB.live || Cloud.previewProfile) && ui.renderKey?.startsWith("auth:") && !Cloud.loadPhase;
@@ -86,23 +88,25 @@ function render(){
 
 // Navigation. Each menu item is a section; some sections have tabs for related screens,
 // so the menu stays short (5–7 items) while every screen is still one click away.
-const NAV = {
-  volunteer: [["dashboard","Home"],["find","Opportunities"],["shifts","My schedule"],["hours","Hours & clubs"],["news","Inbox"]],
-  coordinator: [["dashboard","Overview"],["events","Events"],["volunteers","People & clubs"],["reports","Reports"],["news","Inbox"],["settings","Settings"]],
-};
-const VIEWS = {
-  volunteer: {dashboard:volunteerHome, find:vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs, news:newsView, profile:vProfile, help:helpView},
-  coordinator: {dashboard:cHome, events:cEvents, checkin:cCheckin, volunteers:cVolunteers, invite:cInvite, reports:cReports, news:newsView, settings:cSettings, organizers:cOrganizers, manage:manageClubsView, help:helpView},
-};
-const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", hours:"clock", news:"inbox", events:"calendar", volunteers:"users", reports:"chart", settings:"sliders"};
+const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","My Schedule"],["hours","Hours"],["clubs","Clubs"],["news","Discussions"]];
+const VIEWS = {dashboard:volunteerHome, find:vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
+  manage:manageClubsView, news:discussionsView, profile:vProfile, help:helpView, overview:cHome,
+  events:cEvents, checkin:cCheckin, volunteers:cVolunteers, invite:cInvite, reports:cReports,
+  settings:cSettings, organizers:cOrganizers};
+const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", hours:"clock", clubs:"users", news:"inbox",
+  events:"calendar", volunteers:"users", reports:"chart", settings:"sliders"};
 const THEME_LABEL = {auto:"Auto", light:"Light", dark:"Dark"};
 function menuFor(u){
-  return NAV[u.role].filter(([view]) => view !== "settings" || (DB.live ? u.admin : DB.isVerifiedCoordinator(u)));
+  const manager = managedClubs(u).length > 0, organizer = isOrganizationOrganizer(u);
+  return [...NAV, ...(organizer || manager || u.admin ? [["events","Event management"]] : []),
+    ...(organizer || u.admin ? [["volunteers","People"],["reports","Reports"]] : []),
+    ...((DB.live ? u.admin : DB.isVerifiedCoordinator(u)) ? [["settings","Settings"]] : [])];
 }
 function tabsFor(u, sec){
-  if (sec === "hours") return [["hours","My hours"],["clubs","My clubs"]];
-  if (sec === "events") return [["events","All events"],["checkin","Check-in"]];
-  if (sec === "volunteers") return [["volunteers","Volunteers"],...(DB.isVerifiedCoordinator(u) ? [["invite","Invite"]] : []),...((DB.isVerifiedCoordinator(u) || managedClubs(u).length) ? [["manage","Clubs"]] : []),...(u.admin ? [["organizers","Organizers"]] : [])];
+  if (sec === "clubs") return [["clubs","Memberships"],["manage","Manage Clubs"]];
+  if (sec === "events") return [["events","All events"],["checkin","Check-in"],["overview","Overview"]];
+  if (sec === "volunteers") return [["volunteers","Volunteers"],...(DB.isVerifiedCoordinator(u) ? [["invite","Invite"]] : []),
+    ...(u.admin ? [["organizers","Organizers"]] : [])];
   return [];
 }
 function sectionOf(u, view){
@@ -110,16 +114,17 @@ function sectionOf(u, view){
   if (sections.includes(view)) return view;
   return sections.find(sec => tabsFor(u,sec).some(([v]) => v === view)) || null;
 }
-
 function shell(u){
-  const personal = u.role === "volunteer" ? ["profile","help"] : ["help"];
-  if (!VIEWS[u.role][ui.view] || (!sectionOf(u,ui.view) && !personal.includes(ui.view))) ui.view = "dashboard";
+  if (!VIEWS[ui.view] || (!sectionOf(u,ui.view) && !["profile","help"].includes(ui.view))) ui.view = "dashboard";
   return websiteShell(u);
 }
 
 document.addEventListener("click", ev => {
   const panel = activeDisplaySettings();
   if (panel && !panel.hasAttribute("popover") && !ev.target.closest("#display-trigger, #display-settings-panel")) closeDisplaySettings(false);
+  document.querySelectorAll("details.overflow-menu[open]").forEach(menu => {
+    if (!menu.contains(ev.target)) menu.open = false;
+  });
   const el = ev.target.closest("[data-act]");
   if (!el || el.disabled) return;
   if ($("#action-confirmation").open && !el.closest("#action-confirmation")){ ev.preventDefault(); return; }
@@ -184,6 +189,9 @@ function handleSubmit(form){
   if (form.id === "joinForm") joinClub(form);
   if (form.id === "logForm") saveHourLog(form);
   if (form.id === "clubForm") saveClub(form);
+  if (form.id === "clubBroadcastForm" || form.id === "discussionForm") saveDiscussion(form);
+  if (form.id === "eventGuestForm") saveEventGuest(form);
+  if (form.id === "coordinatorInviteForm") saveCoordinatorInvite(form);
   if (form.id === "walkinForm") confirmWalkIn(form);
 }
 
@@ -222,3 +230,5 @@ else {
   let resume = null; try { resume = sessionStorage.getItem("volunteerhub-demo"); } catch(e){}
   if (resume && !ui.invite) startDemo(resume, true);                    // refreshing a page inside the demo
 }
+
+if (ui.invite?.type === "event" && ui.invite.code) loadGuestEvent();

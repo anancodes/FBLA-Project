@@ -101,18 +101,20 @@ function trapModalTab(ev){
 }
 
 let confirmation = null;
-function openConfirmation({title, event, detail, label, key, compact = false, opener = document.activeElement}, accept){
+function openConfirmation({title, event, subject, detail, content = "", label, key, compact = false, opener = document.activeElement}, accept){
   const dialog = $("#action-confirmation");
   if (dialog.open) return;
   confirmation = {accept, opener, pageOpener:opener?.closest("#modal") ? modalOpener : opener, userId:state.session.userId, view:ui.view};
   dialog.classList.toggle("confirm-compact", compact);
+  dialog.setAttribute("aria-describedby",event || subject ? "confirmation-event confirmation-effect" : "confirmation-effect");
   dialog.innerHTML = `<h2 id="confirmation-title">${esc(title)}</h2>
-    <div id="confirmation-event" class="confirmation-event">
+    ${event ? `<div id="confirmation-event" class="confirmation-event">
       <strong>${esc(event.title)}</strong>
       <p><time datetime="${esc(event.date)}">${fmtDate(event.date, {weekday:"long", month:"long", day:"numeric", year:"numeric"})}</time><span>${timeRange(event)}</span></p>
       ${compact ? "" : `<p>${esc(event.location)}</p>`}
-    </div>
+    </div>` : subject ? `<div class="confirmation-event"><strong>${esc(subject)}</strong></div>` : ""}
     <p id="confirmation-effect">${esc(detail)}</p>
+    ${content}
     <p id="confirmation-status" class="sr-only" role="status"></p>
     <p id="confirmation-error" class="formerr" role="alert"></p>
     <div class="confirmation-actions">

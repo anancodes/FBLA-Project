@@ -10,24 +10,24 @@ const TOURS = {
   volunteer: [
     {view:"dashboard", title:"Welcome to VolunteerHub", text:"Home keeps your next shifts and recommendations together, with a quick view of verified service hours."},
     {view:"find", title:"Opportunities", text:"Search for an event, place, or cause. Add an optional city or town on your profile to unlock nearby results. Click a title for full details."},
-    {view:"shifts", title:"My schedule", text:"See your upcoming shifts in a list or calendar. Use Past shifts for your full history, or cancel a sign-up here if you can't make it."},
-    {view:"hours", title:"Hours & clubs", text:"See verified hours and recent service, expand older records, or choose Download CSV. My clubs shows club requirements and hours waiting for approval."},
-    {view:"news", title:"Inbox", text:"Announcements from coordinators and your clubs. The number in the menu shows what's new."},
+    {view:"shifts", title:"My schedule", text:"See your upcoming shifts in a list or calendar. Use Past Events for your full history, or cancel a sign-up here if you can't make it."},
+    {view:"hours", title:"Hours", text:"See verified hours and recent service, expand older records, or choose Download CSV. My clubs shows club requirements and hours waiting for approval."},
+    {view:"news", title:"Discussions", text:"Announcements from coordinators and your clubs. The number in the menu shows what's new."},
     {view:"dashboard", title:"Your profile and display", text:"Use the Profile link to update your details. Display settings has text size, light or dark theme, and high contrast. Help lets you replay this tour."},
   ],
   coordinator: [
     {view:"dashboard", title:"Welcome to VolunteerHub", text:"Use the Overview to find tasks that need attention and open the roster for your next events."},
     {view:"events", title:"Events", text:"Create, copy, and edit shifts, and see sign-ups and waitlists. Switch to the calendar to see the month."},
     {view:"checkin", title:"Check-in", text:"On event day, mark each volunteer present or a no-show. Hours are credited automatically, and you can add walk-ins."},
-    {view:"volunteers", title:"People & clubs", text:"Find volunteers and manage club members and hour approvals in one section. Site admins also get an Organizers tab to review new coordinators."},
+    {view:"volunteers", title:"People", text:"Find volunteers and manage club members and hour approvals in one section. Site admins also get an Organizers tab to review new coordinators."},
     {view:"manage", title:"Clubs", text:"Create clubs like HOSA or NHS, share their join codes, set hour requirements, approve logged hours, and choose officers."},
     {view:"reports", title:"Reports", text:"Hours and attendance by volunteer, event, month, or cause. Filter, then download, copy, or print."},
-    {view:"news", title:"Inbox", text:"Post announcements to everyone, or only to the people signed up for one event."},
+    {view:"news", title:"Discussions", text:"Post announcements to everyone, or only to the people signed up for one event."},
     {view:"settings", title:"Settings", text:"Your organization's name, home ZIP code, and volunteer waiver. They show up across the whole site."},
   ],
 };
 
-function tourSteps(u){ return TOURS[u.role].filter(step => step.view !== "settings" || DB.isVerifiedCoordinator(u)); }
+function tourSteps(u){ return [...TOURS.volunteer, ...TOURS.coordinator.filter(step => step.view !== "dashboard" && step.view !== "news" && sectionOf(u,step.view))]; }
 function focusTourStep(){ const title = document.getElementById("tour-title"); if (title) title.focus(); const nav = document.querySelector(".rail .tour-hl"); if (nav) nav.scrollIntoView({block:"nearest",inline:"nearest"}); }
 function showTourStep(){ ui.view = tourSteps(currentUser())[ui.tour.i].view; render(); focusTourStep(); }
 function startTour(){

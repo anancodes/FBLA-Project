@@ -300,6 +300,7 @@ test('coordinator check-in sends one batch and updates the roster only after con
 test('recurring events share one commit and a failed save keeps the event form intact', async t => {
   const page = await livePage(t, {viewport:{width:390,height:850}});
   await page.evaluate(initialRecords, "coordinator");
+  await page.locator('.rail [data-v="events"]').click();
   await page.getByRole('button',{name:'New event',exact:true}).click();
   await page.locator('#ef-title').fill('Garden cleanup series');
   await page.locator('#ef-loc').fill('Community Garden');
@@ -340,7 +341,7 @@ test('a signed-in volunteer sees example shifts while verification protects shar
     firebaseMock.user("pending-volunteer", false);
     firebaseMock.doc("users/pending-volunteer", {...seed().users[1],id:"pending-volunteer"});
   });
-  assert.equal(await page.locator('h1').textContent(),'Volunteer workspace');
+  assert.equal(await page.locator('h1').textContent(),'Welcome to VolunteerHub');
   assert.equal(await page.evaluate(() => firebaseMock.singleReads),1);
   assert.ok(await page.locator('.activity-row').count() > 0);
   await page.getByRole('heading', {name:'Verify your email'}).waitFor();

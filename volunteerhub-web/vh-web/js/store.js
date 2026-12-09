@@ -87,20 +87,20 @@ const currentUser = () => state.users.find(u => u.id === state.session.userId) |
 // contact details) come back as a plain placeholder so screens never break.
 const userById = id => state.users.find(u => u.id === id) || {id, name:memberName(id), email:(state.memberships.find(m => m.userId === id) || {}).email || "", phone:"", role:"volunteer", skills:[], availability:[], hidden:true};
 const eventById = id => state.events.find(e => e.id === id);
-const coordinatorName = () => (state.users.find(u => u.role === "coordinator" && u.admin) || state.users.find(u => u.role === "coordinator" && u.verified) || {name:"Volunteer Coordinator"}).name;
+const coordinatorName = () => (state.users.find(u => isOrganizationOrganizer(u) && u.admin) || state.users.find(u => isOrganizationOrganizer(u) && u.verified) || {name:"Volunteer Coordinator"}).name;
 
 /* ----- Registrations ----- */
 // People holding a real spot (waitlisted and cancelled people don't count).
 const HOLDS_SPOT = ["registered", "attended", "no-show"];
 const activeRegs = eid => state.regs.filter(r => r.eventId === eid && HOLDS_SPOT.includes(r.status));
-const spotsLeft = e => e.slots - activeRegs(e.id).length;
+const spotsLeft = e => e.slots - (e.registeredCount ?? activeRegs(e.id).length);
 // A user's current registration for an event, including waitlist (ignores cancelled).
 const myReg = (uid, eid) => state.regs.find(r => r.userId === uid && r.eventId === eid && r.status !== "cancelled");
 // Waitlist in first-come, first-served order.
 const registrationOrder = r => r.createdAt?.toMillis?.() ?? (typeof r.id === "number" ? r.id / 100 : Number.MAX_SAFE_INTEGER);
 const compareRegistrations = (a, b) => registrationOrder(a) - registrationOrder(b) || String(a.id).localeCompare(String(b.id));
 const waitlistFor = eid => state.regs.filter(r => r.eventId === eid && r.status === "waitlist").sort(compareRegistrations);
-const waitlistPosition = r => waitlistFor(r.eventId).findIndex(x => x.id === r.id) + 1;
+const waitlistPosition = r => DB.live && Cloud.workspaceURL() ? Cloud.bookingPositions?.[r.eventId] || 0 : waitlistFor(r.eventId).findIndex(x => x.id === r.id) + 1;
 
 // Does this user already have a shift that overlaps event e on the same day?
 function findClash(uid, e){
@@ -118,6 +118,7 @@ const canSignUpFor = (e, u) => !eventHasEnded(e) && canSeeEvent(e,u) && isVerifi
 // to change, so nobody jumps the line. Returns the promoted registrations.
 function fillFromWaitlist(e){
   const promoted = [];
+  if (DB.live && Cloud.workspaceURL()) return promoted;
   if (e.date < TODAY) return promoted;
   for (const r of waitlistFor(e.id)){
     if (spotsLeft(e) <= 0) break;
@@ -166,14 +167,13 @@ const noticesFor = uid => state.notices.filter(n => n.userId === uid).sort((a, b
 // Announcements go to everyone, or only to people signed up for one event.
 function announcementsFor(u){
   return state.announcements
-    .filter(a => (u.role === "coordinator" && (!DB.live || DB.isVerifiedCoordinator(u))) || a.audience === "all" ||
+    .filter(a => DB.isVerifiedCoordinator(u) || a.audience === "all" ||
       (a.recipientIds ? a.recipientIds.includes(u.id) : !DB.live &&
         [...activeRegs(+a.audience), ...waitlistFor(+a.audience)].some(r => r.userId === u.id)))
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 const readSet = uid => new Set(userById(uid).reads || []);
 function unreadCount(u){
-  if (u.role === "coordinator") return 0;
   const seen = readSet(u.id);
   return announcementsFor(u).filter(a => !seen.has(a.id)).length + noticesFor(u.id).filter(n => !n.read).length;
 }

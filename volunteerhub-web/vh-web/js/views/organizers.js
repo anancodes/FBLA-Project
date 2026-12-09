@@ -8,7 +8,7 @@
 
 function cOrganizers(u){
   if (!u.admin) return `<h1>Organizers</h1><div class="empty">Only site admins can verify organizers.</div>`;
-  const coords = state.users.filter(x => x.role === "coordinator").sort((a, b) => (a.verified === b.verified ? a.name.localeCompare(b.name) : a.verified ? 1 : -1));
+  const coords = state.users.filter(x => isOrganizationOrganizer(x)).sort((a, b) => (a.verified === b.verified ? a.name.localeCompare(b.name) : a.verified ? 1 : -1));
   const posted = id => state.events.filter(e => e.postedBy === id).length;
   return `<div class="head"><div><h1>Organizers</h1><p class="muted">Check that each coordinator really works with the organization they name before you verify them.</p></div></div>
   <section class="card stack" style="max-width:820px">

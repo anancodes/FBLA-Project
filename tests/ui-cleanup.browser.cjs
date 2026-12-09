@@ -13,7 +13,7 @@ test('Home prioritizes upcoming shifts and recommendations without duplicate att
   assert.equal(await p.getByText('Events attended',{exact:true}).count(),0);
   assert.equal(await p.getByRole('heading',{name:'Your next shifts'}).count(),1);
   assert.equal(await p.getByRole('heading',{name:'Recommended for you'}).count(),1);
-  assert.equal(await p.locator('.pv-shifts > li').count(),3);
+  assert.equal(await p.locator('.pv-schedule .pv-shifts > li').count(),3);
   const goal = p.getByRole('progressbar',{name:'Service hour goal'});
   assert.equal(await goal.getAttribute('aria-valuetext'),await p.evaluate(() => `${fmtH(userStats(currentUser().id).hours)} of ${HOUR_GOAL} hours`));
   assert.equal(await p.locator('.rail [data-v="manage"]').count(),0);
@@ -23,7 +23,7 @@ test('Home prioritizes upcoming shifts and recommendations without duplicate att
 test('signup can omit location; discovery then requires a manual search',async t => {
   const p = await helper.page(t);
   await p.locator('.landing-actions a[href="#signup"]').click();
-  await p.locator('#su-role-volunteer').check(); await p.locator('#su-name').fill('Alex Service'); await p.locator('#su-email').fill('alex@example.org');
+  await p.locator('#su-name').fill('Alex Service'); await p.locator('#su-email').fill('alex@example.org');
   await p.locator('#su-pass').fill('demo1234'); await p.locator('#su-pass2').fill('demo1234'); await p.locator('#su-waiver').check();
   await p.locator('#signupForm [type="submit"]').click();
   await p.locator('[data-act="tourEnd"]').click();
@@ -58,14 +58,14 @@ test('city selection validates input, enables nearby filters, and can be removed
 
 test('live signup receives the optional city without changing role or verification defaults',async t => {
   const p = await helper.page(t); await p.locator('.landing-actions a[href="#signup"]').click();
-  await p.locator('#su-role-volunteer').check(); await p.locator('#su-name').fill('Casey Student'); await p.locator('#su-email').fill('casey.student@example.org');
+  await p.locator('#su-name').fill('Casey Student'); await p.locator('#su-email').fill('casey.student@example.org');
   await p.locator('#su-pass').fill('Words with spaces & symbols'); await p.locator('#su-pass2').fill('Words with spaces & symbols'); await p.locator('#su-waiver').check();
   await p.locator('#su-location').fill('Washington, DC');
   await p.evaluate(() => { Cloud.enabled = Cloud.ready = true; Cloud.signup = async profile => { window.capturedSignup = profile; }; });
   await p.locator('#signupForm [type="submit"]').click();
   const result = await p.evaluate(() => window.capturedSignup);
   assert.equal(result.location.city,'Washington'); assert.equal(result.location.st,'DC');
-  assert.equal(result.role,'volunteer'); assert.equal(result.verified,false); assert.equal(result.zip,''); assert.equal('admin' in result,false);
+  assert.equal('role' in result,false); assert.equal(result.verified,false); assert.equal(result.zip,''); assert.equal('admin' in result,false);
 });
 
 test('Opportunities lists only eligible shifts and moves a new registration to My schedule',async t => {
@@ -148,19 +148,20 @@ test('hours displays recent service, older records, and a direct CSV for all ser
   assert.equal(await p.evaluate(() => fmtH(1.25)),'1.25');
 });
 
-test('officer approvals are embedded in My clubs and persist through updates',async t => {
-  const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="hours"]').click(); await p.locator('.subtabs [data-v="clubs"]').click();
+test('officer approvals appear in Manage Clubs and persist through updates',async t => {
+  const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="clubs"]').click();
   assert.equal(await p.locator('.rail [data-v="manage"],.subtabs [data-v="checkin"]').count(),0);
-  assert.equal(await p.locator('#club-tools-1').count(),0); assert.equal(await p.locator('#club-tools-2').count(),1);
-  await p.locator('#club-tools-2 > summary').click();
-  const action = p.locator('#club-tools-2 [data-act="approveLog"]').first(), id = await action.getAttribute('data-id');
+  await p.locator('.subtabs [data-v="manage"]').click();
+  assert.equal(await p.locator('.club-management').count(),1);
+  const action = p.locator('.club-management [data-act="approveLog"]').first(), id = await action.getAttribute('data-id');
   await action.click();
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === asId(id)).status,id),'approved');
-  assert.equal(await p.locator('#club-tools-2').evaluate(el => el.open),true);
+  assert.equal(await p.locator('.club-management').isVisible(),true);
   await p.evaluate(() => { state.hourLogs.push({id:999,clubId:2,userId:2,name:currentUser().name,date:TODAY,hours:2,place:'Library',activity:'Helping readers',supervisor:'Test person',contact:'test@example.org',status:'pending'}); render(); });
-  assert.equal(await p.locator('#club-tools-2 [data-act="approveLog"][data-id="999"]').count(),0);
+  assert.equal(await p.locator('.club-management [data-act="approveLog"][data-id="999"]').count(),0);
   await p.evaluate(() => reviewLog(999,'approved'));
   assert.equal(await p.evaluate(() => state.hourLogs.find(l => l.id === 999).status),'pending');
+  await p.locator('.subtabs [data-v="clubs"]').click();
   assert.match(await p.locator('.pending-hour-list').textContent(),/Helping readers/);
   assert.equal(await p.getByText('Behind',{exact:true}).count(),0);
 });
@@ -172,11 +173,12 @@ test('ordinary members cannot see club management controls',async t => {
   assert.equal(await p.locator('.rail [data-v="manage"]').count(),0);
 });
 
-test('coordinators share People and clubs while attendance stays under Events',async t => {
+test('club management and event attendance have distinct destinations',async t => {
   const p = await helper.page(t); await helper.signIn(p,1);
   assert.equal(await p.locator('.rail [data-v="manage"]').count(),0);
-  await p.locator('.rail [data-v="volunteers"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
-  assert.equal(await p.locator('.rail [aria-current="page"]').getAttribute('data-v'),'volunteers');
+  await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
+  assert.equal(await p.locator('.rail [aria-current="page"]').getAttribute('data-v'),'clubs');
+  await p.locator('.rail [data-v="volunteers"]').click();
   assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),1);
   assert.equal(await p.locator('main [data-act="goCheckin"]').count(),0);
   await p.locator('.rail [data-v="events"]').click(); await p.locator('.subtabs [data-v="checkin"]').click();
@@ -190,7 +192,7 @@ test('settings and organizer controls follow permissions and contain actual orga
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => { state.session.userId = state.users.find(u => u.role === 'coordinator' && !u.verified).id; ui.view = 'dashboard'; ui.tour = null; render(); });
   assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
-  await p.evaluate(() => handlers.nav('settings')); assert.equal(await p.locator('h1').textContent(),'Overview');
+  await p.evaluate(() => handlers.nav('settings')); assert.equal(await p.locator('h1').textContent(),'Welcome back, Casey');
   await p.evaluate(() => { currentUser().verified = true; handlers.nav('settings'); });
   assert.equal(await p.locator('#org-name,#org-waiver,#org-zip').count(),3);
   await p.locator('.rail [data-v="volunteers"]').click(); assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),0);
@@ -210,7 +212,7 @@ test('Inbox combines shift updates with announcements and expands messages witho
 test('coordinator composition posts exactly one announcement and preserves delete confirmation',async t => {
   const p = await helper.page(t); await helper.signIn(p,1); await p.locator('.rail [data-v="news"]').click();
   const before = await p.evaluate(() => state.announcements.length);
-  const compose=p.getByRole('button',{name:'New announcement'}), dialog=p.getByRole('dialog',{name:'New announcement'});
+  const compose=p.getByRole('button',{name:'Post organization update'}), dialog=p.getByRole('dialog',{name:'New announcement'});
   await compose.focus(); await p.keyboard.press('Enter'); await dialog.waitFor();
   assert.equal(await p.evaluate(() => document.querySelector('#app').inert),true);
   await p.keyboard.press('Escape'); assert.equal(await dialog.count(),0);
@@ -224,6 +226,7 @@ test('coordinator composition posts exactly one announcement and preserves delet
   await p.evaluate(() => render());
   assert.equal(await p.locator('#an-title').inputValue(),'Library service update');
   await dialog.getByRole('button',{name:'Post announcement'}).click();
+  await p.getByRole('button',{name:'Post update',exact:true}).click();
   assert.equal(await dialog.count(),0);
   assert.equal(await p.evaluate(() => document.activeElement.id),'inbox-compose');
   assert.equal(await p.evaluate(() => state.announcements.length),before+1);
@@ -238,7 +241,7 @@ test('all role screens and expanded content fit phone, tablet, desktop, and larg
   for (const [width,height,font,theme,hc] of [[1440,1000,15,'light',false],[1024,768,15,'light',false],[768,1024,15,'light',false],[390,844,15,'dark',false],[320,740,21,'light',true]]){
     await p.setViewportSize({width,height});
     for (const id of [2,1,15]){
-      const views = await p.evaluate(({id,font,theme,hc}) => { state.session.userId = id; ui.view = 'dashboard'; ui.tour = null; state.prefs = {font,theme,hc}; render(); return Object.keys(VIEWS[currentUser().role]); },{id,font,theme,hc});
+      const views = await p.evaluate(({id,font,theme,hc}) => { state.session.userId = id; ui.view = 'dashboard'; ui.tour = null; state.prefs = {font,theme,hc}; render(); return Object.keys(VIEWS).filter(view=>sectionOf(currentUser(),view)||['profile','help'].includes(view)); },{id,font,theme,hc});
       for (const view of views){
         await p.evaluate(view => { handlers.nav(view); document.querySelectorAll('details.disclosure').forEach(el => el.open = true); },view);
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1),`${width}px, user ${id}, ${view}`);
@@ -267,7 +270,7 @@ test('axe finds no accessibility violations across role screens and account form
     await p.setViewportSize({width,height:1000});
     await p.evaluate(theme => { state.prefs.theme = theme; applyPrefs(); },theme);
     for (const id of [null,2,1]){
-      const views = await p.evaluate(id => { state.session.userId = id; ui.view = 'dashboard'; ui.tour = null; render(); return id ? Object.keys(VIEWS[currentUser().role]) : ['login','signup']; },id);
+      const views = await p.evaluate(id => { state.session.userId = id; ui.view = 'dashboard'; ui.tour = null; render(); return id ? Object.keys(VIEWS).filter(view=>sectionOf(currentUser(),view)||['profile','help'].includes(view)) : ['login','signup']; },id);
       for (const view of views){
         await p.evaluate(({view,id}) => { if (id) handlers.nav(view); else { ui.authMode = view === 'signup' ? 'signup' : 'login'; render(); } },{view,id});
         await scan(`${width}px ${theme} user ${id}: ${view}`);
@@ -284,11 +287,11 @@ test('axe finds no accessibility violations across role screens and account form
 test('a new member can join, log outside service, and receive approved hours through the merged club workflow',async t => {
   const p = await helper.page(t);
   await p.locator('.landing-actions a[href="#signup"]').click();
-  await p.locator('#su-role-volunteer').check(); await p.locator('#su-name').fill('Jamie Volunteer'); await p.locator('#su-email').fill('jamie@example.org');
+  await p.locator('#su-name').fill('Jamie Volunteer'); await p.locator('#su-email').fill('jamie@example.org');
   await p.locator('#su-pass').fill('demo1234'); await p.locator('#su-pass2').fill('demo1234'); await p.locator('#su-waiver').check();
   await p.locator('#signupForm [type="submit"]').click(); await p.locator('[data-act="tourEnd"]').click();
   const userId = await p.evaluate(() => currentUser().id);
-  await p.locator('.rail [data-v="hours"]').click(); await p.locator('.subtabs [data-v="clubs"]').click();
+  await p.locator('.rail [data-v="clubs"]').click();
   await p.locator('#jc-code').fill('HOSA-7K2PQM'); await p.locator('#joinForm [type="submit"]').click();
   assert.equal(await p.locator('.club-entry').count(),1);
   await p.locator('[data-act="logHours"]').click(); await p.locator('#lg-hours').fill('2.5');
@@ -298,19 +301,19 @@ test('a new member can join, log outside service, and receive approved hours thr
   const logId = await p.evaluate(() => state.hourLogs[state.hourLogs.length-1].id);
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === id).status,logId),'pending');
   await p.evaluate(() => handlers.logout()); await helper.signIn(p,1);
-  await p.locator('.rail [data-v="volunteers"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
+  await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
   await p.locator('[data-act="approveLog"][data-id="'+logId+'"]').click();
   assert.equal(await p.evaluate(id => clubHours(1,id).approved,userId),2.5);
   await p.evaluate(() => handlers.logout()); await p.locator('#li-email').fill('jamie@example.org'); await p.locator('#li-pass').fill('demo1234');
   await p.locator('#loginForm [type="submit"]').click(); await p.locator('.rail [data-v="hours"]').click();
   assert.equal(await p.locator('.hours-total strong').textContent(),'2.5');
-  await p.locator('.subtabs [data-v="clubs"]').click();
+  await p.locator('.rail [data-v="clubs"]').click();
   assert.match(await p.locator('.club-entry').textContent(),/2.5 of 10 hours/);
 });
 
 test('club event creation retains protected membership and modal keyboard focus',async t => {
-  const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="hours"]').click(); await p.locator('.subtabs [data-v="clubs"]').click();
-  await p.locator('#club-tools-2 > summary').click(); await p.locator('#club-tools-2 [data-act="newClubEvent"]').click();
+  const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="clubs"]').click();
+  await p.locator('.subtabs [data-v="manage"]').click(); await p.locator('.club-management [data-act="newClubEvent"]').click();
   assert.equal(await p.locator('#app').evaluate(el => el.inert),true);
   assert.equal(await p.evaluate(() => document.activeElement.id),'ef-title');
   await p.keyboard.press('Shift+Tab');
@@ -324,7 +327,7 @@ test('club event creation retains protected membership and modal keyboard focus'
   assert.equal(await p.locator('#eventForm').count(),0);
   assert.equal(await p.evaluate(() => state.events[state.events.length-1].clubId),2);
   assert.equal(await p.evaluate(() => document.activeElement.dataset.act),'newClubEvent');
-  assert.equal(await p.locator('#club-tools-2').evaluate(el => el.open),true);
+  assert.equal(await p.locator('.club-management').isVisible(),true);
 });
 
 test('calendar controls keep dates, times, status names, and usable phone targets',async t => {

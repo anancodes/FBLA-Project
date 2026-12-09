@@ -55,7 +55,7 @@ The full specification, generation record and rationale live in [design-system/M
 ## Summary
 
 - **Feel:** institutional and civic, like a well-run public library or city services site. Records first; one accent.
-- **Frame:** dark masthead with text navigation (current page marked by a 4px bar), white reading column up to 1200px, quiet gray footer.
+- **Frame:** dark left rail at 900px and above, wrapping dark masthead below 900px, white reading column up to 1200px, quiet gray footer.
 - **Type:** Source Serif 4 for display and page and section headings; Public Sans for everything read in a row, field or button, with tabular figures.
 - **Structure:** 2px ink rules under page titles and table heads, 1px rules between records, a shared 10.5rem lead column for dates and status marks.
 - **Color:** ink on white; civic blue `#1d4f7a` for actions, links and location; green, amber and red only for status, always with a word.

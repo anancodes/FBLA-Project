@@ -6,11 +6,13 @@ const {getAuth} = require("firebase-admin/auth");
 const {getFirestore} = require("firebase-admin/firestore");
 const {defineSecret, defineString, projectID} = require("firebase-functions/params");
 const {onRequest} = require("firebase-functions/v2/https");
+const {onDocumentCreated,onDocumentWritten} = require("firebase-functions/v2/firestore");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {OAuth2Client} = require("google-auth-library");
 const {gmailMailbox} = require("./delivery");
 const {runChecks} = require("./worker");
 const {timeZone} = require("./pace.cjs");
+const {workspace} = require("./workspace");
 
 initializeApp();
 const db = getFirestore();
@@ -134,3 +136,25 @@ exports.checkServiceHours = onSchedule({region, secrets:[clientSecret], schedule
     throw new Error("Hour alert check requires a retry");
   }
 });
+
+const volunteerWorkspace = workspace(db);
+exports.volunteerWorkspace = onRequest({region,cors:true,maxInstances:12}, volunteerWorkspace.request);
+exports.eventCapacity = onDocumentWritten({region,document:"events/{id}",retry:true}, event => {
+  const before = event.data.before.data(), after = event.data.after.data();
+  if (after && (!before || before.slots !== after.slots || before.date !== after.date || before.start !== after.start || before.end !== after.end || before.clubId !== after.clubId)){
+    return volunteerWorkspace.reconcile(after.id);
+  }
+});
+exports.registrationCapacity = onDocumentWritten({region,document:"regs/{id}",retry:true}, event => {
+  const before = event.data.before.data(), after = event.data.after.data();
+  if (before?.status !== after?.status) return volunteerWorkspace.reconcile((after || before)?.eventId);
+});
+
+exports.eventUpdates = onDocumentWritten({region,document:"events/{id}",retry:true}, change => {
+  const before = change.data.before.data(), after = change.data.after.data();
+  if (before && after && ["date","start","end","location","zip"].some(key => before[key] !== after[key])){
+    return volunteerWorkspace.notifyEventChanges(after,change.id);
+  }
+});
+exports.eventDeletionCleanup = onDocumentCreated({region,document:"eventDeletions/{id}",retry:true}, change =>
+  volunteerWorkspace.cleanEvent(Number(change.params.id),change.data.data()));

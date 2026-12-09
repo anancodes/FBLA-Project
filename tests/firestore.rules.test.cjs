@@ -71,7 +71,11 @@ test.beforeEach(async () => {
       "users/admin":profile("admin","coordinator",{admin:true,verified:true}),
       "organizers/organizer":{id:"organizer",name:profile("organizer").name,verified:true,org:""},
       "events/10":venue(10), "events/11":venue(11,{clubId:5}), "events/12":venue(12,{date:today}),
-      "clubs/5":club(5),
+      "clubs/5":club(5), "clubs/6":{...club(6),visibility:"public"},
+      "events/13":venue(13,{clubId:6}),
+      "regs/10_volunteer":{...registration(10,"volunteer"),comments:"Private sign-up note"},
+      "regs/11_volunteer":{...registration(11,"volunteer"),comments:"Private club sign-up note"},
+      "discussionThreads/thread":{participants:["volunteer","officer"]},
       "memberships/5_organizer":member(5,"organizer","adviser"),
       "memberships/5_officer":member(5,"officer","officer"),
       "memberships/5_volunteer":member(5,"volunteer","member"),
@@ -133,7 +137,10 @@ test("event queries enforce club membership and event writes preserve ownership 
   await assertFails(getDocs(query(collection(other,"events"),where("clubId","==",5))));
   await assertFails(getDoc(ref(other,"events/11")));
   await assertFails(getDocs(collection(other,"events")));
-  await assertSucceeds(getDocs(collection(org,"events")));
+  await assertSucceeds(getDocs(query(collection(org,"events"),where("clubId","==",5))));
+  await assertSucceeds(getDocs(query(collection(other,"events"),where("clubId","==",6))));
+  await assertSucceeds(getDoc(ref(other,"events/13")));
+  await assertFails(getDocs(collection(org,"events")));
   await assertFails(setDoc(ref(user("pending"),"events/90"),venue(90,{postedBy:"pending"})));
   await assertFails(updateDoc(ref(org,"events/10"),{postedBy:"other"}));
   await assertFails(updateDoc(ref(org,"events/10"),{slots:201}));
@@ -142,16 +149,19 @@ test("event queries enforce club membership and event writes preserve ownership 
   await assertSucceeds(setDoc(ref(user("officer"),"events/91"),venue(91,{postedBy:"officer",clubId:5})));
 });
 
-test("one registration per volunteer and event, with fixed identity and role-controlled attendance", async () => {
-  const vol = user("volunteer"), org = user("organizer"), other = user("other");
-  await assertSucceeds(setDoc(ref(vol,"regs/10_volunteer"),registration(10,"volunteer")));
-  await assertFails(setDoc(ref(vol,"regs/10_volunteer"),registration(10,"volunteer")));
-  await assertFails(setDoc(ref(other,"regs/11_other"),registration(11,"other")));
-  await assertFails(updateDoc(ref(vol,"regs/10_volunteer"),{userId:"other"}));
-  await assertFails(updateDoc(ref(vol,"regs/10_volunteer"),{status:"attended",hours:2}));
+test("registrations are private, self-service writes use the function, and managers record attendance", async () => {
+  const vol = user("volunteer"), org = user("organizer"), other = user("other"), officer = user("officer");
+  await assertSucceeds(getDoc(ref(vol,"regs/10_volunteer")));
+  await assertSucceeds(getDocs(query(collection(vol,"regs"),where("userId","==","volunteer"))));
+  await assertSucceeds(getDocs(query(collection(org,"regs"),where("eventId","==",10))));
+  await assertSucceeds(getDocs(query(collection(officer,"regs"),where("eventId","==",11))));
+  await assertFails(getDoc(ref(other,"regs/10_volunteer")));
+  await assertFails(getDocs(collection(other,"regs")));
+  await assertFails(getDoc(ref(vol,"discussionThreads/thread")));
+  await assertFails(setDoc(ref(vol,"regs/12_volunteer"),registration(12,"volunteer")));
+  await assertFails(updateDoc(ref(vol,"regs/10_volunteer"),{status:"cancelled"}));
+  await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{userId:"other"}));
   await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{status:"attended",hours:2}));
-  await assertSucceeds(updateDoc(ref(vol,"regs/10_volunteer"),{status:"cancelled"}));
-  await assertSucceeds(updateDoc(ref(vol,"regs/10_volunteer"),{status:"waitlist"}));
   await assertSucceeds(setDoc(ref(org,"regs/12_volunteer"),registration(12,"volunteer","attended",2)));
   await assertFails(updateDoc(ref(org,"regs/12_volunteer"),{hours:25}));
   await assertSucceeds(updateDoc(ref(org,"regs/12_volunteer"),{hours:1.5}));
@@ -198,14 +208,13 @@ test("club code changes are atomic and club roles and hour reviews are scoped", 
   await assertSucceeds(updateDoc(ref(officer,"hourLogs/80"),{status:"approved",reviewedBy:profile("officer").name,reviewedAt:today,note:""}));
 });
 
-test("new clubs can create their adviser and join code in one write", async () => {
+test("clients cannot bypass the club quota and create their own adviser grant", async () => {
   const organizer = user("organizer"), batch = writeBatch(organizer);
-  batch.set(ref(organizer,"clubs/6"),club(6));
-  batch.set(ref(organizer,"memberships/6_organizer"),member(6,"organizer","adviser"));
-  batch.set(ref(organizer,"clubSecrets/6"),{code:"NHS-NEW234DEF567"});
-  batch.set(ref(organizer,"joinCodes/NHS-NEW234DEF567"),{clubId:6});
-  await assertSucceeds(batch.commit());
-  await assertSucceeds(getDoc(ref(user("other"),"joinCodes/NHS-NEW234DEF567")));
+  batch.set(ref(organizer,"clubs/7"),club(7));
+  batch.set(ref(organizer,"memberships/7_organizer"),member(7,"organizer","adviser"));
+  batch.set(ref(organizer,"clubSecrets/7"),{code:"NHS-NEW234DEF567"});
+  batch.set(ref(organizer,"joinCodes/NHS-NEW234DEF567"),{clubId:7});
+  await assertFails(batch.commit());
 });
 
 test("only a recently authenticated volunteer can delete their own profile", async () => {
@@ -249,10 +258,10 @@ test("guests need an active invite or club code, stay volunteers, and never carr
   await assertFails(getDoc(ref(guest("nobody"),"regs/10_volunteer")));
 });
 
-test("guests sign up for shifts, join clubs and log hours, but get no coordinator powers", async () => {
+test("guest passes join clubs and log hours while event sign-up uses the function", async () => {
   const db = guest("guest");
   await assertSucceeds(getDocs(query(collection(db,"events"),where("clubId","==",null))));
-  await assertSucceeds(setDoc(ref(db,"regs/10_guest"),registration(10,"guest")));
+  await assertFails(setDoc(ref(db,"regs/10_guest"),registration(10,"guest")));
   await assertSucceeds(updateDoc(ref(db,"users/guest"),{name:"Riley Q. Guest",phone:"555-123-4567"}));
   await assertFails(updateDoc(ref(db,"users/guest"),{guest:false}));
   await assertFails(updateDoc(ref(db,"users/guest"),{role:"coordinator"}));

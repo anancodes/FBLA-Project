@@ -2,7 +2,7 @@
 "use strict";
 
 const feedLabels = {
-  events:"opportunities", regs:"shift registrations", clubs:"clubs", memberships:"your club memberships",
+  events:"opportunities", regs:"shift registrations", rosters:"event rosters", clubs:"clubs", memberships:"your club memberships",
   hourLogs:"service hours", notices:"personal updates", announcements:"announcements",
   targetedAnnouncements:"event announcements", concerns:"reported concerns", organizers:"organizer verification",
   users:"member directory", clubEvents:"club shifts", clubMembers:"club rosters", clubHours:"club hours",
@@ -116,14 +116,20 @@ function requiredFeeds(view, role){
   const service = [...schedule,"hourLogs","clubs"];
   const directory = ["users","clubMembers","memberships","clubs"];
   switch (view){
-    case "dashboard": return role === "volunteer" ? service : [...service,"users","clubHours","concerns"];
-    case "find": case "shifts": case "events": case "checkin": return schedule;
-    case "hours": case "reports": return [...service,"users","clubHours"];
-    case "clubs": case "manage": return [...service,"clubMembers","clubHours"];
+    case "dashboard": return [...service,"clubHours"];
+    case "overview": return [...service,"users","clubHours","concerns","rosters"];
+    case "find": case "shifts": return schedule;
+    case "events": case "checkin": return [...schedule,"rosters"];
+    case "hours": return service;
+    case "reports": return [...service,"users","clubHours","rosters"];
+    case "clubs": return service;
+    case "manage": return [...service,"clubMembers","clubHours","rosters"];
     case "volunteers": return directory;
     case "invite": return ["invites"];
     case "organizers": return ["users"];
-    case "news": return role === "coordinator" ? ["announcements","targetedAnnouncements","events","regs","users","notices"] : ["announcements","targetedAnnouncements","notices"];
+    case "news": return role === "coordinator" || DB.isVerifiedCoordinator()
+      ? ["announcements","targetedAnnouncements","events","regs","users","notices","rosters"]
+      : ["announcements","targetedAnnouncements","notices"];
     case "settings": return ["settings"];
     default: return [];
   }

@@ -68,14 +68,17 @@ NODE_PATH=/tmp/volunteerhub-rules-tools/node_modules \
 
 The worker checks both recipient identities, repeated runs, recovery and draft retries. The HTTP test exercises admin access, Google consent state, callback replay protection, status and disconnect. The browser test covers previews, validation, persistence, status recovery, monthly totals and report exports. [Real mailbox activation and staging verification](../docs/GMAIL-ALERTS.md)
 
-## Persistent account and role checks
+## Persistent account and workspace checks
 
-With the Firebase CLI, Firebase browser SDK and Playwright installed in the test tools path, run the account suite against both local emulators.
+With the Firebase CLI, Firebase browser SDK and Playwright installed in the test tools path, run the account suite against local Auth, Firestore and Functions.
 
 ```sh
 NODE_PATH=/tmp/volunteerhub-rules-tools/node_modules:/tmp/volunteerhub-test-tools/node_modules \
   /tmp/volunteerhub-rules-tools/node_modules/.bin/firebase emulators:exec --project demo-volunteerhub \
-  --only auth,firestore 'node --test tests/accounts.emulator.cjs'
+  --only auth,firestore,functions 'node --test --test-concurrency=1 tests/accounts.emulator.cjs tests/workspace.emulator.cjs'
 ```
 
-The browser registers both roles, reads the stored profile, signs out and returns from a fresh browser context. A local verification email opens the shared workspace. A separate test completes a profile after interrupted registration.
+The browser registers an account, reads the stored profile, signs out and returns from a fresh browser context. A local verification email opens the shared workspace. A separate test completes a profile after interrupted registration.
+
+
+The workspace function tests use fictional accounts and exercise concurrent club creation, event-only guest links, concurrent registration, waitlist promotion, membership-scoped threads, and duplicate broadcast retries. Build the Functions package before running this suite. For local Functions startup, set dummy `GMAIL_CLIENT_ID` and `VOLUNTEERHUB_URL` values in `functions/.env.demo-volunteerhub` and a dummy `GMAIL_CLIENT_SECRET` in `functions/.secret.local`.

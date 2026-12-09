@@ -19,7 +19,7 @@ function shiftCancellationButton(reg, cls = "secondary sm"){
 function signupControl(e, u){
   const r = myReg(u.id, e.id), left = spotsLeft(e);
   if (r && r.status === "registered") return `<span class="pill good">You're signed up</span>`;
-  if (r && r.status === "waitlist") return `<span class="pill mark">Waitlist #${waitlistPosition(r)}</span>${shiftCancellationButton(r)}`;
+  if (r && r.status === "waitlist") return `<span class="pill mark">Waitlist${waitlistPosition(r) ? " #" + waitlistPosition(r) : ""}</span>${shiftCancellationButton(r)}`;
   if (left > 0) return `<button class="btn" data-act="signup" aria-haspopup="dialog" data-id="${esc(e.id)}" aria-label="Sign up for ${esc(e.title)}">Sign up</button>`;
   return `<button class="btn secondary" data-act="waitlist" aria-haspopup="dialog" data-id="${esc(e.id)}">Join waitlist</button>`;
 }
@@ -110,15 +110,15 @@ function vShifts(u){
   const wait = records.filter(({r,e}) => r.status === "waitlist" && !eventHasEnded(e)).sort((a,b) => byDate(a.e,b.e));
   const past = records.filter(({r,e}) => eventHasEnded(e) || r.status === "attended" || r.status === "no-show").sort((a,b) => byDate(b.e,a.e));
   const status = {registered:"Awaiting check-in", attended:"Attended", "no-show":"Missed", waitlist:"Waitlisted", cancelled:"Cancelled"};
-  return `<header class="head"><h1>My schedule</h1></header>
+  return `<header class="head"><h1>My Schedule</h1></header>
   <section class="section" aria-labelledby="upcoming-shifts-title">
-    <div class="spread"><h2 id="upcoming-shifts-title">Upcoming shifts</h2>${up.length ? listCalToggle(ui.shifts.mode, "shifts") : ""}</div>
+    <div class="spread"><h2 id="upcoming-shifts-title">Upcoming Events</h2>${up.length ? listCalToggle(ui.shifts.mode, "shifts") : ""}</div>
     ${!up.length ? `<p class="empty">No upcoming shifts. <a href="#find" data-act="nav" data-v="find">Find opportunities</a></p>`
       : ui.shifts.mode === "calendar" ? calendarView(up.map(x => x.e), e => calChip(e,"mine","Signed up"))
       : `<ol id="upcoming-shifts" class="shift-list">${up.map(({r,e}) => shiftRow(e,shiftCancellationButton(r))).join("")}</ol>`}
   </section>
-  ${wait.length ? `<section class="section"><h2>Waitlist</h2><ul class="shift-list">${wait.map(({r,e}) => shiftRow(e,shiftCancellationButton(r),`<span class="small muted">#${waitlistPosition(r)} in line</span>`)).join("")}</ul></section>` : ""}
-  <section class="section" aria-labelledby="past-shifts-title"><h2 id="past-shifts-title">Past shifts</h2>
+  ${wait.length ? `<section class="section"><h2>Waitlist</h2><ul class="shift-list">${wait.map(({r,e}) => shiftRow(e,shiftCancellationButton(r),`<span class="small muted">${waitlistPosition(r) ? "#" + waitlistPosition(r) + " in line" : "Waiting for a spot"}</span>`)).join("")}</ul></section>` : ""}
+  <section class="section" aria-labelledby="past-shifts-title"><h2 id="past-shifts-title">Past Events</h2>
     ${past.length ? `<details class="disclosure history-disclosure" id="schedule-history"><summary>View all ${past.length} past ${past.length === 1 ? "shift" : "shifts"}</summary>
       <ol class="shift-list">${past.map(({r,e}) => shiftRow(e,"",`<span class="small muted">${status[r.status] || ""}</span>`)).join("")}</ol></details>`
       : `<p class="muted">No past shifts yet.</p>`}</section>`;
@@ -191,7 +191,9 @@ function vHours(u){
 
 function vProfile(u){
   return `<div class="head"><div><h1>Profile</h1><p class="muted">Your skills help us suggest shifts. Share a city or town to find opportunities nearby.</p></div></div>
-  ${u.guest ? guestSaveCard() : ""}
+  ${u.guest ? guestSaveCard() : (!DB.isVerifiedCoordinator(u) ? `<section class="section"><h2>Organization events</h2>
+    ${isOrganizationOrganizer(u) ? '<p class="muted">Your request is awaiting administrator approval.</p>'
+    : '<p class="muted">Request administrator approval to publish events outside your clubs.</p><button class="btn secondary" type="button" data-act="requestOrganizer">Request organizer access</button>'}</section>` : "")}
   <form id="profileForm" class="card stack" novalidate style="max-width:720px">
     <div class="grid2">
       <div class="field"><label for="p-name">Full name</label><input id="p-name" name="name" maxlength="80" value="${esc(u.name)}"><span class="ferr" id="e-name"></span></div>
@@ -207,7 +209,7 @@ function vProfile(u){
   <section class="card stack" style="max-width:720px">
     <h2>Privacy and your account</h2>
     <p class="muted">${u.waiverAt ? `You accepted the <button class="linkbtn" data-act="waiver">volunteer waiver</button> on ${new Date(u.waiverAt).toLocaleDateString("en-US", {month:"long", day:"numeric", year:"numeric"})}. ` : `Read the <button class="linkbtn" data-act="waiver">volunteer waiver</button>. `}Your phone, saved city or town, and emergency contact are only shown to you and verified coordinators.</p>
-    <div class="row">${armBtn("delacct:me", u.guest ? "Delete my guest profile" : "Delete my account", "Yes, delete it permanently")}</div>
+    <div class="row">${!isOrganizationOrganizer(u) && !u.admin ? armBtn("delacct:me", u.guest ? "Delete my guest profile" : "Delete my account", "Yes, delete it permanently") : ""}</div>
     <p class="muted small">This cancels your upcoming shifts and removes your profile. Hours you've already served stay in the organization's records.</p>
   </section>`;
 }

@@ -26,13 +26,15 @@ test('public account links preserve browser history, refresh and new-tab behavio
   assert.equal(await p.locator('h1').textContent(),'Sign in');
 });
 
-test('public entry requires sign-in and each account opens only its own role',async t=>{
+test('both existing accounts open the shared workspace with scoped management access',async t=>{
   const p=await helper.page(t);
   assert.equal(await p.locator('[data-act="demo"],[href="#demo"]').count(),0);
   for(const role of ['volunteer','coordinator']){
     await helper.signIn(p,role==='volunteer'?2:1);
     assert.equal(await p.evaluate(()=>currentUser().role),role);
-    assert.equal(await p.locator('.rail a[data-v="events"]').count(),role==='coordinator'?1:0);
+    assert.equal(await p.locator('.rail a[data-v="find"]').count(),1);
+    assert.equal(await p.locator('.rail a[data-v="clubs"]').count(),1);
+    assert.equal(await p.locator('.rail a[data-v="reports"]').count(),role==='coordinator'?1:0);
     assert.equal(await p.locator('footer .account-disclaimer').count(),1);
     await p.locator('[data-act="logout"]').click();
     assert.equal(await p.locator('h1').textContent(),'Sign in');
@@ -96,7 +98,7 @@ test('public pages remain readable across sizes, themes and a missing hero image
 });
 
 
-test('public pages confine the disclaimer to the footer and offer both roles at registration',async t=>{
+test('public pages confine the disclaimer to the footer and provide a unified registration form',async t=>{
   const p=await helper.page(t);
   for (const mode of ['landing','login','signup']){
     await p.evaluate(mode=>navigatePublic(mode),mode);
@@ -104,11 +106,9 @@ test('public pages confine the disclaimer to the footer and offer both roles at 
     assert.equal(await p.locator('footer small').textContent(),'(Demo activity is fictional.)');
   }
   await p.locator('#signupForm [type="submit"]').click();
-  assert.match(await p.locator('#e-role').textContent(),/Choose a role/);
-  await p.getByRole('radio',{name:/Volunteer/}).check();
+  assert.equal(await p.locator('#signupForm [name="role"]').count(),0);
   assert.equal(await p.locator('#su-waiver').isVisible(),true);
-  await p.getByRole('radio',{name:/Coordinator/}).check();
-  assert.equal(await p.locator('#su-waiver').isVisible(),false);
+  assert.match(await p.locator('#e-waiver').textContent(),/Accept the volunteer waiver/);
 });
 
 test('public display settings dismiss outside and keep saved preferences',async t=>{
@@ -157,7 +157,7 @@ test('both demos open the full workspace for their role and lead back to account
   for(const role of ['volunteer','coordinator']){
     const card=page.locator('.role-path.'+role);
     await card.locator('.role-cta').click();
-    assert.equal(await page.locator('#su-role-'+role).isChecked(),true);
+    assert.equal(await page.locator('#signupForm [name="role"]').count(),0);
     await page.goBack();
     await card.locator('.role-demo').click();
     await page.waitForSelector('.pv-sidebar');

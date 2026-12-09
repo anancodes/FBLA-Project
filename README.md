@@ -1,10 +1,10 @@
 # VolunteerHub
 
-VolunteerHub helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes volunteer and coordinator workspaces and scheduled Gmail check-ins. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Gmail setup](docs/GMAIL-ALERTS.md)
+VolunteerHub helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes a shared member workspace, club management, event guest sign-up, private discussions and scheduled Gmail check-ins. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Gmail setup](docs/GMAIL-ALERTS.md)
 
 GitHub Pages publishes the website from `main`. [Open VolunteerHub](https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/)
 
-Create an account with an email, password and role. Firebase Authentication manages the sign-in. Firestore stores the name and role under the same user ID. Sign in from another device with the same credentials to return to that workspace. New accounts can explore shifts, service records and clubs immediately. Email verification opens shared organization records, and a site administrator approves coordinator access.
+Create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. A site administrator approves requests to publish organization events outside clubs.
 
 ## How to run
 
@@ -14,7 +14,7 @@ For the competition’s offline fallback, run `node scripts/build-demo.cjs Volun
 
 ## Why this stack fits the event
 
-Volunteers need to search and join shifts from an ordinary browser, including on phones. Vanilla JavaScript and semantic HTML support native forms, links, focus and browser history. The interface has no runtime build service. Self-hosted assets and the optional offline workbook let both roles run without internet access. Firestore provides shared records and atomic changes to live data. Firebase Authentication establishes account identity and server-enforced permissions.
+Volunteers need to search and join shifts from an ordinary browser, including on phones. Vanilla JavaScript and semantic HTML support native forms, links, focus and browser history. The interface has no runtime build service. Self-hosted assets and the optional offline workbook let the sample workspace run without internet access. Firestore provides shared records and atomic changes to live data. Firebase Authentication establishes account identity and server-enforced permissions.
 
 Time passes even when nobody visits the app. A scheduled Node.js function therefore calculates expected club hours independently of the browser. The browser and worker import the same policy. A private Gmail OAuth credential authorizes the sending account, and a persisted draft ID lets a retry address the same message. [Delivery design and setup](docs/GMAIL-ALERTS.md)
 
@@ -28,7 +28,7 @@ Time passes even when nobody visits the app. A scheduled Node.js function theref
 
 **Everyone:** guided tour on first login (replay from Help), help page and FAQ, adjustable text size, high-contrast mode, dark mode, full keyboard support.
 
-Advisers can set a term threshold and preview the volunteer and adviser copies in **People & clubs → Clubs**. Administrators connect the sending mailbox in **Settings**. Volunteers see their status in **Hours & clubs → My clubs**.
+Advisers can set a term threshold and preview the volunteer and adviser copies in **Clubs → Manage Clubs**. Administrators connect the sending mailbox in **Settings**. Volunteers see their status in **Clubs → Memberships**.
 
 ## Project structure
 

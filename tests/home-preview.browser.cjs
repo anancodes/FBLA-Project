@@ -5,12 +5,12 @@ let axePath=process.env.AXE_CORE_PATH;
 try{axePath ||= require.resolve('axe-core/axe.min.js')}catch{}
 test.before(helper.start);test.after(helper.stop);
 
-test('Home proposal keeps the five destinations and existing event records',async t=>{
+test('Home displays shared destinations and existing personal event records',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','hours','news']);
+ assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','hours','clubs','news','events']);
  assert.equal(await p.locator('#account-trigger,select').count(),0);
  const expected=await p.evaluate(()=>userStats(currentUser().id).upcoming.map(r=>eventById(r.eventId)).sort(byDate).slice(0,3).map(e=>String(e.id)));
- assert.deepEqual(await p.locator('.pv-shift [data-act="moreInfo"]').evaluateAll(es=>es.map(e=>e.dataset.id)),expected);
+ assert.deepEqual(await p.locator('.pv-schedule .pv-shift [data-act="moreInfo"]').evaluateAll(es=>es.map(e=>e.dataset.id)),expected);
  assert.equal(await p.locator('.pv-hours-percent').textContent(),await p.evaluate(()=>`${Math.round(progressPercent(userStats(currentUser().id).hours,HOUR_GOAL))}% complete`));
 });
 
@@ -56,7 +56,7 @@ test('display preferences open in a popover, survive redraws, and dismiss from o
  const originalTop=await heading.evaluate(el=>el.getBoundingClientRect().top);
  await trigger.focus();await p.keyboard.press('Enter');
  assert.equal(await trigger.getAttribute('aria-expanded'),'true');assert.equal(await p.locator('#display-settings-panel').isVisible(),true);
- assert.ok((await panel.boundingBox()).y >= (await trigger.boundingBox()).y + (await trigger.boundingBox()).height,'The panel opens below the masthead trigger');
+ assert.ok((await panel.boundingBox()).x >= (await trigger.boundingBox()).x + (await trigger.boundingBox()).width,'The panel opens beside the sidebar trigger');
  await p.locator('#display-settings-panel [data-act="setTheme"][data-v="dark"]').click();
  assert.equal(await p.locator('html').getAttribute('data-theme'),'dark');assert.equal(await trigger.getAttribute('aria-expanded'),'true');
  await p.locator('#display-settings-panel [data-act="contrast"]').click();assert.equal(await p.locator('body').evaluate(e=>e.classList.contains('hc')),true);
@@ -75,7 +75,7 @@ test('display preferences open in a popover, survive redraws, and dismiss from o
  assert.equal(await panel.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight}),true);
  await p.locator('.rail [data-v="news"]').click();
  assert.equal(await panel.isVisible(),false);
- assert.equal(await p.locator('h1').textContent(),'Inbox');
+ assert.equal(await p.locator('h1').textContent(),'Discussions');
 });
 
 test('Open agenda stays consistent across profile, help and coordinator routes',async t=>{
@@ -84,7 +84,7 @@ test('Open agenda stays consistent across profile, help and coordinator routes',
  await p.locator('.rail [data-v="dashboard"]').click();assert.equal(await p.locator('body.open-agenda').count(),1);
  await p.locator('.pv-utility[data-v="help"]').click();assert.equal(await p.locator('h1').textContent(),'Help');
  await p.evaluate(()=>{state.session.userId=1;ui.view='dashboard';render()});
- assert.equal(await p.locator('body.open-agenda .pv-shell').count(),1);assert.equal(await p.locator('h1').textContent(),'Overview');
+ assert.equal(await p.locator('body.open-agenda .pv-shell').count(),1);assert.equal(await p.locator('h1').textContent(),'Welcome back, Jordan');
 });
 
 test('empty Home states provide direct actions and preserve accurate zero-hour progress',async t=>{

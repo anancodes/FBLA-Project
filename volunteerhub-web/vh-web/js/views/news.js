@@ -3,7 +3,7 @@
 
 function reach(a){
   if (Array.isArray(a.recipientIds) && a.audience !== "all") return a.recipientIds.length;
-  if (a.audience === "all") return state.users.filter(u => u.role === "volunteer").length;
+  if (a.audience === "all") return state.users.length;
   return new Set([...activeRegs(+a.audience), ...waitlistFor(+a.audience)].map(r => r.userId)).size;
 }
 
@@ -41,27 +41,17 @@ function inboxMessage(m){
 }
 
 function inboxList(messages, heading, itemName, empty){
-  return `<section class="inbox-list" aria-labelledby="inbox-list-title">
-    <div class="inbox-list-head"><h2 id="inbox-list-title">${heading}</h2>
+  const id = itemName === "announcement" ? "posted-announcements-title" : "inbox-list-title";
+  return `<section class="inbox-list" aria-labelledby="${id}">
+    <div class="inbox-list-head"><h2 id="${id}">${heading}</h2>
       <span>${messages.length} ${itemName}${messages.length === 1 ? "" : "s"}</span></div>
     <div class="message-list">${messages.length ? messages.map(inboxMessage).join("") : `<p class="empty inbox-empty">${empty}</p>`}</div>
   </section>`;
 }
 
-function newsView(u){
-  const canPost = u.role === "coordinator" && (!DB.live || DB.isVerifiedCoordinator(u));
-  return `<div class="inbox">
-    <header class="inbox-head">
-      <div><h1>Inbox</h1><p>${canPost ? "Send updates to volunteers and revisit past announcements." : "Announcements, shift changes, and club updates."}</p></div>
-      ${canPost ? `<button class="btn" type="button" id="inbox-compose" data-act="composeAnnouncement" aria-haspopup="dialog">${icon("edit")}New announcement</button>` : ""}
-    </header>
-    ${canPost ? coordinatorInbox(u) : volunteerInbox(u)}
-  </div>`;
-}
-
-function volunteerInbox(u){
+function volunteerInbox(u, includeAnnouncements = true){
   const seen = ui.newsSeen || readSet(u.id);
-  const messages = announcementsFor(u).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
+  const messages = (includeAnnouncements ? announcementsFor(u) : []).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
     .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:"Shift update", body:n.text, at:n.at,
       sender:"VolunteerHub", icon:"calendar", unread:!!ui.newNotices?.has(n.id)})))
     .sort((a,b) => b.at.localeCompare(a.at));
@@ -80,7 +70,7 @@ function coordinatorInbox(u){
 }
 
 function announcementForm(){
-  const upcoming = state.events.filter(e => e.date >= TODAY).sort(byDate);
+  const upcoming = state.events.filter(e => e.date >= TODAY && canManageEvent(e)).sort(byDate);
   return `<form id="annForm" class="announcement-form" novalidate>
     <h2>New announcement</h2>
     <div class="announcement-audience field">

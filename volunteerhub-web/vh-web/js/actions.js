@@ -28,19 +28,17 @@ function doSignup(form){
   const d = Object.fromEntries(new FormData(form));
   const completing = form.id === "completeProfileForm";
   const email = completing ? Cloud.auth.currentUser.email : d.email.trim().toLowerCase();
-  const volunteer = d.role === "volunteer";
   const hosted = !OFFLINE_WORKBOOK || Cloud.enabled;
-  const errors = {role:["volunteer","coordinator"].includes(d.role) ? "" : "Choose a role.",
-    name:V.name(d.name), email:V.email(email), phone:V.phone(d.phone), location:cityError(d.location),
-    waiver:volunteer && !d.waiver ? "Accept the volunteer waiver to continue." : ""};
+  const errors = {name:V.name(d.name), email:V.email(email), phone:V.phone(d.phone), location:cityError(d.location),
+    waiver:!d.waiver ? "Accept the volunteer waiver to continue." : ""};
   if (!completing){
     errors.password = V.password(d.password, hosted);
     errors.confirm = d.password === d.confirm ? "" : "Passwords don't match.";
   }
   if (!hosted && state.users.some(u => u.email === email)) errors.email = "An account with this email already exists. Try signing in.";
   if (!showErrors(form, errors)) return;
-  const profile = {name:d.name.trim(), email, phone:d.phone.trim(), role:d.role, skills:[], availability:[], zip:"", location:resolveCity(d.location), emergency:"",
-    org:volunteer ? "" : "Independent organizer", verified:false, reads:[], toured:false, waiverAt:volunteer ? new Date().toISOString() : ""};
+  const profile = {name:d.name.trim(), email, phone:d.phone.trim(),  skills:[], availability:[], zip:"", location:resolveCity(d.location), emergency:"",
+    verified:false, reads:[], toured:false, waiverAt:new Date().toISOString()};
   if (hosted){
     return runPending("auth", completing ? "Saving your profile…" : "Creating your account…", form.querySelector('[type="submit"]'),
       () => completing ? Cloud.saveNewProfile(Cloud.auth.currentUser, profile) : Cloud.signup(profile, d.password),
@@ -48,7 +46,7 @@ function doSignup(form){
   }
   const hash = hashPassword(d.password);
   const u = DB.add("users", {id:DB.newId("users"), ...profile, passSalt:hash.salt, passHash:hash.hash});
-  state.session.userId = u.id; ui.view = volunteer ? "profile" : "dashboard"; save(); render(); maybeStartTour();
+  state.session.userId = u.id; ui.view = "dashboard"; save(); render(); maybeStartTour();
 }
 
 function doReset(form){
@@ -84,28 +82,34 @@ function findOpportunities(form){
 /* ----- Volunteer sign-ups ----- */
 
 function confirmShiftSignup(eid, waitlist, opener){
+  const user = currentUser(), needsWaiver = DB.live && !user?.waiverAt && user?.role !== "volunteer";
   const event = eventById(eid);
   if (eventHasEnded(event)) return toast("This event has already ended.", "bad");
   const fields = ["title","date","start","end","location"];
   const shown = fields.map(field => event[field]);
   openConfirmation({
     title:waitlist ? "Join the waitlist?" : "Sign up for this shift?",
-    event, key:`shift:${eid}`, opener,
+    event, key:`shift:${eid}`, opener, content:`${signupComments("signup-comments")}
+      ${needsWaiver ? '<label class="toggle-inline"><input type="checkbox" id="signup-waiver"> I agree to the volunteer waiver.</label><details class="disclosure"><summary>Read the waiver</summary><p>' + esc(state.org.waiver || DEFAULT_WAIVER) + '</p></details>' : ""}`,
     detail:waitlist ? "You’ll be signed up automatically if a spot opens and the shift fits your schedule." : "This adds the shift to My schedule.",
     label:waitlist ? "Join waitlist" : "Confirm sign-up",
   }, trigger => {
     const latest = eventById(eid);
     if (latest && fields.some((field, i) => latest[field] !== shown[i])) return confirmationError(trigger, "This shift’s details changed. Go back to review them.");
-    return waitlist ? joinWaitlist(eid, trigger) : signup(eid, trigger);
+    const comments = $("#signup-comments").value.trim(), waiver = !!$("#signup-waiver")?.checked;
+    if (V.text(comments,"comments",0,500,true)) return confirmationError(trigger,"Use 500 characters or fewer for comments.");
+    if (needsWaiver && !waiver) return confirmationError(trigger,"Read and accept the volunteer waiver to continue.");
+    return waitlist ? joinWaitlist(eid, trigger, comments, waiver) : signup(eid, trigger, comments, waiver);
   });
 }
 
 // Sign the current volunteer up for an event, after checking it's allowed.
-function signup(eid, trigger){
+function signup(eid, trigger, comments = "", waiver = false){
   const u = currentUser(), e = eventById(eid);
   if (eventHasEnded(e)) return confirmationError(trigger, "This event has already ended.");
-  if (u?.role !== "volunteer" || !canSeeEvent(e,u)) return confirmationError(trigger, "This shift is no longer available to you.");
+  if (!u || !canSeeEvent(e,u)) return confirmationError(trigger, "This shift is no longer available to you.");
   if (DB.live && (!isVerified(e) || Sync.outstanding(requiredFeeds("shifts")).length)) return confirmationError(trigger, "Wait for the organizer and shift availability to be confirmed.");
+  if (DB.live && Cloud.workspaceURL()) return saveWorkspaceRegistration(e,trigger,comments,waiver);
   if (spotsLeft(e) <= 0) return confirmationError(trigger, "This shift filled up. Go back to review available shifts.");
   const existing = myReg(u.id, eid) || (DB.live && state.regs.find(r => r.id === DB.registrationId(eid, u.id)));
   if (existing && !["waitlist","cancelled"].includes(existing.status)) return confirmationError(trigger, "You're already signed up for this event.");
@@ -116,29 +120,42 @@ function signup(eid, trigger){
     if (registration?.status === "waitlist") toast(`You joined the waitlist for ${e.title}.`);
     else toast(`You're signed up for ${e.title} on ${fmtDate(e.date)}.`);
   };
-  const record = {id:DB.registrationId(eid, u.id), userId:u.id, eventId:eid, status:"registered", hours:0};
+  const record = {id:DB.registrationId(eid, u.id), userId:u.id, eventId:eid, status:"registered", hours:0,comments};
   if (DB.live) return saveLiveRecords(`shift:${eid}`, "Saving your sign-up…", trigger, "regs",
-    [existing ? {id:existing.id, fields:{status:"registered"}} : {id:record.id, record}], success);
-  if (existing) DB.update("regs", existing, {status:"registered"});
+    [existing ? {id:existing.id, fields:{status:"registered",comments}} : {id:record.id, record}], success);
+  if (existing) DB.update("regs", existing, {status:"registered",comments});
   else DB.add("regs", record);
   save(); render(); success();
 }
 
 // Add the current volunteer to the end of a full event's waitlist.
-function joinWaitlist(eid, trigger){
+function joinWaitlist(eid, trigger, comments = "", waiver = false){
   const u = currentUser(), e = eventById(eid);
   if (eventHasEnded(e)) return confirmationError(trigger, "This event has already ended.");
-  if (u?.role !== "volunteer" || !canSeeEvent(e,u)) return confirmationError(trigger, "This shift is no longer available to you.");
+  if (!u || !canSeeEvent(e,u)) return confirmationError(trigger, "This shift is no longer available to you.");
+  if (DB.live && Cloud.workspaceURL()) return saveWorkspaceRegistration(e,trigger,comments,waiver);
   if (myReg(u.id, eid)) return confirmationError(trigger, "You're already on the list for this event.");
-  if (spotsLeft(e) > 0) return signup(eid, trigger);                       // a spot is open, so just sign up
+  if (spotsLeft(e) > 0) return signup(eid, trigger, comments, waiver);                       // a spot is open, so just sign up
   const clash = findClash(u.id, e);
   if (clash) return confirmationError(trigger, `This overlaps with ${clash.title} (${timeRange(clash)}) that day.`);
-  const r = {id:DB.registrationId(eid, u.id), userId:u.id, eventId:eid, status:"waitlist", hours:0};
+  const r = {id:DB.registrationId(eid, u.id), userId:u.id, eventId:eid, status:"waitlist", hours:0,comments};
   const previous = DB.live && state.regs.find(x => x.id === r.id);
-  if (DB.live) return saveLiveRecords(`shift:${eid}`, "Joining waitlist…", trigger, "regs", [previous ? {id:r.id, fields:{status:"waitlist"}} : {id:r.id, record:r}],
+  if (DB.live) return saveLiveRecords(`shift:${eid}`, "Joining waitlist…", trigger, "regs", [previous ? {id:r.id, fields:{status:"waitlist",comments}} : {id:r.id, record:r}],
     () => toast(`You joined the waitlist for ${e.title}.`));
   DB.add("regs", r);
   save(); render(); toast(`You're #${waitlistPosition(r)} on the waitlist for ${e.title}.`);
+}
+
+function signupComments(id){
+  return `<div class="field"><label for="${id}">Comments <span class="muted">(optional)</span></label>
+    <textarea id="${id}" name="comments" rows="2" maxlength="500" aria-describedby="${id}-help e-comments"></textarea><span class="ferr" id="e-comments"></span>
+    <small id="${id}-help" class="muted">Shared with the event organizer.</small></div>`;
+}
+function saveWorkspaceRegistration(event,trigger,comments,waiver){
+  return runPending(`shift:${event.id}`,"Saving your sign-up…",trigger,
+    () => Cloud.workspace("register",{eventId:event.id,comments,waiver}),
+    result => toast(result.status === "waitlist" ? `You're on the waitlist for ${event.title}.` : `You're signed up for ${event.title}.`),
+    error => confirmationError(trigger,Cloud.friendly(error)));
 }
 
 function confirmShiftCancellation(id, opener){
@@ -162,6 +179,8 @@ function confirmShiftCancellation(id, opener){
         : moved.length ? "Your shift was cancelled. The next person on the waitlist got your spot." : "Your shift was cancelled.");
     };
     const fields = {status:"cancelled"};
+    if (DB.live && Cloud.workspaceURL()) return runPending(`shift:${shift.id}`, "Cancelling…", trigger,
+      () => Cloud.workspace("cancel",{eventId:shift.id}), done, error => confirmationError(trigger,Cloud.friendly(error)));
     if (DB.live) return saveLiveRecords(`shift:${shift.id}`, wasWaiting ? "Leaving waitlist…" : "Cancelling shift…", trigger,
       "regs", [{id, fields}], done);
     DB.update("regs", latest, fields);
@@ -181,7 +200,7 @@ function saveLiveRecords(key, label, trigger, coll, changes, success, failure){
 
 function canManageEvent(e){
   const user = currentUser();
-  return !!user && ((user.role === "coordinator" && (!DB.live || DB.isVerifiedCoordinator(user))) || (!!e.clubId && isClubManager(e.clubId,user)));
+  return !!user && (e.clubId ? isClubManager(e.clubId,user) : DB.isVerifiedCoordinator(user));
 }
 
 function saveEventForm(form, confirmButton){
@@ -225,7 +244,7 @@ function saveEventForm(form, confirmButton){
   const key = `event:${id || "new"}`;
   const opener = form.querySelector('[type="submit"]');
   if (!confirmButton && (!old || changed.length || ev.clubId !== (old.clubId || null) || ev.slots !== old.slots)){
-    const audience = clubId ? `${clubById(clubId).short} members` : "all volunteers";
+    const audience = clubId && clubById(clubId)?.visibility !== "public" ? `${clubById(clubId).short} members and invited guests` : "all volunteers";
     const capacity = `Open to ${audience}, with a maximum of ${n} ${n === 1 ? "volunteer" : "volunteers"}.`;
     const effect = old ? (changed.length ? "Volunteers signed up or on the waitlist will receive an update." : capacity)
       : repeat ? `Creates ${repeat + 1} weekly events starting on this date. ${capacity}` : capacity;
@@ -234,7 +253,7 @@ function saveEventForm(form, confirmButton){
   }
   const finishUpdate = () => {
     const event = eventById(id);
-    if (changed.length){
+    if (changed.length && !(DB.live && Cloud.workspaceURL())){
       [...activeRegs(id), ...waitlistFor(id)].filter(r => r.status !== "attended" && r.status !== "no-show")
         .forEach(r => notify(r.userId, `${event.title} changed ${changed.join(" and ")}: now ${fmtDate(event.date)}, ${timeRange(event)}, at ${event.location}.`, null, event.clubId));
     }
@@ -280,6 +299,10 @@ function confirmEventDeletion(id, opener){
   }, trigger => {
     const latest = eventById(id);
     if (!latest || !canManageEvent(latest)) return confirmationError(trigger, "This event is no longer available to delete.");
+    if (DB.live && Cloud.workspaceURL()) return runPending(`event:${id}`,"Deleting event…",trigger,
+      () => Cloud.workspace("deleteEvent",{eventId:id}),
+      () => { closeModal(); toast(`${latest.title} was deleted.`); },
+      error => confirmationError(trigger,Cloud.friendly(error)));
     if (latest.date >= TODAY) activeRegs(id).concat(waitlistFor(id)).forEach(r => notify(r.userId, `${latest.title} on ${fmtDate(latest.date)} was cancelled by the organizer.`, null, latest.clubId));
     state.regs.filter(r => r.eventId === id).forEach(r => DB.remove("regs",r.id));
     state.announcements.filter(a => a.audience === String(id)).forEach(a => DB.remove("announcements",a.id));
@@ -318,7 +341,7 @@ function confirmWalkIn(form){
   });
 }
 
-function postAnnouncement(form){
+function postAnnouncement(form, trigger, draftId = DB.newId("announcements")){
   const fd = new FormData(form), title = fd.get("title").trim(), body = fd.get("body").trim();
   const errs = {
     title:V.text(title, "the headline", 3, 100),
@@ -326,14 +349,23 @@ function postAnnouncement(form){
   };
   if (!showErrors(form, errs)) return;
   const audience = fd.get("audience"), event = eventById(asId(audience));
-  if (!event && audience !== "all") return toast("Choose who should receive this announcement.", "bad");
+  if (audience !== "all" && (!event || !canManageEvent(event))) return confirmationError(trigger,"Choose an event you manage.");
   const recipientIds = event ? [...new Set([...activeRegs(event.id), ...waitlistFor(event.id)].map(r => r.userId))] : [];
   if (recipientIds.length > 500) return toast("This group exceeds the 500-person limit for a targeted announcement.", "bad");
-  const record = {id:DB.newId("announcements"), title, body, audience, recipientIds, authorId:currentUser().id, at:new Date().toISOString()};
-  return saveFormRecord(form,"announcements",{id:record.id,record},"Posting announcement…", () => {
+  if (!DB.isVerifiedCoordinator()) return confirmationError(trigger,"You no longer have permission to publish this update.");
+  if (!trigger) return openConfirmation({title:"Post this organization update?",subject:title,key:"post-announcement",
+    detail:event ? `Shares this update with the people signed up or waitlisted for ${event.title}.` : "Shares this update with everyone in the workspace.",
+    content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Post update",opener:form.querySelector('[type="submit"]')},
+    button => postAnnouncement(form,button,draftId));
+  const record = {id:draftId,title,body,audience,recipientIds,authorId:currentUser().id,at:new Date().toISOString()};
+  const done = () => {
     save(); if (form.isConnected) closeModal(); render();
-    toast(`Posted. It reaches ${reach(record)} ${reach(record) === 1 ? "volunteer" : "volunteers"}.`);
-  });
+    const count = reach(record);
+    toast(`Posted. It reaches ${count} ${count === 1 ? "volunteer" : "volunteers"}.`);
+  };
+  if (DB.live) return saveLiveRecords("post-announcement","Posting announcement…",trigger,"announcements",[{id:record.id,record}],done);
+  DB.add("announcements",record);
+  done();
 }
 
 // A volunteer flags a listing that looks wrong, unsafe, or like a scam.
@@ -392,11 +424,6 @@ function confirmAction(kind, id, trigger){
     done();
   }
   if (kind === "delacct") return deleteMyAccount();
-  if (kind === "leaveclub" || kind === "removemember"){
-    const m = state.memberships.find(x => x.id === id), c = clubById(m.clubId);
-    DB.remove("memberships", m.id);
-    toast(kind === "leaveclub" ? `You left ${c.name}.` : `${m.name} was removed from ${c.name}.`);
-  }
   if (kind === "dellog"){ DB.remove("hourLogs", id); toast("Hours withdrawn."); }
   if (kind === "newinvite") createInvite(String(id));
   if (kind === "newcode"){
@@ -439,7 +466,7 @@ function confirmAccountDeletion(form){
 /* ----- Pop-ups ----- */
 
 // The right event pop-up for the person's role.
-const eventPopup = (e, u) => u.role === "coordinator" ? eventDetail(e) : volunteerEventPopup(e, u);
+const eventPopup = (e, u) => canManageEvent(e) && ["events","checkin","overview","manage"].includes(ui.view) ? eventDetail(e) : volunteerEventPopup(e, u);
 function showEventPopup(id){
   openModal(eventPopup(eventById(id), currentUser()));
   ui.modalEvent = id;      // lets render() refresh this pop-up after a sign-up
@@ -474,13 +501,12 @@ const handlers = {
   pacePreview:(uid,clubId) => previewHourAlert(clubId,uid),
   composeAnnouncement: () => {
     const user = currentUser();
-    if (user?.role === "coordinator" && (!DB.live || DB.isVerifiedCoordinator(user))) openModal(announcementForm(), {dismissOnBackdrop:false});
+    if (DB.isVerifiedCoordinator(user)) openModal(announcementForm(), {dismissOnBackdrop:false});
   },
   // Navigation and account
   nav: (v) => {
     const u = currentUser();
-    if (u.role === "volunteer" && v === "manage") v = "clubs";
-    if (v === "news" && u.role === "volunteer" && (!DB.live || !Sync.outstanding(requiredFeeds("news",u.role)).length)){            // remember what was new, then mark it all read
+    if (v === "news" && (!DB.live || !Sync.outstanding(requiredFeeds("news",u.role)).length)){            // remember what was new, then mark it all read
       ui.newsSeen = readSet(u.id);
       ui.newNotices = new Set(noticesFor(u.id).filter(n => !n.read).map(n => n.id));
       markAllRead(u); save();
@@ -489,6 +515,7 @@ const handlers = {
     if (ui.tour){ const i = tourSteps(u).findIndex(step => step.view === v); if (i >= 0) ui.tour.i = i; }
     if (!ui.fromHistory && !ui.tour) setPageURL(v);
     render();
+    if (v === "news") refreshDiscussions(true);
     if (ui.tour) return focusTourStep();
     const m = $("#page-title") || $("#main"); if (m) m.focus({preventScroll:true}); window.scrollTo(0, 0);
   },
@@ -528,7 +555,7 @@ const handlers = {
     if (v !== "confirm" && DB.live && currentUser()?.guest) return guestSignOutPrompt();
     closeModal(false);
     clearPageURL(); setPageURL("login",true);
-    ui.authMode = "login"; ui.armed = null; ui.tour = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = ui.ev.mode = "list"; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.view = "dashboard";
+    ui.authMode = "login"; ui.armed = null; ui.tour = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = ui.ev.mode = "list"; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.discussionSelected = null; ui.view = "dashboard";
     if (ui.demo){ clearPageURL(); setPageURL("home",true); ui.authMode = "landing"; save(); return Cloud.exitDemo(); }
     if (Cloud.enabled) return Cloud.logout().catch(error => toast(Cloud.friendly(error), "bad"));
     state.session.userId = null; save();
@@ -551,7 +578,13 @@ const handlers = {
   confirm: (v, _, ev) => { const i = v.indexOf(":"), kind = v.slice(0, i), id = asId(v.slice(i + 1)); ui.armed = null; confirmAction(kind, id, ev.target.closest("button")); save(); render(); },
 
   // Events and check-in
-  newEvent: () => openModal(eventForm(null), {dismissOnBackdrop:false}),
+  newEvent: () => {
+    const user = currentUser();
+    if (!user) return;
+    const club = managedClubs(user).find(c => !c.archived);
+    if (!DB.isVerifiedCoordinator(user) && !club) return;
+    openModal(eventForm(null), {dismissOnBackdrop:false});
+  },
   editEvent: (_, id) => openModal(eventForm(eventById(asId(id))), {dismissOnBackdrop:false}),
   dupEvent: (_, id) => {                                          // same event, one week later
     const e = eventById(asId(id)), next = e.date < TODAY ? addDays(7) : iso(new Date(parseDate(e.date).getTime() + 7 * 86400000));
@@ -618,6 +651,14 @@ const handlers = {
 
   // Event details, calendar file, and concerns
   moreInfo: (_, id) => showEventPopup(asId(id)),
+  requestOrganizer: (_, __, ev) => {
+    const user = currentUser(), trigger = ev.target.closest("button");
+    if (!user || user.guest || isOrganizationOrganizer(user)) return;
+    const done = () => { render(); toast("An administrator will review your request."); };
+    const fields = {organizer:true,org:"Independent organizer"};
+    if (DB.live) return saveLiveRecords("organizer-request","Requesting access…",trigger,"users",[{id:user.id,fields}],done);
+    DB.update("users",user,fields); save(); done();
+  },
   ics: (_, id) => downloadICS(eventById(asId(id))),
   concern: (_, id) => { openModal(concernForm(eventById(asId(id)))); },
   concerns: () => openModal(concernsModal()),
@@ -630,9 +671,27 @@ const handlers = {
 
   // Clubs
   logHours: () => openModal(logForm(currentUser())),
-  manageClub: (_, id) => { ui.club = asId(id); ui.expandClub = ui.club; handlers.nav(currentUser().role === "volunteer" ? "clubs" : "manage"); },
+  manageClub: (_, id) => { ui.club = asId(id); ui.expandClub = ui.club; handlers.nav("manage"); },
   pickClub: (_, id) => { ui.club = asId(id); render(); },
-  newClub: () => openModal(clubForm(null)),
+  newClub: () => {
+    const u = currentUser();
+    if (canCreateClub(u) && clubsCreatedBy(u).length < CLUB_LIMIT) openModal(clubForm(null),{dismissOnBackdrop:false});
+  },
+  membershipConfirm: (mode,id,ev) => confirmMembershipChange(mode,id,ev.target.closest("button")),
+  archiveClub: (_,id,ev) => confirmArchiveClub(asId(id),ev.target.closest("button")),
+  clubBroadcast: (_,id) => openDiscussionBroadcast("club",asId(id)),
+  eventBroadcast: (_,id) => openDiscussionBroadcast("event",asId(id)),
+  coordinatorInvite: (_,id) => openCoordinatorInvite(asId(id)),
+  revokeEventLink: (code,_,ev) => revokeEventLink(code,ev.target.closest("button")),
+  acceptCoordinatorLink: () => acceptCoordinatorLink(),
+  exitWorkspaceInvite: () => {
+    ui.invite = null; ui.eventGuest = null;
+    if (currentUser()) handlers.nav("dashboard");
+    else navigatePublic("landing");
+  },
+  discussionOpen: (key) => openDiscussion(key),
+  discussionClose: () => { ui.discussionSelected = null; render(); },
+  discussionCompose: () => openDiscussionComposer(),
   editClub: (_, id) => openModal(clubForm(clubById(asId(id)))),
   newClubEvent: (_, id) => openModal(eventForm({id:null,title:"",category:"Other",date:addDays(7),start:"15:30",end:"17:30",location:"",zip:"",slots:10,skills:[],desc:"",clubId:asId(id)}), {dismissOnBackdrop:false}),
   copyCode: (v) => copyText(v, `the join code ${v}`),
@@ -642,11 +701,21 @@ const handlers = {
     if (V.text(note.trim(), "the reason", 5, 240, true)){ toast("Enter a reason between 5 and 240 characters.", "bad"); const el = document.getElementById(`note-${id}`); if (el) el.focus(); return; }
     reviewLog(asId(id), "rejected", note.trim());
   },
-  toggleOfficer: (_, id) => {
-    const m = state.memberships.find(x => x.id === id);
-    if (!isAdviser(m.clubId)) return toast("Only the club's adviser can change officers.", "bad");
-    DB.update("memberships", m, {role:m.role === "officer" ? "member" : "officer"}); save(); render();
-    toast(`${m.name} is now ${m.role === "officer" ? "an officer" : "a member"}.`);
+  toggleOfficer: (_, id, ev) => {
+    const member = state.memberships.find(m => m.id === id);
+    if (!member || !isAdviser(member.clubId) || member.role === "adviser") return;
+    const role = member.role === "officer" ? "member" : "officer";
+    const key = `club-officer:${id}`;
+    openConfirmation({title:role === "officer" ? "Make this member an officer?" : "Remove officer access?",
+      subject:member.name,detail:role === "officer" ? "Officers can manage club events, members, and announcements." :
+        "They keep their membership and lose management access.",label:role === "officer" ? "Make officer" : "Remove officer access",
+      key,opener:ev.target.closest("button")}, trigger => {
+      const fields = {role};
+      const done = () => { save(); render(); toast(`${member.name}'s club access was updated.`); };
+      if (DB.live) return saveLiveRecords(key,"Updating club access…",trigger,"memberships",[{id,fields}],done);
+      DB.update("memberships",member,fields);
+      done();
+    });
   },
 
   // Reports, exports, printing

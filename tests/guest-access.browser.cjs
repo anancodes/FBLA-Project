@@ -35,14 +35,19 @@ test('expired, turned-off and incomplete links do not create guests',async t=>{
  assert.equal(await p.locator('h1').textContent(),"This link isn't complete");assert.equal(await p.locator('#guestForm').count(),0);
 });
 
-test('an event link opens that event after the guest joins and the guest can sign up',async t=>{
+test('a legacy event link books a guest with contact details and no club membership',async t=>{
  const p=await helper.page(t);const id=await futureEvent(p);
- await open(p,`?invite=DEMO7Q2M9PX4&event=${id}#join`);await join(p);
- await p.locator('#modal .modal').waitFor();
- assert.equal(await p.locator('#modal h2').first().textContent(),await p.evaluate(id=>eventById(id).title,id));
- await p.locator('#modal [data-act="signup"]').click();
- if (await p.locator('#confirm-action').isVisible()) await p.locator('#confirm-action').click();
- await p.waitForFunction(id=>state.regs.some(r=>r.eventId===id&&r.userId===currentUser().id&&r.status!=='cancelled'),id);
+ await open(p,`?invite=DEMO7Q2M9PX4&event=${id}#join`);
+ await p.locator('#eg-name').fill('Riley Guest');
+ await p.locator('#eg-email').fill('riley@example.org');
+ await p.locator('#eg-comments').fill('Coming by bus');
+ await p.locator('#eg-waiver').check();
+ await p.locator('#eventGuestForm [type="submit"]').click();
+ assert.equal(await p.locator('h1').textContent(),'You’re signed up');
+ const record=await p.evaluate(id=>state.regs.find(r=>r.eventId===id&&r.guestEmail==='riley@example.org'),id);
+ assert.equal(record.comments,'Coming by bus');
+ assert.equal(await p.evaluate(()=>currentUser()),null);
+ assert.equal(await p.evaluate(uid=>membershipsOf(uid).length,record.userId),0);
 });
 
 test('a club join link makes the guest a club member',async t=>{
@@ -75,9 +80,10 @@ test('coordinators share a guest link and QR code, rotate it, and share single e
  const next=await p.locator('#share-link').inputValue();assert.notEqual(next,link);
  assert.equal(await p.evaluate(()=>state.invites.filter(i=>i.active).length),1);
  const id=await futureEvent(p);
+ await p.locator('.rail a[data-v="events"]').click();
  await p.evaluate(id=>showEventPopup(id),id);await p.locator('#modal [data-act="shareEvent"]').click();
  await p.locator('#modal svg.qr-code').waitFor();
- assert.match(await p.locator('#modal #share-link').inputValue(),new RegExp(`event=${id}`));
+ assert.match(await p.locator('#modal #share-link').inputValue(),/\?shift=[a-f0-9]{48}#join$/);
  await p.locator('#modal [data-act="close"]').first().click();
  // The rotated-out code no longer lets anyone in.
  await p.locator('.pv-utility-links [data-act="logout"]').click();
@@ -88,7 +94,7 @@ test('coordinators share a guest link and QR code, rotate it, and share single e
 
 test('club managers can share a join link with a QR code',async t=>{
  const p=await helper.page(t);await helper.signIn(p,1);
- await p.locator('.rail a[data-v="volunteers"]').click();await p.locator('.subtabs a[data-v="manage"]').click();
+ await p.locator('.rail a[data-v="clubs"]').click();await p.locator('.subtabs a[data-v="manage"]').click();
  const share=p.locator('[data-act="shareClub"]').first();await share.waitFor();await share.click();
  assert.match(await p.locator('#modal #share-link').inputValue(),/\?join=(HOSA|NHS)-/);
 });

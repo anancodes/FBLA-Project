@@ -200,6 +200,7 @@ function handleSubmit(form){
 
 document.addEventListener("keydown", ev => {
   if ($("#action-confirmation").open) return;       // native dialog handles focus and Escape
+  if (CSS.supports("selector(select:open)") && document.activeElement.closest("select:open")) return;
   if (ev.key === "Tab") return trapModalTab(ev);
   if (ev.key !== "Escape") return;
   if ($("#modal").innerHTML) return closeModal();

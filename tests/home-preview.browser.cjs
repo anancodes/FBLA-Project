@@ -133,8 +133,8 @@ test('member club subtabs keep escaped names and fit the service ledger on small
  await page.evaluate(() => { clubById(1).name = 'Health <em>Service</em>'; render(); });
  await page.locator('.rail [data-v="shifts"]').click();
  const tab = page.locator('.subtabs [data-v="club-hours-1"]');
- assert.equal(await tab.innerText(),'HOSA');
- assert.equal(await tab.getAttribute('aria-label'),'Health <em>Service</em> (HOSA)');
+ assert.equal(await tab.locator('.subtab-short').textContent(),'HOSA Health <em>Service</em>');
+ assert.equal(await page.getByRole('link',{name:'HOSA Health <em>Service</em>',exact:true}).count(),1);
  assert.equal(await tab.locator('em').count(),0);
  await tab.click();
  assert.equal(await page.locator('h1').textContent(),'Health <em>Service</em> hours');

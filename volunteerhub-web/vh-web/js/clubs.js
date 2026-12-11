@@ -180,6 +180,12 @@ function saveClub(form, trigger, draftId){
     if (!old || old.archived || !isClubManager(id,u)) return confirmationError(trigger,"You can set goals for active clubs you manage.");
     Object.assign(d,{name:old.name,about:old.about || "",contact:old.contact || "",short:old.short,visibility:old.visibility || "private"});
   } else if (old && !isAdviser(old.id,u)) return toast("Only the adviser can change these club settings.", "bad");
+  let short = d.short.trim().toUpperCase();
+  if (isNew && !short){
+    const words = d.name.toUpperCase().match(/[A-Z0-9]+/g) || [];
+    const initials = words.length > 1 ? words.map(word => word[0]).join("") : words[0] || "";
+    short = initials.length >= 2 ? initials.slice(0,6) : "CLUB";
+  }
   const customGap = Boolean(d.alertGap?.trim());
   const threshold = customGap ? Number(d.alertGap) : HourPace.defaultGap(hours);
   const errs = {
@@ -189,7 +195,7 @@ function saveClub(form, trigger, draftId){
     about:V.text(d.about.trim(), "the club description", isNew || (d.about.trim() && old.about !== d.about.trim()) ? 20 : 0, 1000, true),
     contact:d.contact || isNew || old.contact ? V.email(d.contact.trim()) : "",
     visibility:["private","public"].includes(d.visibility) ? "" : "Choose a club visibility.",
-    short: !/^[A-Za-z0-9]{2,6}$/.test(d.short.trim()) ? "Use 2–6 letters or numbers, like HOSA." : "",
+    short: !/^[A-Z0-9]{2,6}$/.test(short) ? "Use 2–6 letters or numbers, like HOSA." : "",
     reqHours: !(hours === 0 || (hours >= 0.25 && hours <= 500)) ? "Enter 0 to 500 hours." : "",
     label: hours ? V.text(d.label.trim(), "the term name", 2, 30) : "",
     start: hours && !d.start ? "Choose when the term starts." : "",
@@ -197,7 +203,7 @@ function saveClub(form, trigger, draftId){
   };
   if (["reqHours","label","start","end","alertGap","emailAlerts"].some(key => errs[key])) form.querySelector("details").open = true;
   if (!showErrors(form, errs)) return false;
-  const club = {name:d.name.trim(), short:d.short.trim().toUpperCase(), about:d.about.trim(), visibility:d.visibility,
+  const club = {name:d.name.trim(), short, about:d.about.trim(), visibility:d.visibility,
     ...(d.contact.trim() ? {contact:d.contact.trim().toLowerCase()} : {}), req:hours ? {hours, label:d.label.trim(), start:d.start, end:d.end, ...(customGap ? {alertGap:threshold} : {}), emailAlerts:!!d.emailAlerts} : null};
   if (isNew && !trigger){
     const id = DB.newId("clubs");

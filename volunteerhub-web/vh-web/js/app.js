@@ -39,11 +39,10 @@ function render(){
   const typed = [...document.querySelectorAll("#app form [id]")].filter(el => !el.dataset.filter && "value" in el && el.form && el.form.id !== ui.justSubmitted)
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
   const portal = document.querySelector(".portal-track");
-  const reveal = document.getElementById("li-pass")?.type === "text";
-  const linkPage = ui.invite?.type === "event" && ui.authMode === "join" ||
-    ui.invite?.type === "coordinator" && (ui.authMode === "join" || u);
+  const revealed = [...document.querySelectorAll('.password-control input[type="text"]')].map(input => input.id);
+  const linkPage = !!ui.invite && ui.authMode === "join";
   $("#app").innerHTML = linkPage ? guestView() : u ? shell(u) : loginView();
-  if (reveal && document.getElementById("li-pass")) handlers.togglePassword();
+  revealed.forEach(id => handlers.togglePassword(id));
   const nextPortal = document.querySelector(".portal-track");
   if (portal && nextPortal) nextPortal.replaceWith(portal);
   updateLandingMotion(document.querySelector(".landing-page"));
@@ -73,7 +72,6 @@ function render(){
   }
   if (keepDisplayOpen) openDisplaySettings();
   syncPendingControls();
-  if (u && ui.invite && !(DB.live && Cloud.loadPhase)) setTimeout(consumeInvite, 0);   // finish a guest link once the workspace is ready
   const connection = $(".load-status:not([hidden])")?.textContent || "";
   if ($("#connection-status").textContent !== connection) $("#connection-status").textContent = connection;
   if (openingWorkspace && pageTitle && !keepDisplayOpen) pageTitle.focus({preventScroll:true});
@@ -88,10 +86,10 @@ function render(){
 
 // Navigation. Each menu item is a section; some sections have tabs for related screens,
 // so the menu stays short (5–7 items) while every screen is still one click away.
-const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","My Schedule"],["hours","Hours"],["clubs","Clubs"],["news","Discussions"]];
+const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
   manage:manageClubsView, news:discussionsView, profile:vProfile, help:helpView, overview:cHome,
-  events:cEvents, checkin:cCheckin, volunteers:cVolunteers, invite:cInvite, reports:cReports,
+  events:cEvents, checkin:cCheckin, volunteers:cVolunteers, reports:cReports,
   settings:cSettings, organizers:cOrganizers};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", hours:"clock", clubs:"users", news:"inbox",
   events:"calendar", volunteers:"users", reports:"chart", settings:"sliders"};
@@ -103,19 +101,23 @@ function menuFor(u){
     ...((DB.live ? u.admin : DB.isVerifiedCoordinator(u)) ? [["settings","Settings"]] : [])];
 }
 function tabsFor(u, sec){
+  if (sec === "shifts") return [["shifts","Schedule"],["hours","All hours"],
+    ...clubsOf(u.id).map(club => [`club-hours-${club.id}`,club.name,club.short])];
   if (sec === "clubs") return [["clubs","Memberships"],["manage","Manage Clubs"]];
   if (sec === "events") return [["events","All events"],["checkin","Check-in"],["overview","Overview"]];
-  if (sec === "volunteers") return [["volunteers","Volunteers"],...(DB.isVerifiedCoordinator(u) ? [["invite","Invite"]] : []),
+  if (sec === "volunteers") return [["volunteers","Volunteers"],
     ...(u.admin ? [["organizers","Organizers"]] : [])];
   return [];
 }
+function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
 function sectionOf(u, view){
+  if (clubHoursRoute(view) && DB.live && Sync.outstanding(["memberships","clubs"]).length) return "shifts";
   const sections = menuFor(u).map(n => n[0]);
   if (sections.includes(view)) return view;
   return sections.find(sec => tabsFor(u,sec).some(([v]) => v === view)) || null;
 }
 function shell(u){
-  if (!VIEWS[ui.view] || (!sectionOf(u,ui.view) && !["profile","help"].includes(ui.view))) ui.view = "dashboard";
+  if (!(VIEWS[ui.view] || clubHoursRoute(ui.view)) || (!sectionOf(u,ui.view) && !["profile","help"].includes(ui.view))) ui.view = "dashboard";
   return websiteShell(u);
 }
 
@@ -177,7 +179,6 @@ function handleSubmit(form){
   if (form.id === "deleteAccountForm") return confirmAccountDeletion(form);
   if (form.id === "loginForm") doLogin(form);
   if (form.id === "signupForm" || form.id === "completeProfileForm") doSignup(form);
-  if (form.id === "guestForm") doGuestJoin(form);
   if (form.id === "guestUpgradeForm") doGuestUpgrade(form);
   if (form.id === "resetForm") doReset(form);
   if (form.id === "profileForm") saveProfile(form);
@@ -188,10 +189,12 @@ function handleSubmit(form){
   if (form.id === "orgForm") saveOrgSettings(form);
   if (form.id === "joinForm") joinClub(form);
   if (form.id === "logForm") saveHourLog(form);
-  if (form.id === "clubForm") saveClub(form);
+  if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
+  if (form.id === "clubCreditForm") saveClubCredit(form);
   if (form.id === "clubBroadcastForm" || form.id === "discussionForm") saveDiscussion(form);
   if (form.id === "eventGuestForm") saveEventGuest(form);
   if (form.id === "coordinatorInviteForm") saveCoordinatorInvite(form);
+  if (form.id === "claimCoordinatorForm") claimCoordinatorInvite(form);
   if (form.id === "walkinForm") confirmWalkIn(form);
 }
 
@@ -217,7 +220,7 @@ window.addEventListener("resize", positionDisplaySettings);
 window.addEventListener("scroll", positionDisplaySettings, {capture:true, passive:true});
 
 ui.invite = readInviteFromURL();          // a guest link or QR code (see guest.js)
-if (ui.invite && (ui.invite.code || ui.invite.broken)) setPageURL("join", true);
+if (ui.invite) setPageURL("join", true);
 const initialRoute = pageFromURL();
 ui.authMode = publicModeFromURL(initialRoute);
 ui.requestedRoute = isPublicRoute(initialRoute) ? null : initialRoute;

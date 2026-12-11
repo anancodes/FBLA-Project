@@ -50,7 +50,7 @@ test("live settings recover from a connection failure and confirm disconnect",as
 });
 test("monthly totals and the optional outside-service report reconcile with approved entries",async t=>{
   const p=await helper.page(t);
-  await helper.signIn(p,2);await p.locator('.rail [data-v="hours"]').click();
+  await helper.signIn(p,2);await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
   await p.locator("#service-by-month summary").click();
   const monthly = await p.locator("#service-by-month tbody tr").evaluateAll(rows=>rows.reduce((n,tr)=>n+Number(tr.lastElementChild.textContent),0));
   assert.equal(monthly,await p.evaluate(()=>userStats(currentUser().id).hours));

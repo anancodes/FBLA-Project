@@ -11,8 +11,8 @@ The published configuration uses `volunteerhub-12975`. Its Authentication author
 ## 2. Turn on email and password sign-in
 1. In the left menu, choose **Build → Authentication**, then **Get started**.
 2. Under **Sign-in method**, choose **Email/Password**, switch on the first toggle, and click **Save**.
-3. Still under **Sign-in method**, click **Add new provider**, choose **Anonymous**, switch it on, and click **Save**. Guest volunteers use this when they open a coordinator's link or QR code. The database rules only accept a guest whose link is still active.
-4. Under Authentication **Settings**, require passwords of 15–128 characters, enable email-enumeration protection, and authorize your exact hosting domain. Verify the email confirmation and password reset flows in staging.
+3. Still under **Sign-in method**, click **Add new provider**, choose **Anonymous**, switch it on, and click **Save**. Keep this provider enabled on existing installations so saved guest passes can still sign in and upgrade. Event guests book through the workspace function and need no Firebase sign-in.
+4. Under Authentication **Settings**, require passwords of 8–128 characters, enable email-enumeration protection, and authorize your exact hosting domain. Verify the email confirmation and password reset flows in staging.
 5. Register the website for Firebase App Check using reCAPTCHA Enterprise. Add its public site key to `FIREBASE_APP_CHECK_SITE_KEY` and verify requests in staging before enforcing it for Firestore.
 
 ## 3. Create the database
@@ -50,11 +50,10 @@ A billing-enabled Firebase project can run daily checks when the website is clos
 If an update to the site includes a new `firestore.rules`, paste it into **Firestore Database → Rules** again and click **Publish**.
 
 ## Guest links and QR codes
-Organizers can share an event-specific link and QR code from **Event management → All events** or the club's event list. A guest enters a name and a contact email, can add comments, and accepts the waiver. The event appears on the organizer's roster without adding the guest to the club. A separate QR code under **Clubs → Manage Clubs** joins the club. The existing general guest-pass link remains under **People → Invite**.
-- General guest passes and club joins are saved in the browser that opened the link. Guests can add an email and password from **Profile** to sign in on other devices.
-- **Make a new link** replaces a general guest-pass link. **Turn off this event link** revokes the event QR code and link. Existing bookings stay on the roster.
-- Guests without an email don't receive Gmail hour alerts.
-- Don't turn on anonymous-account **automatic clean-up** (an optional setting for projects upgraded to Identity Platform). It deletes guest sign-ins older than 30 days. Guests who added an email are not affected.
+Organizers can share a link and download its QR code from the event details. A guest enters a name and contact email, can add comments, and accepts the waiver. The email is used for event contact. The booking goes on that event’s roster.
+- **Turn off this event link** revokes its QR code and link. Existing bookings stay on the roster. Previously printed links that specify an individual event continue to work while the original code is active.
+- Club members join with a code under **Clubs**. Advisers can issue a single-use coordinator invitation code, optionally restricted to the recipient’s verified email. Coordinator contact emails are separate from invitations and permissions.
+- Legacy guest passes can still upgrade through **Profile** to preserve their shifts and hours. Leave automatic anonymous-account cleanup disabled while members still use saved passes.
 
 ## Good to know
 - **Cost:** The browser demo has no hosting-service dependency. Live Firestore use is subject to Firebase quotas, and the live workspace functions and scheduled Gmail alerts require a billing-enabled project.
@@ -63,15 +62,15 @@ Organizers can share an event-specific link and QR code from **Event management 
 
 ## Account and data synchronization
 
-The hosted client uses Firebase Authentication, Cloud Firestore, and the `volunteerWorkspace` Cloud Function. Registration creates an email sign-in and one profile at `users/{uid}`. Older organizer accounts retain their publishing permissions, and club permissions come from each club's membership. An interrupted setup resumes at **Finish your profile**.
+The hosted client uses Firebase Authentication, Cloud Firestore, and the `volunteerWorkspace` Cloud Function. Registration creates an email sign-in and one profile at `users/{uid}`. Existing Firebase UIDs, bookings, memberships, and service records are preserved. Previously approved organizer accounts retain their organization-wide publishing permission. New accounts have no account-type field, and club permissions come from each club’s membership. An interrupted setup resumes at **Finish your profile**. The five-club limit counts active clubs a user created. Their quota record initializes from existing clubs on the first creation, archive, or restore after this release.
 
 Before email verification, accounts can navigate and interact with the original fictional records in memory. Verification refreshes the ID token and opens a new workspace for the authenticated UID. The production account profile and the fictional records have separate lifetimes.
 
 | Area | Firebase access and verification |
 | --- | --- |
-| Home, Opportunities, My schedule | General shifts use an explicit null club ID. Public-club events and membership-scoped events use separate queries. The server supplies availability counts, and personal bookings remain readable after a club changes visibility. Raw registration records are scoped to the registrant and roster managers. |
-| Hours and Clubs | Volunteers read their own memberships and logs. Club managers also subscribe to their authorized rosters, service records, and join codes. Club creation and code rotation commit related records atomically. |
-| Discussions | Members receive announcements and personal notices. Private threads require a shared club or a confirmed registration with the event organizer. Club discussions disappear from an account when its membership ends. Event replies close seven days after the event date. |
+| Home, Opportunities, Schedule & Hours | General shifts use an explicit null club ID. Public-club events and membership-scoped events use separate queries. The server supplies availability counts, and personal bookings remain readable after a club changes visibility. Raw registration records are scoped to the registrant and roster managers. |
+| Hours and Clubs | Volunteers read their own memberships and logs. Club managers also subscribe to their authorized rosters, service records, and join codes. Club creation and code rotation commit related records atomically. Coordinator credits are approved entries in the existing hour ledger and count toward club goals and reports. |
+| Discussions | Coordinators publish club-wide announcements or send private messages. Members see club announcements while their membership is active. Private threads require a shared club or a confirmed registration with the event organizer. Club discussions disappear from an account when its membership ends. Event replies close seven days after the event date. |
 | Profiles, settings and concerns | An account can read its own profile before verification. Public organization settings can be absent. Profile edits, reports of concerns, and settings edits show success after server acknowledgement. |
 | Session changes | Sign-out and permission changes dispose old subscriptions and discard protected data. A terminal read error clears the affected records. A fresh authorized subscription is required to restore them. |
 
@@ -81,7 +80,7 @@ The browser logs sanitized request failures and sends a custom `workspace_reques
 
 The account browser suite exercises unified registration, interrupted profile setup, verification, a shift booking and a returning session against the local Auth, Firestore and Functions emulators. The rules suite exercises permitted and denied reads and writes. The loading suite exercises a denied initial query, access lost after success, an empty cache, a timeout, and selective retry. The app uses no Realtime Database client.
 
-General guest passes and club joins use an authorized invite or club code before an anonymous profile can be written. Coordinators subscribe only to the invites they created. The Gmail connector and scheduled hour checks run in Firebase Functions. The emulator tests exercise admin consent, disconnect, both recipients, deduplication, and a retry with a simulated Gmail transport.
+The Gmail connector and scheduled hour checks run in Firebase Functions. The emulator tests exercise admin consent, disconnect, both recipients, deduplication, and a retry with a simulated Gmail transport.
 
 
 ## Release the shared workspace

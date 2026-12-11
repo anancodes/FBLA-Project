@@ -1,6 +1,6 @@
 "use strict";
 
-const discussionState = {uid:null,threads:[],messages:null,error:"",busy:false};
+const discussionState = {uid:null,threads:[],clubUpdates:[],messages:null,error:"",busy:false};
 const discussionReg = r => ["registered","attended","no-show"].includes(r.status);
 const discussionEventActive = e => e && addCalendarDays(e.date,7) >= TODAY;
 function addCalendarDays(date,days){
@@ -31,6 +31,18 @@ function localDiscussionRequest(action,input,user){
   const visible = thread => thread.participants.includes(user.id) && (thread.kind !== "club" || membershipOf(thread.scopeId,user.id));
   const scopeName = (kind,id) => kind === "club" ? clubById(id)?.name : eventById(id)?.title;
   if (action === "discussionList") return discussions.filter(visible).sort((a,b) => b.at.localeCompare(a.at));
+  if (action === "clubAnnouncementList") return (state.clubUpdates || [])
+    .filter(update => membershipOf(update.clubId,user.id)).sort((a,b) => b.at.localeCompare(a.at));
+  if (action === "postClubAnnouncement"){
+    const {clubId,body,requestId} = input, club = clubById(clubId);
+    if (!club || club.archived || !membershipOf(clubId,user.id) || !isClubManager(clubId,user)){
+      throw {workspaceMessage:"Only club coordinators can post a club announcement."};
+    }
+    const updates = state.clubUpdates ||= [], id = user.id + "_" + requestId;
+    if (!updates.some(update => update.id === id)) updates.push({id,clubId,clubName:club.name,from:user.name,body,at:new Date().toISOString()});
+    save();
+    return {id};
+  }
   if (action === "discussionMessages"){
     const thread = discussions.find(t => t.id === input.id && visible(t));
     if (!thread) return {messages:[],canReply:false};
@@ -79,6 +91,7 @@ async function requestDiscussion(action,input = {}){
 function clearDiscussionClub(id){
   const selected = discussionState.threads.find(thread => thread.id === ui.discussionSelected);
   discussionState.threads = discussionState.threads.filter(thread => thread.kind !== "club" || thread.scopeId !== id);
+  discussionState.clubUpdates = discussionState.clubUpdates.filter(update => update.clubId !== id);
   if (selected?.kind === "club" && selected.scopeId === id){
     ui.discussionSelected = null; discussionState.messages = null;
   }
@@ -94,12 +107,13 @@ async function refreshDiscussions(force = false){
   const request = discussionState.request = Symbol(), selected = ui.discussionSelected;
   discussionState.busy = true;
   if (discussionState.uid !== u.id){
-    Object.assign(discussionState,{uid:u.id,threads:[],messages:null,error:""});
+    Object.assign(discussionState,{uid:u.id,threads:[],clubUpdates:[],messages:null,error:""});
   }
   try {
-    const threads = await requestDiscussion("discussionList");
+    const [threads,clubUpdates] = await Promise.all([requestDiscussion("discussionList"),requestDiscussion("clubAnnouncementList")]);
     if (discussionState.request !== request || currentUser()?.id !== u.id) return;
     discussionState.threads = threads;
+    discussionState.clubUpdates = clubUpdates;
     if (selected && threads.some(thread=>thread.id===selected)){
       const messages = await requestDiscussion("discussionMessages",{id:selected});
       if (discussionState.request === request && ui.discussionSelected === selected) discussionState.messages = {id:selected,...messages};
@@ -108,6 +122,7 @@ async function refreshDiscussions(force = false){
   } catch (error){
     if (discussionState.request === request){
       discussionState.threads = [];
+      discussionState.clubUpdates = [];
       discussionState.messages = null;
       discussionState.error = Cloud.friendly(error);
     }
@@ -132,6 +147,12 @@ function discussionsView(u){
   const active = current && discussionState.messages?.id === current.id ? discussionState.messages : null;
   const announcements = DB.isVerifiedCoordinator(u);
   const ownUpdates = volunteerInbox(u,!announcements);
+  const clubUpdates = canChat && discussionState.uid === u.id
+    ? discussionState.clubUpdates.filter(update => membershipOf(update.clubId,u.id)) : [];
+  const clubBoard = clubUpdates.length ? `<section class="section"><h2>Club announcements</h2>
+    <ul class="club-announcements">${clubUpdates.map(update => `<li><div><strong>${esc(update.clubName)}</strong>
+      <time class="muted small" datetime="${esc(update.at)}">${new Date(update.at).toLocaleDateString()}</time></div>
+      <p>${esc(update.body)}</p><span class="muted small">Posted by ${esc(update.from)}</span></li>`).join("")}</ul></section>` : "";
   return `<header class="head"><h1>Discussions</h1><div class="row">
     ${announcements ? '<button id="inbox-compose" type="button" class="btn secondary" data-act="composeAnnouncement" aria-haspopup="dialog">Post organization update</button>' : ""}
     ${canChat ? '<button class="btn" type="button" data-act="discussionCompose" aria-haspopup="dialog">New message</button>' : ""}</div></header>
@@ -154,6 +175,7 @@ function discussionsView(u){
         '<p class="muted">Replies are closed for this conversation.</p>'}` : '<p role="status" class="muted">Loading conversation…</p>'}
       </section>` : ""}
     </div>` : '<p class="muted">Use a verified account to send messages.</p>'}
+    ${clubBoard}
     <details class="disclosure" id="discussion-updates"${!threads.length ? " open" : ""}><summary>Announcements and shift updates</summary>
       <div class="discussion-updates">${ownUpdates}${announcements ? coordinatorInbox(u) : ""}</div>
     </details>`;
@@ -187,12 +209,13 @@ async function openDiscussionBroadcast(kind,id){
     const people = await requestDiscussion("discussionRecipients",{kind,scopeId:id});
     if (user?.id !== currentUser()?.id) return;
     openModal(`<div class="spread"><h2>Announcement for ${esc(scope)}</h2><button class="btn secondary sm" type="button" data-act="close">Close</button></div>
-      ${people.length ? `<form id="clubBroadcastForm" class="stack" data-kind="${kind}" data-scope="${id}" novalidate>
+      ${kind === "club" || people.length ? `<form id="clubBroadcastForm" class="stack" data-kind="${kind}" data-scope="${id}" novalidate>
       <fieldset class="broadcast-fieldset"><legend>Recipients</legend>
-        <label class="toggle-inline"><input type="radio" name="scope" value="all" checked> Everyone eligible (${people.length})</label>
-        <label class="toggle-inline"><input type="radio" name="scope" value="selected"> Selected people</label>
+        ${kind === "club" ? '<label class="toggle-inline"><input type="radio" name="scope" value="public" checked> Club announcement · visible to every member</label>' : ""}
+        ${people.length ? `<label class="toggle-inline"><input type="radio" name="scope" value="all" ${kind === "event" ? "checked" : ""}> Private message to everyone eligible (${people.length})</label>
+        <label class="toggle-inline"><input type="radio" name="scope" value="selected"> Private message to selected people</label>
         <details class="disclosure"><summary>Choose people</summary><div class="broadcast-options">${people.map(p=>`<label class="toggle-inline">
-          <input type="checkbox" name="person" value="${esc(p.id)}">${esc(p.name)}</label>`).join("")}</div></details>
+          <input type="checkbox" name="person" value="${esc(p.id)}">${esc(p.name)}</label>`).join("")}</div></details>` : ""}
         <p class="formerr" id="disc-error" role="alert"></p>
       </fieldset>
       <div class="field"><label for="broadcast-body">Message</label><textarea id="broadcast-body" name="body" rows="4" maxlength="2000" required aria-describedby="e-body"></textarea><span class="ferr" id="e-body"></span></div>
@@ -208,19 +231,22 @@ function saveDiscussion(form){
   const broadcast = form.id === "clubBroadcastForm", opener = form.querySelector('[type="submit"]');
   let {kind,scope,to} = form.dataset;
   if (data.get("target")) [kind,scope,to] = JSON.parse(data.get("target"));
-  const audience = broadcast ? (data.get("scope") === "all" ? form.allRecipients : data.getAll("person").map(asId)) : null;
+  const isClubAnnouncement = broadcast && kind === "club" && data.get("scope") === "public";
+  const audience = broadcast && !isClubAnnouncement ? (data.get("scope") === "all" ? form.allRecipients : data.getAll("person").map(asId)) : null;
   if (!showErrors(form,{body:V.text(body,"the message",1,2000,true),target:!broadcast && !to ? "Choose a person." : ""})) return;
   const status = form.querySelector("#disc-error");
-  if (broadcast && !audience?.length){ status.textContent = "Choose at least one person."; return; }
-  const requestKey = JSON.stringify({kind,scope,to,body,audience});
+  if (broadcast && !isClubAnnouncement && !audience?.length){ status.textContent = "Choose at least one person."; return; }
+  const requestKey = JSON.stringify({kind,scope,to,body,audience,isClubAnnouncement});
   if (form.sendKey !== requestKey){ form.sendKey = requestKey; form.sendID = crypto.randomUUID(); }
   const key = `discussion:${form.sendID}`;
   const send = trigger => runPending(key,"Sending…",trigger,
-    () => requestDiscussion("discussionSend",{kind,scopeId:asId(scope),to:asId(to),body,requestId:form.sendID,audience}),
+    () => isClubAnnouncement
+      ? requestDiscussion("postClubAnnouncement",{clubId:asId(scope),body,requestId:form.sendID})
+      : requestDiscussion("discussionSend",{kind,scopeId:asId(scope),to:asId(to),body,requestId:form.sendID,audience}),
     result => {
       if (form.closest("#modal")) closeModal();
       else form.reset();
-      toast(broadcast ? `Announcement sent to ${result.sent} ${result.sent === 1 ? "person" : "people"}.` : "Message sent.");
+      toast(isClubAnnouncement ? "Club announcement posted." : broadcast ? `Announcement sent to ${result.sent} ${result.sent === 1 ? "person" : "people"}.` : "Message sent.");
       if (!broadcast && result.id) ui.discussionSelected = result.id;
       refreshDiscussions(true);
     }, error => {
@@ -228,7 +254,7 @@ function saveDiscussion(form){
       if (status.isConnected) status.textContent = Cloud.friendly(error);
     });
   if (!broadcast) return send(opener);
-  openConfirmation({title:"Send this announcement?",detail:`Sends ${audience.length} individual ${audience.length===1 ? "message" : "messages"}.`,
+  openConfirmation({title:"Send this announcement?",detail:isClubAnnouncement ? "Every current member can read this in Discussions." : `Sends ${audience.length} individual ${audience.length===1 ? "message" : "messages"}.`,
     content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Send announcement",key,opener},send);
 }
 

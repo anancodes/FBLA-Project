@@ -132,7 +132,7 @@ test('compact cancellation can be dismissed without changing a volunteer’s sig
 });
 
 test('hours displays recent service, older records, and a direct CSV for all service',async t => {
-  const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="hours"]').click();
+  const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
   assert.equal(await p.locator('.service-ledger li:visible').count(),5);
   assert.equal(await p.locator('#hours-record').evaluate(el => el.open),false);
   assert.equal(await p.locator('[data-act="cert"],[data-act="print"],[data-act="csv"]').count(),0);
@@ -155,6 +155,8 @@ test('officer approvals appear in Manage Clubs and persist through updates',asyn
   assert.equal(await p.locator('.club-management').count(),1);
   const action = p.locator('.club-management [data-act="approveLog"]').first(), id = await action.getAttribute('data-id');
   await action.click();
+  assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === asId(id)).status,id),'pending');
+  await p.locator('#confirm-action').click();
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === asId(id)).status,id),'approved');
   assert.equal(await p.locator('.club-management').isVisible(),true);
   await p.evaluate(() => { state.hourLogs.push({id:999,clubId:2,userId:2,name:currentUser().name,date:TODAY,hours:2,place:'Library',activity:'Helping readers',supervisor:'Test person',contact:'test@example.org',status:'pending'}); render(); });
@@ -303,9 +305,10 @@ test('a new member can join, log outside service, and receive approved hours thr
   await p.evaluate(() => handlers.logout()); await helper.signIn(p,1);
   await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
   await p.locator('[data-act="approveLog"][data-id="'+logId+'"]').click();
+  await p.locator('#confirm-action').click();
   assert.equal(await p.evaluate(id => clubHours(1,id).approved,userId),2.5);
   await p.evaluate(() => handlers.logout()); await p.locator('#li-email').fill('jamie@example.org'); await p.locator('#li-pass').fill('demo1234');
-  await p.locator('#loginForm [type="submit"]').click(); await p.locator('.rail [data-v="hours"]').click();
+  await p.locator('#loginForm [type="submit"]').click(); await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
   assert.equal(await p.locator('.hours-total strong').textContent(),'2.5');
   await p.locator('.rail [data-v="clubs"]').click();
   assert.match(await p.locator('.club-entry').textContent(),/2.5 of 10 hours/);

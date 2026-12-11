@@ -18,10 +18,10 @@ const V = {
   name: v => V.text(v.trim(), "your name", 2, 80),
   email: v => v.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? "Enter a valid email, like name@example.org." : "",
   phone: v => { const d = v.replace(/[\s\-().]/g, ""); return v.length > 30 || (d && !/^\d{10}$/.test(d)) ? "Phone must be 10 digits, like 555-123-4567." : ""; },
-  password: (v, live) => {
+  password: v => {
     const length = [...v].length;
     if (length > 128) return "Use no more than 128 characters.";
-    if (length < (live ? 15 : 8)) return live ? "Use at least 15 characters." : "Use at least 8 characters.";
+    if (length < 8) return "Use at least 8 characters.";
     return "";
   },
 };

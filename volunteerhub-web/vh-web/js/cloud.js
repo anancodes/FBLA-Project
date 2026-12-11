@@ -310,7 +310,6 @@ const Cloud = {
       watch("hourLogs", fs.collection("hourLogs").where("userId", "==", me.id), docs => { C.myL = docs; this.mergeClubs(); });
     }
     if (coordLike) watch("users", fs.collection("users"), docs => { this.parts.all = docs; this.mergeUsers(); });
-    if (coordLike) watch("invites", fs.collection("invites").where("createdBy", "==", me.id));
     else this.parts.all = null;
   },
   detach(){
@@ -523,13 +522,6 @@ const Cloud = {
       if (previous.exists) transaction.delete(codes.doc(previous.data().code));
     });
   },
-  // Guest links: one active invite per coordinator. Making a new one turns the old one off.
-  createInvite(record, old){
-    const batch = this.fs.batch(), invites = this.fs.collection("invites");
-    batch.set(invites.doc(record.code), clean(record));
-    if (old) batch.update(invites.doc(old), {active:false});
-    return batch.commit();
-  },
   findClubByCode(code){
     return this.fs.collection("joinCodes").doc(code).get({source:"server"}).then(d => {
       if (!d.exists) throw new Error("not found");
@@ -611,30 +603,6 @@ const Cloud = {
     state = OFFLINE_WORKBOOK && !this.enabled ? offlineState() : this.emptyState();
     if (this.auth) this.onAuth(this.auth.currentUser);
     else render();
-  },
-  // A guest signs in anonymously, then saves a profile. The database only accepts the profile
-  // while the invite or club code is active, so a stale link can't create guests.
-  async guestStart(profile){
-    if (!CLUB_CODE_PATTERN.test(profile.invite)){
-      const invite = await this.fs.collection("invites").doc(profile.invite).get({source:"server"});
-      if (!invite.exists || !invite.data().active) throw {code:"guest/invite-invalid"};
-    }
-    try { localStorage.setItem(GUEST_FLAG, "1"); } catch(e){}
-    await this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    this.creatingProfile = true;          // don't offer "Finish your profile" while the guest profile saves
-    try {
-      const cred = await this.auth.signInAnonymously();
-      ui.view = "dashboard";
-      try {
-        await this.fs.collection("users").doc(cred.user.uid).set(clean({id:cred.user.uid, ...profile}));
-      } catch (err) {
-        try { localStorage.removeItem(GUEST_FLAG); } catch(e){}
-        await cred.user.delete().catch(() => this.auth.signOut());
-        throw err?.code === "permission-denied" ? {code:"guest/invite-invalid"} : err;
-      }
-    } finally {
-      this.creatingProfile = false;
-    }
   },
   // Keep a guest's records by attaching an email and password to the same sign-in.
   async upgradeGuest(email, password){

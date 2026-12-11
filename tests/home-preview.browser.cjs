@@ -7,7 +7,7 @@ test.before(helper.start);test.after(helper.stop);
 
 test('Home displays shared destinations and existing personal event records',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','hours','clubs','news','events']);
+ assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','clubs','news','events']);
  assert.equal(await p.locator('#account-trigger,select').count(),0);
  const expected=await p.evaluate(()=>userStats(currentUser().id).upcoming.map(r=>eventById(r.eventId)).sort(byDate).slice(0,3).map(e=>String(e.id)));
  assert.deepEqual(await p.locator('.pv-schedule .pv-shift [data-act="moreInfo"]').evaluateAll(es=>es.map(e=>e.dataset.id)),expected);
@@ -124,4 +124,20 @@ test('expanded Home states pass accessibility checks in light and dark themes',{
   await scan(`${width}px ${theme} Home`);await p.locator('#display-trigger').click();await scan(`${width}px ${theme} preferences`);await p.keyboard.press('Escape');
   await p.locator('.pv-shift [data-act="moreInfo"]').first().click();await scan(`${width}px ${theme} event dialog`);await p.keyboard.press('Escape');
  }
+});
+
+
+test('member club subtabs keep escaped names and fit the service ledger on small phones', async t => {
+ const page = await helper.page(t,{viewport:{width:320,height:760}});
+ await helper.signIn(page);
+ await page.evaluate(() => { clubById(1).name = 'Health <em>Service</em>'; render(); });
+ await page.locator('.rail [data-v="shifts"]').click();
+ const tab = page.locator('.subtabs [data-v="club-hours-1"]');
+ assert.equal(await tab.innerText(),'HOSA');
+ assert.equal(await tab.getAttribute('aria-label'),'Health <em>Service</em> (HOSA)');
+ assert.equal(await tab.locator('em').count(),0);
+ await tab.click();
+ assert.equal(await page.locator('h1').textContent(),'Health <em>Service</em> hours');
+ assert.ok(await page.locator('.club-service-record li').count());
+ assert.equal(await page.locator('.club-service-record').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
 });

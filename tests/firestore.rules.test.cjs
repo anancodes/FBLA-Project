@@ -111,7 +111,9 @@ test("verified accounts can read their own record and the public directory, with
 
 test("profile creation checks identity and schema, and organizers can only publish their approved projection", async () => {
   const newcomer = user("newcomer",false);
-  await assertSucceeds(setDoc(ref(newcomer,"users/newcomer"),profile("newcomer")));
+  const {role,...unified} = profile("newcomer");
+  await assertFails(setDoc(ref(newcomer,"users/newcomer"),{...unified,role}));
+  await assertSucceeds(setDoc(ref(newcomer,"users/newcomer"),unified));
   await assertFails(setDoc(ref(user("new"),"users/new"),profile("new","coordinator",{verified:true})));
   await assertFails(setDoc(ref(user("new"),"users/new"),profile("new","volunteer",{email:"other@example.org"})));
   await assertSucceeds(updateDoc(ref(user("volunteer"),"users/volunteer"),{name:"María O’Connor"}));
@@ -190,6 +192,8 @@ test("club code changes are atomic and club roles and hour reviews are scoped", 
   await assertFails(getDoc(ref(other,"clubSecrets/5")));
   await assertFails(deleteDoc(ref(officer,"memberships/5_organizer")));
   await assertFails(updateDoc(ref(officer,"memberships/5_volunteer"),{role:"officer"}));
+  await assertSucceeds(updateDoc(ref(officer,"clubs/5"),{req:{hours:10,label:"Fall term",start:"2026-08-01",end:"2026-12-30",emailAlerts:false}}));
+  await assertFails(updateDoc(ref(officer,"clubs/5"),{contact:"other@example.org"}));
   await assertFails(setDoc(ref(other,"memberships/5_other"),member(5,"other","member",{
     code:"NHS-ABC234DEF567", email:"volunteer@example.org",
   })));
@@ -240,20 +244,11 @@ test("advisers may configure a valid term threshold; mail credentials and delive
   }
 });
 
-test("guests need an active invite or club code, stay volunteers, and never carry an email", async () => {
-  await assertSucceeds(setDoc(ref(guest("g1"),"users/g1"),guestProfile("g1")));
-  await assertSucceeds(setDoc(ref(guest("g2"),"users/g2"),guestProfile("g2","NHS-ABC234DEF567")));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","OLDLINK23456")));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","NOSUCHLINK23")));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","NHS-ABC234DEF999")));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","GUESTLINK234",{role:"coordinator",waiverAt:""})));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","GUESTLINK234",{email:"g3@example.org"})));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","GUESTLINK234",{waiverAt:""})));
-  await assertFails(setDoc(ref(guest("g3"),"users/g3"),guestProfile("g3","GUESTLINK234",{admin:true})));
-  await assertFails(setDoc(ref(guest("g3"),"users/other3"),guestProfile("other3")));
-  // Email accounts can't create a profile that claims to be a guest.
-  await assertFails(setDoc(ref(user("new"),"users/new"),{...profile("new"),guest:true,invite:"GUESTLINK234"}));
-  // An anonymous sign-in with no profile can't read anything private.
+test("event guests cannot create anonymous profiles with legacy links or club codes", async () => {
+  await assertFails(setDoc(ref(guest("g1"),"users/g1"),guestProfile("g1")));
+  await assertFails(setDoc(ref(guest("g2"),"users/g2"),guestProfile("g2","NHS-ABC234DEF567")));
+  const {role,...unified} = profile("new");
+  await assertFails(setDoc(ref(user("new"),"users/new"),{...unified,guest:true,invite:"GUESTLINK234"}));
   await assertFails(getDocs(query(collection(guest("nobody"),"events"),where("clubId","==",null))));
   await assertFails(getDoc(ref(guest("nobody"),"regs/10_volunteer")));
 });
@@ -278,10 +273,11 @@ test("guest passes join clubs and log hours while event sign-up uses the functio
   await assertSucceeds(deleteDoc(ref(guest("guest",3600),"users/guest")));
 });
 
-test("coordinators manage only their own guest links, and anyone holding a code can check it", async () => {
+test("legacy guest links are private and can only be turned off", async () => {
   const organizer = user("organizer");
-  await assertSucceeds(getDoc(ref(guest("nobody"),"invites/GUESTLINK234")));
-  await assertSucceeds(setDoc(ref(organizer,"invites/NEWLINK23456"),{code:"NEWLINK23456",createdBy:"organizer",createdAt:today,active:true}));
+  await assertFails(getDoc(ref(guest("nobody"),"invites/GUESTLINK234")));
+  await assertSucceeds(getDoc(ref(organizer,"invites/GUESTLINK234")));
+  await assertFails(setDoc(ref(organizer,"invites/NEWLINK23456"),{code:"NEWLINK23456",createdBy:"organizer",createdAt:today,active:true}));
   await assertSucceeds(updateDoc(ref(organizer,"invites/GUESTLINK234"),{active:false}));
   await assertFails(updateDoc(ref(organizer,"invites/OLDLINK23456"),{active:true}));
   await assertSucceeds(getDocs(query(collection(organizer,"invites"),where("createdBy","==","organizer"))));

@@ -36,7 +36,7 @@ function websiteShell(u){
   if (example && ui.view === "dashboard") content = accountOverview(profile);
   else if (example && ui.view === "profile") content = `<header class="head"><h1>Profile</h1></header><section class="card"><h2>${esc(profile.name)}</h2><p>${esc(profile.email)}</p></section>${verificationPanel(profile)}`;
   else if (loading && !["dashboard","find"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
-  else content = VIEWS[ui.view](u);
+  else content = clubHoursRoute(ui.view) ? vClubHours(u,Number(ui.view.slice(11))) : VIEWS[ui.view](u);
   const examples = DB.live && ui.view === "dashboard" ? (state.events.length
     ? `<details class="disclosure" id="community-examples"><summary>Example community activity</summary>${exampleActivity(u.role)}</details>`
     : exampleActivity(u.role)) : "";
@@ -57,7 +57,7 @@ function websiteShell(u){
         </div>
       </aside>
       <div class="pv-workspace">
-        <main id="main" tabindex="-1"><div class="page pv-page">${!loading && !home ? tourCard(u) : ""}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menuFor(u).find(n => n[0] === section)[1])}">${tabs.map(([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${label}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${example && !["dashboard","profile"].includes(ui.view) ? `<aside class="example-context"><strong>Example workspace</strong><span>Explore as ${esc(u.name)}. Changes here last for this visit.</span><a class="linkbtn" href="#dashboard" data-act="nav" data-v="dashboard">Verify email</a></aside>` : ""}${content}${examples}</div></main>
+        <main id="main" tabindex="-1"><div class="page pv-page">${!loading && !home ? tourCard(u) : ""}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menuFor(u).find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}${short ? ` aria-label="${esc(label)}${label.includes(short) ? "" : ` (${esc(short)})`}"` : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short" aria-hidden="true">${esc(short)}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${example && !["dashboard","profile"].includes(ui.view) ? `<aside class="example-context"><strong>Example workspace</strong><span>Explore as ${esc(u.name)}. Changes here last for this visit.</span><a class="linkbtn" href="#dashboard" data-act="nav" data-v="dashboard">Verify email</a></aside>` : ""}${content}${examples}</div></main>
         <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live || example ? `<span>${profile.guest && !example ? "Guest pass on this browser" : `Signed in as ${esc(profile.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div><div class="pv-utility-links">${!loading && !example ? '<button data-act="tour">Take the tour</button>' : ""}<button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>${accountDisclaimer()}</footer>
       </div>
     </div>
@@ -138,8 +138,14 @@ function volunteerHome(u){
   const schedule = waiting(requiredFeeds("shifts")), hours = waiting([...requiredFeeds("shifts"),"hourLogs"]);
   const organizers = waiting(["organizers"]);
   const managed = new Set(managedClubs(u).map(club => club.id));
-  const clubEvents = state.events.filter(event => managed.has(event.clubId) && !eventHasEnded(event)).sort(byDate);
-  const reviews = state.hourLogs.filter(log => managed.has(log.clubId) && log.userId !== u.id && log.status === "pending");
+  const joined = new Set(clubsOf(u.id).map(club => club.id));
+  const relevant = new Set([...joined, ...managed]);
+  const clubEvents = state.events.filter(event => relevant.has(event.clubId) && !clubById(event.clubId)?.archived && !eventHasEnded(event)).sort(byDate);
+  const pending = state.hourLogs.filter(log => relevant.has(log.clubId) && log.status === "pending");
+  const ownPending = pending.filter(log => log.userId === u.id);
+  const reviews = pending.filter(log => managed.has(log.clubId) && log.userId !== u.id);
+  const clubFeeds = waiting(["clubs","memberships","clubEvents"]);
+  const verificationFeeds = waiting(["hourLogs","clubHours"]);
   const general = state.events.filter(event => !event.clubId && !eventHasEnded(event) && isVerified(event) && !up.some(shift => shift.id === event.id)).sort(byDate).slice(0,3);
   const recs = state.events.filter(e => canSignUpFor(e,u) && e.skills.some(k => u.skills.includes(k)) && !general.some(event => event.id === e.id)).sort(byDate).slice(0,3);
   return `<header class="pv-greeting"><h1>Welcome back, ${esc(u.name.split(" ")[0])}</h1><a class="btn" href="#find" data-act="nav" data-v="find">Find opportunities</a></header>
@@ -156,13 +162,17 @@ function volunteerHome(u){
           ? `<ul class="pv-recommendations">${general.map(event => agendaRecommendation(event,u)).join("")}</ul>`
           : '<p class="muted">There are no upcoming general events.</p>'}
       </section>
-      ${managed.size ? `<section class="pv-recommended" aria-labelledby="managed-events-heading">
-        <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events</h2><a href="#manage" data-act="nav" data-v="manage">Manage clubs</a></div>
-        ${clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : '<p class="muted">There are no upcoming club events.</p>'}
+      ${relevant.size ? `<section class="pv-recommended" aria-labelledby="managed-events-heading">
+        <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events</h2><a href="#clubs" data-act="nav" data-v="clubs">View clubs</a></div>
+        ${clubFeeds.length ? feedFeedback(clubFeeds) : clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : '<p class="muted">There are no upcoming club events.</p>'}
       </section><section class="pv-recommended" aria-labelledby="managed-hours-heading">
-        <div class="pv-section-head"><h2 id="managed-hours-heading">Hours awaiting verification</h2></div>
-        ${waiting(["clubHours"]).length ? feedFeedback(waiting(["clubHours"])) : reviews.length ? `<ul class="home-review-list">${reviews.slice(0,5).map(log =>
-          `<li><a href="#manage" data-act="manageClub" data-id="${log.clubId}">${esc(log.name)} · ${esc(clubById(log.clubId)?.name)}</a><span>${fmtH(log.hours)} hours</span></li>`).join("")}</ul>` : '<p class="muted">There are no hours awaiting verification.</p>'}
+        <div class="pv-section-head"><h2 id="managed-hours-heading">Hours needing verification</h2></div>
+        ${verificationFeeds.length ? feedFeedback(verificationFeeds) : `
+          ${ownPending.length ? `<ul class="home-review-list">${ownPending.slice(0,5).map(log =>
+            `<li><a href="#club-hours-${log.clubId}" data-act="nav" data-v="club-hours-${log.clubId}">${esc(log.activity)} · ${esc(clubById(log.clubId)?.name)}</a><span>${fmtH(log.hours)} hours</span></li>`).join("")}</ul>` : ""}
+          ${reviews.length ? `<h3>Ready to review</h3><ul class="home-review-list">${reviews.slice(0,5).map(log =>
+            `<li><a href="#manage" data-act="manageClub" data-id="${log.clubId}">${esc(log.name)} · ${esc(clubById(log.clubId)?.name)}</a><span>${fmtH(log.hours)} hours</span></li>`).join("")}</ul>` : ""}
+          ${!ownPending.length && !reviews.length ? '<p class="muted">There are no hours awaiting verification.</p>' : ""}`}
       </section>` : ""}
       ${!schedule.length && (recs.length || !u.skills.length || organizers.length) ? `<section class="pv-recommended" aria-labelledby="recommendations-heading"><div class="pv-section-head"><h2 id="recommendations-heading">Recommended for you</h2></div>
         ${organizers.length ? feedFeedback(organizers) : recs.length ? `<ul class="pv-recommendations">${recs.map(event => agendaRecommendation(event,u)).join("")}</ul>` : '<a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add my skills</a>'}

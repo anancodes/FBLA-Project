@@ -115,6 +115,7 @@ function requiredFeeds(view, role){
   const schedule = ["events","regs","memberships","clubEvents"];
   const service = [...schedule,"hourLogs","clubs"];
   const directory = ["users","clubMembers","memberships","clubs"];
+  if (clubHoursRoute(view)) return service;
   switch (view){
     case "dashboard": return [...service,"clubHours"];
     case "overview": return [...service,"users","clubHours","concerns","rosters"];
@@ -125,7 +126,6 @@ function requiredFeeds(view, role){
     case "clubs": return service;
     case "manage": return [...service,"clubMembers","clubHours","rosters"];
     case "volunteers": return directory;
-    case "invite": return ["invites"];
     case "organizers": return ["users"];
     case "news": return role === "coordinator" || DB.isVerifiedCoordinator()
       ? ["announcements","targetedAnnouncements","events","regs","users","notices","rosters"]

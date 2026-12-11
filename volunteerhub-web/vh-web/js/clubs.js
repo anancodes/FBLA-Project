@@ -97,12 +97,12 @@ function joinClub(form){
       () => { render(); toast(`Welcome to ${joined.name}!`); },
       () => {
         const current = document.getElementById("joinForm");
-        if (current) showErrors(current, {code:"We couldn't join the club. Check your code or look under My clubs."});
+        if (current) showErrors(current, {code:"Check your join code or look under Memberships."});
       });
   }
   const hit = Object.entries(state.clubCodes).find(([, c]) => c === code), clubId = hit ? asId(hit[0]) : null;
   const club = clubById(clubId);
-  if (!club) return showErrors(form, {code:"We couldn't find a club with that code. Check it with your club officers."});
+  if (!club || club.archived) return showErrors(form, {code:"We couldn't find a club with that code. Check it with your club officers."});
   if (membershipOf(clubId, u.id)) return showErrors(form, {code:`You're already a member of ${club.name}.`});
   DB.add("memberships", newMembership(clubId));
   save(); render(); toast(`Welcome to ${club.name}!`);
@@ -112,7 +112,7 @@ function saveHourLog(form){
   const fd = new FormData(form), u = currentUser(), d = Object.fromEntries(fd.entries());
   const hours = Number(d.hours), clubId = asId(d.club);
   const errs = {
-    club: !clubById(clubId) ? "Choose a club." : "",
+    club: !clubById(clubId) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
     date: !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "Choose the date you volunteered." : d.date > TODAY ? "You can't log hours for a future date." : d.date < addDays(-365) ? "Hours must be from the past year." : "",
     hours: !(hours >= 0.25 && hours <= 24) ? "Enter between 0.25 and 24 hours." : Math.round(hours * 4) !== hours * 4 ? "Use quarter hours, like 1.5 or 2.25." : "",
     place:V.text(d.place.trim(), "the location", 2, 160),
@@ -129,24 +129,57 @@ function saveHourLog(form){
   });
 }
 
-function reviewLog(id, status, note = ""){
+function confirmHourReview(id,status,note,opener){
+  const log = state.hourLogs.find(record => record.id === id), u = currentUser();
+  if (log?.status !== "pending" || !isClubManager(log.clubId,u) || log.userId === u.id) return;
+  const approved = status === "approved", key = `review-hours:${id}`;
+  openConfirmation({title:approved ? "Approve these hours?" : "Decline these hours?",subject:`${log.name} · ${fmtH(log.hours)} hours`,
+    detail:approved ? "These hours will count as approved service." : "The volunteer will receive your reason.",
+    label:approved ? "Approve hours" : "Decline hours",key,opener,compact:!approved},
+  trigger => reviewLog(id,status,note,trigger));
+}
+
+function reviewLog(id, status, note = "", trigger){
   const l = state.hourLogs.find(x => x.id === id), u = currentUser();
   if (!l || !isClubManager(l.clubId, u)) return toast("Only this club's officers and adviser can review hours.", "bad");
   if (l.userId === u.id) return toast("Someone else needs to approve your own hours.", "bad");
-  DB.update("hourLogs", l, {status, reviewedBy:u.name, reviewedAt:TODAY, note});
-  notify(l.userId, status === "approved" ? `${clubById(l.clubId).name} approved your ${fmtH(l.hours)} hours at ${l.place}.` : `${clubById(l.clubId).name} didn't approve your ${fmtH(l.hours)} hours at ${l.place}${note ? `: ${note}` : "."}`, `log-${l.id}-${status}`, l.clubId);
-  save(); render(); toast(status === "approved" ? `Approved ${fmtH(l.hours)} hours for ${l.name}.` : `Hours not approved. ${l.name} was told why.`);
+  if (l.status !== "pending") return confirmationError(trigger,"These hours have already been reviewed.");
+  const fields = {status,reviewedBy:u.name,reviewedAt:TODAY,note};
+  const done = () => {
+    notify(l.userId, status === "approved" ? `${clubById(l.clubId).name} approved your ${fmtH(l.hours)} hours at ${l.place}.` : `${clubById(l.clubId).name} didn't approve your ${fmtH(l.hours)} hours at ${l.place}${note ? `: ${note}` : "."}`, `log-${l.id}-${status}`, l.clubId);
+    save(); toast(status === "approved" ? `Approved ${fmtH(l.hours)} hours for ${l.name}.` : `Hours not approved. ${l.name} was told why.`);
+  };
+  if (DB.live) return saveLiveRecords(`review-hours:${id}`,"Saving review…",trigger,"hourLogs",[{id,fields}],done);
+  DB.update("hourLogs",l,fields); done(); render();
+}
+
+function confirmHourWithdrawal(id,opener){
+  const log = state.hourLogs.find(record => record.id === id);
+  if (log?.status !== "pending" || log.userId !== currentUser()?.id) return;
+  const key = `withdraw-hours:${id}`;
+  openConfirmation({title:"Withdraw these hours?",subject:log.activity,detail:"This removes the entry from the club’s review queue.",
+    label:"Withdraw hours",key,opener,compact:true}, trigger => {
+    const remove = () => { state.hourLogs = state.hourLogs.filter(record => record.id !== id); save(); render(); toast("Hours withdrawn."); };
+    if (DB.live) return runPending(key,"Withdrawing hours…",trigger,() => Cloud.fs.doc(`hourLogs/${id}`).delete(),remove,
+      error => confirmationError(trigger,Cloud.friendly(error)));
+    const latest = state.hourLogs.find(record => record.id === id);
+    if (latest?.status !== "pending") return confirmationError(trigger,"These hours have already been reviewed.");
+    remove();
+  });
 }
 
 function saveClub(form, trigger, draftId){
   const fd = new FormData(form), d = Object.fromEntries(fd.entries()), id = form.dataset.id ? asId(form.dataset.id) : null, old = id ? clubById(id) : null;
-  const u = currentUser(), isNew = !id;
+  const u = currentUser(), isNew = !id, goalOnly = form.id === "clubGoalForm";
   if (id && !old) return confirmationError(trigger,"This club is unavailable.");
   if (isNew && (!canCreateClub(u) || clubsCreatedBy(u).length >= CLUB_LIMIT)){
     return confirmationError(trigger,"You can have up to five active clubs you created.");
   }
   const hours = d.reqHours === "" ? 0 : Number(d.reqHours);
-  if (old && !isAdviser(old.id)) return toast("Only the adviser can change this club.", "bad");
+  if (goalOnly){
+    if (!old || old.archived || !isClubManager(id,u)) return confirmationError(trigger,"You can set goals for active clubs you manage.");
+    Object.assign(d,{name:old.name,about:old.about || "",contact:old.contact || "",short:old.short,visibility:old.visibility || "private"});
+  } else if (old && !isAdviser(old.id,u)) return toast("Only the adviser can change these club settings.", "bad");
   const customGap = Boolean(d.alertGap?.trim());
   const threshold = customGap ? Number(d.alertGap) : HourPace.defaultGap(hours);
   const errs = {
@@ -172,15 +205,19 @@ function saveClub(form, trigger, draftId){
       detail:`${club.visibility === "public" ? "Public events can appear in Opportunities." : "Private events are shared with members and people with the event link."} This uses one of your five active club slots.`,
       opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button,id));
   }
+  if (goalOnly && !trigger) return openConfirmation({title:"Update this hour goal?",subject:old.name,key:"edit-club",
+    label:"Save hour goal",detail:club.req ? `Members will work toward ${fmtH(club.req.hours)} hours for ${club.req.label}.` : "This removes the current hour goal.",
+    opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button));
   if (old && !trigger && (old.visibility || "private") !== club.visibility){
     return openConfirmation({title:"Change event visibility?",subject:club.name,key:"edit-club",label:"Change visibility",
       detail:club.visibility === "public" ? "Open events can appear in Opportunities." : "Open events leave Opportunities for people outside the club. Existing bookings and event links still work.",
       opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button));
   }
+  const settings = goalOnly ? {req:club.req} : club;
   if (old && DB.live) return runPending("edit-club", "Saving club…", trigger || form.querySelector('[type="submit"]'),
-    () => DB.commit("clubs", [{id:old.id, fields:club}]),
+    () => DB.commit("clubs", [{id:old.id, fields:settings}]),
     () => { if (form.isConnected) closeModal(); render(); toast("Club settings saved."); }, error => confirmationError(trigger,Cloud.friendly(error)));
-  if (old){ DB.update("clubs", old, club); toast(`${club.name} was updated.`); }
+  if (old){ DB.update("clubs", old, settings); toast(`${club.name} was updated.`); }
   else {
     const clubId = draftId;
     const record = {id:clubId, ...club, createdBy:u.id};
@@ -201,6 +238,16 @@ function saveClub(form, trigger, draftId){
 function setClubCode(c, code){
   if (DB.live) return Cloud.setClubCode(c.id, code);
   state.clubCodes[c.id] = code;
+}
+
+function confirmClubCode(id,opener){
+  const club = clubById(id);
+  if (!club || club.archived || !isAdviser(id)) return;
+  const key = `rotate-club-code:${id}`;
+  openConfirmation({title:"Replace the club join code?",subject:club.name,detail:"The old code will stop accepting new members.",
+    label:"Replace code",key,opener,compact:true}, trigger => runPending(key,"Replacing code…",trigger,
+    () => setClubCode(club,makeCode(club.short)),
+    () => { save(); render(); toast("New join code created."); }, error => confirmationError(trigger,Cloud.friendly(error))));
 }
 
 function confirmMembershipChange(mode,id,opener){
@@ -263,16 +310,87 @@ function saveCoordinatorInvite(form){
   if (!club || club.archived || !isClubManager(clubId)) return;
   if (!showErrors(form,{email:address ? V.email(address) : ""})) return;
   const done = ({code}) => {
-    const link = workspaceLink("coordinator",code,ui.demo);
-    const mail = address ? `<a class="btn secondary" href="mailto:${esc(address)}?subject=${encodeURIComponent("VolunteerHub club invitation")}&amp;body=${encodeURIComponent("Join " + club.name + " as a coordinator: " + link)}">Open email draft</a>` : "";
+    const mail = address ? `<a class="btn secondary" href="mailto:${esc(address)}?subject=${encodeURIComponent("VolunteerHub club invitation")}&amp;body=${encodeURIComponent("In VolunteerHub, open Clubs and enter this coordinator invitation code for " + club.name + ": " + code)}">Open email draft</a>` : "";
     openModal(`<div class="spread"><h2>Coordinator invitation</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
-      <p>Use this single-use link within seven days.</p><div class="field"><label for="coordinator-link">Invitation link</label>
-      <input id="coordinator-link" value="${esc(link)}" readonly></div><div class="row">
-      <button type="button" class="btn" data-act="copyLink" data-v="${esc(link)}">Copy link</button>${mail}</div>`);
+      <p>Ask the recipient to enter this single-use code under Clubs within seven days.</p><div class="field"><label for="coordinator-code">Invitation code</label>
+      <input id="coordinator-code" value="${esc(code)}" readonly></div><div class="row">
+      <button type="button" class="btn" data-act="copyCode" data-v="${esc(code)}">Copy code</button>${mail}</div>`);
   };
   if (DB.live) return runPending("coordinator-invite","Creating invitation…",form.querySelector('[type="submit"]'),
-    () => Cloud.workspace("createLink",{clubId,address}),done,error => toast(Cloud.friendly(error),"bad"));
+    () => Cloud.workspace("createCoordinatorInvite",{clubId,address}),done,error => toast(Cloud.friendly(error),"bad"));
   const code = workspaceCode();
   (state.workspaceLinks ||= {})[code] = {clubId,address,createdBy:user.id,expiresAt:Date.now()+7*86400000};
   save(); done({code});
+}
+
+function openClubCredit(membershipId){
+  const member = state.memberships.find(m => m.id === membershipId), club = member && clubById(member.clubId);
+  if (!club || club.archived || !isClubManager(club.id) || member.userId === currentUser().id) return;
+  openModal(`<form id="clubCreditForm" class="stack" novalidate data-member="${esc(member.id)}">
+    <div class="spread"><h2>Add hours for ${esc(member.name)}</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
+    <p class="muted">Credit completed service for ${esc(club.name)}. Dates in the current term count toward its goal.</p>
+    <div class="grid2">
+      <div class="field"><label for="credit-date">Service date</label><input id="credit-date" name="date" type="date" required min="${addDays(-365)}" max="${TODAY}" value="${TODAY}" aria-describedby="e-date"><span id="e-date" class="ferr"></span></div>
+      <div class="field"><label for="credit-hours">Hours</label><input id="credit-hours" name="hours" type="number" required min="0.25" max="24" step="0.25" aria-describedby="e-hours"><span id="e-hours" class="ferr"></span></div>
+    </div>
+    <div class="field"><label for="credit-activity">Service performed</label><textarea id="credit-activity" name="activity" rows="3" maxlength="400" required aria-describedby="e-activity"></textarea><span id="e-activity" class="ferr"></span></div>
+    <div class="row"><button type="submit" class="btn" aria-haspopup="dialog">Review hours</button></div>
+  </form>`,{dismissOnBackdrop:false});
+}
+
+function saveClubCredit(form){
+  const member = state.memberships.find(m => m.id === form.dataset.member), club = member && clubById(member.clubId);
+  const actor = currentUser();
+  if (!club || club.archived || !isClubManager(club.id,actor) || member.userId === actor.id) return;
+  const {date,hours,activity} = Object.fromEntries(new FormData(form)), amount = Number(hours), description = activity.trim();
+  if (!showErrors(form,{
+    date:!Number.isFinite(HourPace.day(date)) || date > TODAY || date < addDays(-365) ? "Choose a service date within the past year." : "",
+    hours:amount < .25 || amount > 24 || !Number.isInteger(amount*4) ? "Enter 0.25 to 24 hours in quarter-hour increments." : "",
+    activity:V.text(description,"the service description",10,400,true),
+  })) return;
+  const id = DB.newId("hourLogs"), key = "club-credit:" + id;
+  const input = {id,clubId:club.id,userId:member.userId,date,hours:amount,activity:description};
+  openConfirmation({title:"Add these hours?",subject:`${member.name} · ${fmtH(amount)} hours`,key,
+    detail:`Adds an approved entry to ${club.name}'s service record for ${fmtDate(date)}.`,label:"Add hours",
+    opener:form.querySelector('[type="submit"]')}, trigger => {
+    const done = () => { if (form.isConnected) closeModal(); render(); toast(`Added ${fmtH(amount)} hours for ${member.name}.`); };
+    if (DB.live){
+      return runPending(key,"Adding hours…",trigger,() => Cloud.workspace("creditClubHours",input),done,
+        error => confirmationError(trigger,Cloud.friendly(error)));
+    }
+    if (!membershipOf(club.id,member.userId) || !isClubManager(club.id) || club.archived){
+      return confirmationError(trigger,"This club or member is unavailable.");
+    }
+    DB.add("hourLogs",{...input,name:member.name,place:club.name,supervisor:actor.name,contact:club.contact || "",
+      status:"approved",at:new Date().toISOString(),source:"coordinator",creditedBy:actor.id,reviewedBy:actor.name,reviewedAt:TODAY});
+    notify(member.userId,`${club.name} added ${fmtH(amount)} approved hours.`,key,club.id);
+    save(); done();
+  });
+}
+
+function claimCoordinatorInvite(form){
+  const user = currentUser();
+  if (!user || user.guest || Cloud.previewProfile) return;
+  const code = String(new FormData(form).get("code")).trim().toLowerCase();
+  if (!showErrors(form,{code:/^[a-f0-9]{48}$/.test(code) ? "" : "Enter the complete coordinator invitation code."},"coordinator-error-")) return;
+  const done = ({id,name}) => {
+    ui.club = id; handlers.nav("manage");
+    toast(`You can now manage ${name}.`);
+  };
+  const failure = error => {
+    const current = document.getElementById("claimCoordinatorForm");
+    if (current) showErrors(current,{code:Cloud.friendly(error)},"coordinator-error-");
+  };
+  if (DB.live) return runPending("accept-coordinator","Accepting…",form.querySelector('[type="submit"]'),
+    () => Cloud.workspace("acceptCoordinator",{code}),done,failure);
+  const invite = state.workspaceLinks?.[code], club = invite && clubById(invite.clubId);
+  const creator = invite && state.users.find(account => account.id === invite.createdBy);
+  if (!club || club.archived || !isClubManager(club.id,creator) || invite.expiresAt <= Date.now() ||
+      (invite.usedBy && invite.usedBy !== user.id) || (invite.address && invite.address !== user.email)){
+    return failure({workspaceMessage:"This invitation is unavailable for this account."});
+  }
+  const existing = membershipOf(club.id,user.id);
+  if (existing?.role === "member") existing.role = "officer";
+  if (!existing) DB.add("memberships",{id:club.id+"_"+user.id,clubId:club.id,userId:user.id,role:"officer",name:user.name,email:user.email,joinedAt:TODAY});
+  invite.usedBy = user.id; save(); done(club);
 }

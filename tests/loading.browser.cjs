@@ -346,7 +346,7 @@ test('a signed-in volunteer sees example shifts while verification protects shar
   assert.ok(await page.locator('.activity-row').count() > 0);
   await page.getByRole('heading', {name:'Verify your email'}).waitFor();
   for (const view of ["find","shifts","hours","news","dashboard"]){
-    await page.locator(`.rail a[data-v="${view}"]`).click();
+    await page.locator(`${view === "hours" ? ".subtabs" : ".rail"} a[data-v="${view}"]`).click();
     assert.equal(await page.evaluate(() => ui.view),view);
   }
   assert.equal(await page.evaluate(() => DB.live),false);

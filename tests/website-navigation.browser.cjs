@@ -6,7 +6,7 @@ test.before(helper.start);test.after(helper.stop);
 test('website links retain the page through browser Back, Forward and refresh',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
  await p.locator('.rail a[data-v="shifts"]').click();assert.equal(new URL(p.url()).hash,'#shifts');
- await p.locator('.rail a[data-v="hours"]').click();assert.equal(new URL(p.url()).hash,'#hours');
+ await p.locator('.subtabs a[data-v="hours"]').click();assert.equal(new URL(p.url()).hash,'#hours');
  await p.goBack();await p.waitForFunction(()=>ui.view==='shifts');assert.equal(await p.locator('h1').textContent(),'My Schedule');
  await p.goForward();await p.waitForFunction(()=>ui.view==='hours');assert.equal(await p.locator('h1').textContent(),'My hours');
  await p.reload();assert.equal(await p.locator('h1').textContent(),'My hours');assert.match(await p.title(),/My hours/);
@@ -15,11 +15,12 @@ test('website links retain the page through browser Back, Forward and refresh',a
 test('modified link clicks open the selected page in a new tab without navigating the original',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
  await p.context().route('**/js/firebase-config.js',r=>r.fulfill({contentType:'text/javascript',body:'window.FIREBASE_CONFIG={}; window.VH_OFFLINE_WORKBOOK=true;'}));
- const opened=p.context().waitForEvent('page');await p.locator('.rail a[data-v="hours"]').click({modifiers:['Control']});
+ await p.locator('.rail a[data-v="shifts"]').click();
+ const opened=p.context().waitForEvent('page');await p.locator('.subtabs a[data-v="hours"]').click({modifiers:['Control']});
  const tab=await opened;t.after(()=>tab.close());await tab.waitForURL('**/#hours');
  await tab.waitForFunction(()=>typeof currentUser==='function'&&currentUser()&&ui.view==='hours');
  assert.equal(new URL(tab.url()).hash,'#hours');assert.equal(await tab.locator('h1').textContent(),'My hours');
- assert.equal(await p.evaluate(()=>ui.view),'dashboard');
+ assert.equal(await p.evaluate(()=>ui.view),'shifts');
 });
 
 test('direct URLs enforce the same role restrictions and keep display settings available',async t=>{

@@ -45,12 +45,19 @@ async function signIn(page,email,password){
 }
 
 test("one account survives sign-out and a fresh browser, verifies its email, and books an event", async t => {
-    const email = "member-" + randomUUID() + "@example.invalid", password = "Service-" + randomUUID();
+    const email = "member-" + randomUUID() + "@example.invalid", password = "Service8";
     const page = await connectedPage(t);
     await page.locator('.landing-actions a[href="#signup"]').click();
     assert.equal(await page.locator('#signupForm [name="role"]').count(),0);
     await page.locator("#su-name").fill("River Park");
     await page.locator("#su-email").fill(email);
+    await page.waitForFunction(() => Cloud.ready && !Cloud.loadPhase);
+    await page.locator("#su-pass").fill(password.slice(0,-1));
+    await page.locator("#su-pass2").fill(password.slice(0,-1));
+    await page.locator("#su-waiver").check();
+    await page.locator('#signupForm button[type="submit"]').click();
+    await page.locator("#e-password").waitFor();
+    assert.match(await page.locator("#e-password").textContent(),/8/);
     await page.locator("#su-pass").fill(password);
     await page.locator("#su-pass2").fill(password);
     await page.locator("#su-waiver").check();
@@ -70,7 +77,7 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     assert.ok(await page.locator(".example-activity details[open] p").first().isVisible());
     const views = ["find","shifts","hours","news","clubs"];
     for (const view of views){
-      await page.locator(`.rail a[data-v="${view}"]`).click();
+      await page.locator(`${view === "hours" ? ".subtabs" : ".rail"} a[data-v="${view}"]`).click();
       assert.equal(await page.evaluate(() => ui.view),view);
       assert.equal(await page.locator(".example-context").isVisible(),true);
     }

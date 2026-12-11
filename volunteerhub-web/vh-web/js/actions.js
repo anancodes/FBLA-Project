@@ -32,7 +32,7 @@ function doSignup(form){
   const errors = {name:V.name(d.name), email:V.email(email), phone:V.phone(d.phone), location:cityError(d.location),
     waiver:!d.waiver ? "Accept the volunteer waiver to continue." : ""};
   if (!completing){
-    errors.password = V.password(d.password, hosted);
+    errors.password = V.password(d.password);
     errors.confirm = d.password === d.confirm ? "" : "Passwords don't match.";
   }
   if (!hosted && state.users.some(u => u.email === email)) errors.email = "An account with this email already exists. Try signing in.";
@@ -424,13 +424,6 @@ function confirmAction(kind, id, trigger){
     done();
   }
   if (kind === "delacct") return deleteMyAccount();
-  if (kind === "dellog"){ DB.remove("hourLogs", id); toast("Hours withdrawn."); }
-  if (kind === "newinvite") createInvite(String(id));
-  if (kind === "newcode"){
-    const c = clubById(id);
-    Promise.resolve(setClubCode(c, makeCode(c.short))).then(() => toast("New join code created.")).catch(error => toast(Cloud.friendly(error), "bad"));
-  }
-
 }
 
 // Privacy: a person can delete their own account. Upcoming sign-ups are cancelled first
@@ -522,9 +515,7 @@ const handlers = {
   authmode: (v) => navigatePublic(v),
   copyLink: (v) => copyText(v, "the link"),
   downloadQR: (v, title) => downloadQR(v, title),
-  createInvite: () => createInvite(),
   shareEvent: (_, id) => shareEvent(asId(id)),
-  shareClub: (_, id) => shareClub(asId(id)),
   startDemo: (v) => startDemo(v),
   resetDemo: () => { try { localStorage.removeItem(DEMO_KEY); } catch(e){} const role = currentUser()?.role; Cloud.enterDemo(role); ui.view = "dashboard"; render(); toast("Sample data was reset."); },
   sampleTask: () => {
@@ -535,8 +526,10 @@ const handlers = {
     document.querySelector(".demo-status").textContent = status;
     document.getElementById("demo-action").textContent = action;
   },
-  togglePassword: () => {
-    const input = document.getElementById("li-pass"), button = document.querySelector(".password-reveal");
+  togglePassword: (id = "li-pass") => {
+    const input = document.getElementById(id);
+    const button = input?.parentElement.querySelector(".password-reveal");
+    if (!button) return;
     const show = input.type === "password";
     input.type = show ? "text" : "password";
     button.textContent = show ? "Hide" : "Show";
@@ -670,7 +663,12 @@ const handlers = {
   sampleEvents: () => addSampleEvents(),
 
   // Clubs
-  logHours: () => openModal(logForm(currentUser())),
+  logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),
+  clubGoal: (_,id) => {
+    const club = clubById(asId(id));
+    if (club && !club.archived && isClubManager(club.id)) openModal(clubForm(club,true),{dismissOnBackdrop:false});
+  },
+  clubCredit: (_,id) => openClubCredit(id),
   manageClub: (_, id) => { ui.club = asId(id); ui.expandClub = ui.club; handlers.nav("manage"); },
   pickClub: (_, id) => { ui.club = asId(id); render(); },
   newClub: () => {
@@ -683,7 +681,6 @@ const handlers = {
   eventBroadcast: (_,id) => openDiscussionBroadcast("event",asId(id)),
   coordinatorInvite: (_,id) => openCoordinatorInvite(asId(id)),
   revokeEventLink: (code,_,ev) => revokeEventLink(code,ev.target.closest("button")),
-  acceptCoordinatorLink: () => acceptCoordinatorLink(),
   exitWorkspaceInvite: () => {
     ui.invite = null; ui.eventGuest = null;
     if (currentUser()) handlers.nav("dashboard");
@@ -695,11 +692,13 @@ const handlers = {
   editClub: (_, id) => openModal(clubForm(clubById(asId(id)))),
   newClubEvent: (_, id) => openModal(eventForm({id:null,title:"",category:"Other",date:addDays(7),start:"15:30",end:"17:30",location:"",zip:"",slots:10,skills:[],desc:"",clubId:asId(id)}), {dismissOnBackdrop:false}),
   copyCode: (v) => copyText(v, `the join code ${v}`),
-  approveLog: (_, id) => reviewLog(asId(id), "approved"),
-  rejectLog: (_, id) => {
+  rotateClubCode: (_, id, ev) => confirmClubCode(asId(id),ev.target.closest("button")),
+  withdrawLog: (_, id, ev) => confirmHourWithdrawal(asId(id),ev.target.closest("button")),
+  approveLog: (_, id, ev) => confirmHourReview(asId(id),"approved","",ev.target.closest("button")),
+  rejectLog: (_, id, ev) => {
     const note = (document.getElementById(`note-${id}`) || {}).value || "";
     if (V.text(note.trim(), "the reason", 5, 240, true)){ toast("Enter a reason between 5 and 240 characters.", "bad"); const el = document.getElementById(`note-${id}`); if (el) el.focus(); return; }
-    reviewLog(asId(id), "rejected", note.trim());
+    confirmHourReview(asId(id),"rejected",note.trim(),ev.target.closest("button"));
   },
   toggleOfficer: (_, id, ev) => {
     const member = state.memberships.find(m => m.id === id);

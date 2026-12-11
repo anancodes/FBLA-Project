@@ -597,3 +597,64 @@ body.open-agenda .discussion-back{display:none}
   .discussion-layout.has-discussion .discussion-list{display:none}
   body.open-agenda .discussion-back{display:inline-flex;justify-self:start;align-items:center;min-height:44px}
 }
+
+body.open-agenda .auth-entry .auth-masthead{padding:0 var(--s5)}
+.auth-masthead-inner{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);width:min(100%,72rem);min-height:68px}
+.auth-masthead-inner .public-brand{min-width:0}
+.auth-demo-shortcut{display:none}
+body.open-agenda .auth-entry .auth-spread{
+  grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);
+  align-content:start;align-items:start;gap:clamp(2rem,6vw,6rem);
+  width:min(100%,72rem);max-width:none;padding:clamp(2rem,6vw,5rem) var(--s5)
+}
+.auth-field-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);align-items:start}
+.auth-field-pair .field{min-width:0}
+body.open-agenda .auth-entry .auth-intro{max-width:56ch}
+.auth-demo{display:grid;gap:var(--s3);justify-items:start;border:1px solid var(--line);background:var(--surface-2);padding:var(--s5)}
+.auth-demo p{margin:0}
+.auth-demo .btn{margin-top:var(--s1)}
+@media(max-width:760px){
+  body.open-agenda .auth-entry .auth-masthead{padding-inline:var(--s4)}
+  body.open-agenda .auth-entry .auth-spread{grid-template-columns:minmax(0,1fr);width:min(100%,37rem);padding:var(--s6) var(--s4)}
+  .auth-demo{display:none}
+  .auth-demo-shortcut{display:block}
+  body.open-agenda .auth-demo-shortcut .btn{color:var(--rail-ink);border-color:var(--rail-muted);background:transparent;padding-inline:var(--s2)}
+  body.open-agenda .auth-demo-shortcut .btn:hover{background:var(--rail-hover)}
+}
+@media(max-width:520px){
+  .auth-field-pair{grid-template-columns:minmax(0,1fr)}
+  .auth-masthead-inner .public-brand{font-size:1.15rem}
+  body.open-agenda .auth-demo-shortcut .btn{font-size:.8125rem}
+}
+
+/* Native select behavior with a styled picker where the browser supports it. */
+@supports (appearance:base-select){
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select),
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select)::picker(select){appearance:base-select}
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select){background-image:none;padding-inline:var(--s3)}
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select)::picker-icon{color:var(--muted)}
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select)::picker(select){
+    margin-block-start:4px;padding:var(--s1);border:1px solid var(--control-line);border-radius:var(--radius-pop);
+    color:var(--ink);background:var(--surface);max-height:min(23rem,65dvh)
+  }
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select) option{
+    min-height:44px;align-items:center;padding:var(--s2) var(--s3);gap:var(--s2);white-space:normal
+  }
+  body.open-agenda select:not([multiple]):not([size]):not(#findForm select) option:is(:hover,:focus,:checked){background:var(--accent-soft)}
+}
+
+.club-announcements{list-style:none;margin:0;padding:0}
+.club-announcements li{display:grid;gap:var(--s1);padding:var(--s4) 0;border-top:1px solid var(--line)}
+.club-announcements li div{display:flex;justify-content:space-between;gap:var(--s2);flex-wrap:wrap}
+.club-announcements p{max-width:72ch;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.subtab-short{display:none}
+.club-service-record{list-style:none;padding:0;margin:0;border-top:2px solid var(--ink)}
+.club-service-record li{display:grid;grid-template-columns:1.4fr 1fr;gap:var(--s3);align-items:baseline;padding:var(--s3) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.club-service-meta{display:flex;gap:var(--s2) var(--s4);align-items:baseline;flex-wrap:wrap;color:var(--muted);font-size:.875rem}
+.club-service-meta .num{margin-inline-start:auto;font-weight:600;color:var(--ink)}
+@media(max-width:760px){
+  .subtab-full{display:none}
+  .subtab-short{display:inline}
+  .club-service-record li{grid-template-columns:minmax(0,1fr);gap:var(--s1)}
+}

@@ -99,7 +99,8 @@ test("coordinator invite and one-to-one messages respect club membership", async
   const clubId=id+31;
   await ok("createClub",{id:clubId,short:"DM",name:"Service club",contact:"service@example.org",
     about:"A school club for organizing local service.",visibility:"private"},"host");
-  const {code} = await ok("createLink",{clubId,address:actor.student.email},"host");
+  assert.equal((await call("createLink",{clubId},"host")).status,400);
+  const {code} = await ok("createCoordinatorInvite",{clubId,address:actor.student.email},"host");
   assert.equal((await call("acceptCoordinator",{code},"other")).status,403);
   await ok("acceptCoordinator",{code},"student");
   assert.equal((await db.doc("memberships/"+clubId+"_"+actor.student.uid).get()).get("role"),"officer");
@@ -112,9 +113,40 @@ test("coordinator invite and one-to-one messages respect club membership", async
   assert.deepEqual(thread.participants,[actor.host.uid,actor.student.uid].sort());
   assert.equal((await ok("discussionMessages",{id:thread.id},"student")).messages.length,1);
   assert.equal((await call("discussionMessages",{id:thread.id},"other")).status,404);
+  const update = {clubId,body:"Meet by the front desk.",requestId:crypto.randomUUID()};
+  const posted = await ok("postClubAnnouncement",update,"host");
+  assert.deepEqual(await ok("postClubAnnouncement",update,"host"),posted);
+  assert.equal((await call("postClubAnnouncement",update,"other")).status,403);
+  assert.deepEqual((await ok("clubAnnouncementList",{},"student")).map(entry=>entry.body),[update.body]);
+  assert.deepEqual(await ok("clubAnnouncementList",{},"other"),[]);
   await db.doc("memberships/"+clubId+"_"+actor.student.uid).delete();
+  assert.deepEqual(await ok("clubAnnouncementList",{},"student"),[]);
   assert.deepEqual(await ok("discussionList",{},"student"),[]);
   assert.equal((await call("discussionMessages",{id:thread.id},"student")).status,404);
+});
+
+test("club credit uses the approved hour ledger and only reaches another active member", async()=>{
+  const clubId=id+51, creditId=id+52, userId=actor.student.uid;
+  await ok("createClub",{id:clubId,short:"CR",name:"Credit Club",contact:"club@example.org",
+    about:"Students who record their community service hours.",visibility:"private"},"host");
+  const memberRef=db.doc("memberships/"+clubId+"_"+userId);
+  await memberRef.set({id:clubId+"_"+userId,clubId,userId,name:"Student",role:"member"});
+  const serviceDate=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const entry={id:creditId,clubId,userId,date:serviceDate,hours:2.25,activity:"Helped sort the pantry donations."};
+  assert.equal((await call("creditClubHours",entry,"other")).status,403);
+  assert.equal((await call("creditClubHours",{...entry,userId:actor.host.uid},"host")).status,400);
+  assert.equal((await call("creditClubHours",{...entry,hours:2.3},"host")).status,400);
+  const replies=await Promise.all([ok("creditClubHours",entry,"host"),ok("creditClubHours",entry,"host")]);
+  assert.deepEqual(replies[0],replies[1]);
+  assert.equal((await call("creditClubHours",{...entry,hours:2.5},"host")).status,409);
+  const record=(await db.doc("hourLogs/"+creditId).get()).data();
+  assert.equal(record.status,"approved");
+  assert.equal(record.source,"coordinator");
+  assert.equal(record.hours,2.25);
+  assert.equal(record.creditedBy,actor.host.uid);
+  assert.equal((await db.doc("notices/club-credit-"+creditId).get()).get("userId"),userId);
+  await memberRef.delete();
+  assert.equal((await call("creditClubHours",{...entry,id:id+53},"host")).status,404);
 });
 
 test("deleting an event cleans up its roster and leaves a cancellation notice", async()=>{

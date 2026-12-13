@@ -130,7 +130,7 @@ function agendaRecommendation(e,u){
     : clash ? '<span class="muted small">Schedule conflict</span>'
       : `<button class="btn secondary" data-act="${full ? "waitlist" : "signup"}" aria-haspopup="dialog"
         data-id="${esc(e.id)}" aria-label="${full ? "Join waitlist for" : "Sign up for"} ${esc(e.title)}">${full ? "Join waitlist" : "Sign up"}</button>`;
-  return `<li class="pv-recommendation">${agendaDate(e.date)}<div class="pv-event-copy"><h3><button class="pv-title-action" data-act="moreInfo" data-id="${esc(e.id)}">${esc(e.title)}</button></h3><p class="pv-event-place">${esc(e.location)}</p></div><p class="pv-event-time">${timeRange(e)}</p>${action}</li>`;
+  return `<li class="pv-recommendation">${agendaDate(e.date)}<div class="pv-event-copy"><h3><button class="pv-title-action" data-act="moreInfo" data-id="${esc(e.id)}">${esc(e.title)}</button></h3><p class="pv-event-time">${timeRange(e)}</p><p class="pv-event-place">${esc(e.location)}</p></div>${action}</li>`;
 }
 function volunteerHome(u){
   const s = userStats(u.id), up = s.upcoming.map(r => eventById(r.eventId)).filter(Boolean).sort(byDate);
@@ -140,7 +140,8 @@ function volunteerHome(u){
   const managed = new Set(managedClubs(u).map(club => club.id));
   const joined = new Set(clubsOf(u.id).map(club => club.id));
   const relevant = new Set([...joined, ...managed]);
-  const clubEvents = state.events.filter(event => relevant.has(event.clubId) && !clubById(event.clubId)?.archived && !eventHasEnded(event)).sort(byDate);
+  const booked = new Set(up.map(event => event.id));
+  const clubEvents = state.events.filter(event => relevant.has(event.clubId) && !clubById(event.clubId)?.archived && !eventHasEnded(event) && !booked.has(event.id)).sort(byDate);
   const pending = state.hourLogs.filter(log => relevant.has(log.clubId) && log.status === "pending");
   const ownPending = pending.filter(log => log.userId === u.id);
   const reviews = pending.filter(log => managed.has(log.clubId) && log.userId !== u.id);
@@ -148,6 +149,7 @@ function volunteerHome(u){
   const verificationFeeds = waiting(["hourLogs","clubHours"]);
   const general = state.events.filter(event => !event.clubId && !eventHasEnded(event) && isVerified(event) && !up.some(shift => shift.id === event.id)).sort(byDate).slice(0,3);
   const recs = state.events.filter(e => canSignUpFor(e,u) && e.skills.some(k => u.skills.includes(k)) && !general.some(event => event.id === e.id)).sort(byDate).slice(0,3);
+  const clubList = clubEvents.filter(event => !recs.some(rec => rec.id === event.id));
   return `<header class="pv-greeting"><h1>Welcome back, ${esc(u.name.split(" ")[0])}</h1><a class="btn" href="#find" data-act="nav" data-v="find">Find opportunities</a></header>
     ${tourCard(u)}
     ${u.guest ? `<div class="banner guest-banner"><span class="banner-icon">${icon("clock")}</span><div><b>You're using a guest pass</b><span>It's saved in this browser only. <a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add an email</a> to keep your hours on any device.</span></div></div>` : ""}
@@ -164,11 +166,11 @@ function volunteerHome(u){
       </section>
       ${relevant.size ? `<section class="pv-recommended" aria-labelledby="managed-events-heading">
         <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events</h2><a href="#clubs" data-act="nav" data-v="clubs">View clubs</a></div>
-        ${clubFeeds.length ? feedFeedback(clubFeeds) : clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : '<p class="muted">There are no upcoming club events.</p>'}
+        ${clubFeeds.length ? feedFeedback(clubFeeds) : clubList.length ? `<ul class="pv-shifts">${clubList.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : `<p class="muted">${clubEvents.length ? "Your other upcoming club events are listed under Recommended for you." : up.some(event => relevant.has(event.clubId)) ? "You're signed up for every upcoming club event." : "There are no upcoming club events."}</p>`}
       </section><section class="pv-recommended" aria-labelledby="managed-hours-heading">
         <div class="pv-section-head"><h2 id="managed-hours-heading">Hours needing verification</h2></div>
         ${verificationFeeds.length ? feedFeedback(verificationFeeds) : `
-          ${ownPending.length ? `<ul class="home-review-list">${ownPending.slice(0,5).map(log =>
+          ${ownPending.length ? `<h3>Your submitted hours</h3><ul class="home-review-list">${ownPending.slice(0,5).map(log =>
             `<li><a href="#club-hours-${log.clubId}" data-act="nav" data-v="club-hours-${log.clubId}">${esc(log.activity)} · ${esc(clubById(log.clubId)?.name)}</a><span>${fmtH(log.hours)} hours</span></li>`).join("")}</ul>` : ""}
           ${reviews.length ? `<h3>Ready to review</h3><ul class="home-review-list">${reviews.slice(0,5).map(log =>
             `<li><a href="#manage" data-act="manageClub" data-id="${log.clubId}">${esc(log.name)} · ${esc(clubById(log.clubId)?.name)}</a><span>${fmtH(log.hours)} hours</span></li>`).join("")}</ul>` : ""}

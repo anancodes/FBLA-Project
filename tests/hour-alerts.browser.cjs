@@ -23,7 +23,7 @@ test("adviser previews both recipients and saves a threshold that survives refre
   await p.getByRole("button",{name:"Save changes"}).click();
   await p.reload();
   await p.locator(".club-alert-panel").waitFor();
-  assert.match(await p.locator(".club-alert-panel").textContent(),/Enabled for club.*1.25 hours/s);
+  assert.match(await p.locator(".club-alert-panel").textContent(),/Email alerts on.*1.25 hours/s);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 test("live settings recover from a connection failure and confirm disconnect",async t=>{

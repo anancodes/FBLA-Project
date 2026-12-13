@@ -84,7 +84,7 @@ function clubAlertPanel(club, rows){
   const behind = states.filter(item => item.pace.behind).sort((a,b) => b.pace.gap - a.pace.gap);
   const example = behind[0];
   const limit = club.req.alertGap ?? HourPace.defaultGap(club.req.hours);
-  return `<section class="club-alert-panel"><div class="spread"><h3>${icon("mail")} Hour alerts</h3><span class="pill ${club.req.emailAlerts ? "good" : ""}">${club.req.emailAlerts ? "Enabled for club" : "Off for club"}</span></div>
+  return `<section class="club-alert-panel"><div class="spread"><h3>${icon("mail")} Hour alerts</h3><span class="pill ${club.req.emailAlerts ? "good" : ""}">${club.req.emailAlerts ? "Email alerts on" : "Email alerts off"}</span></div>
     <p><strong>${behind.length} ${behind.length === 1 ? "member is" : "members are"} behind pace.</strong> The threshold is ${fmtH(limit)} hours below expected progress.</p>
     <p class="small muted">Counts attended club shifts and approved outside hours. The volunteer and club adviser receive one check-in per period behind pace.${!DB.live ? " Preview messages stay in this browser." : " Delivery requires a connected Gmail account in Settings."}</p>
     ${example ? `<div><button class="btn secondary sm" data-act="pacePreview" data-id="${esc(club.id)}" data-v="${esc(example.m.userId)}">Preview alert for ${esc(example.m.name)}</button></div>` : ""}</section>`;

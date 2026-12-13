@@ -100,6 +100,7 @@ function vFind(u){
     </details>` : `<p class="muted small">Add a city or town in your <a href="#profile" data-act="nav" data-v="profile">profile</a> to search nearby.</p>`}
   </form>
   ${missing.length ? feedFeedback(missing) : canShow ? `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
+    ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
     ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u))).join("")}</ul>` : `<p class="empty">No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.</p>`}</section>`
     : `<p class="muted">Search for an event, a place, or choose a cause to see available shifts.</p>`}`;
 }

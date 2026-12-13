@@ -7,7 +7,7 @@
 function helpView(u){
   const coord = DB.isVerifiedCoordinator(u) || managedClubs(u).length > 0;
   const steps = coord
-    ? [["Post an event","Go to Events and choose New event. Set the date, time, and how many volunteers you need."],["Watch sign-ups","Open Events to see how many volunteers have signed up for each shift."],["Check people in","On event day, open Check-in and mark each volunteer present or a no-show."],["Report results","Use Reports to total hours by volunteer, event, month, or cause, then copy the data."]]
+    ? [["Post an event","Open Event management and choose New event. Set the date, time, and how many volunteers you need."],["Watch sign-ups","Open Event management to see how many volunteers have signed up for each shift."],["Check people in","On event day, open Check-in and mark each volunteer present or a no-show."],["Report results","Use Reports to total hours by volunteer, event, month, or cause, then copy the data."]]
     : [["Set up your profile","Add skills for matching recommendations and an optional city for nearby results."],["Find a shift","Search Opportunities by event, place, or cause."],["Show up","Check in with the coordinator on site. They'll record your hours."],["Track your hours","See your verified hours, and download them for school or club forms."]];
   const faq = coord ? [
     ["Why can't I check people in for a future event?","Check-in opens on the day of the event so no one gets credit for hours they haven't served yet."],
@@ -22,7 +22,9 @@ function helpView(u){
     ["What happens when I change or delete an event?","Everyone signed up or on the waitlist gets an update in Discussions explaining what changed."],
     ["How do I change the organization name?","Go to Settings and enter your organization's name, town, and a short description. They update across the whole site right away."],
     ["What does Verified organizer mean?","VolunteerHub checks an organizer before their public shifts appear in Opportunities. Organization organizers request approval from their Profile."],
-    ["What do I do with a reported concern?","Reported concerns appear at the top of the Overview. Open the listing, fix or delete it if needed, then choose Mark resolved."],
+    ["What do I do with a reported concern?","Reported concerns appear at the top of Event management → Overview. Open the listing, fix or delete it if needed, then choose Mark resolved."],
+    ["Can people sign up without an account?","Yes. In Event management, open the event and choose Share to get its sign-up link and QR code. People who use it can sign up for that event without making an account. You can turn the link off at any time; people already signed up stay on the roster."],
+    ["Who can I message in Discussions?","Choose New message to write to a member of a club you belong to or an organizer of an event you're part of. Organization updates go to everyone at once."],
     ["Who sees my announcements?","Choose All volunteers, or pick one event to reach only the people signed up for it or waiting for a spot."],
   ] : [
     ["Why did my adviser and I receive an hour check-in?","Your club compares approved hours with its term dates and hour goal. If the shortfall reaches the threshold your adviser set, Gmail sends you a check-in with a private copy to the adviser. Open Clubs → Memberships to see your pace. Pending hours count after an officer or adviser approves them."],
@@ -34,9 +36,10 @@ function helpView(u){
     ["Do club event hours count automatically?","Yes. When a coordinator checks you in at a club event, those hours count toward that club's requirement right away."],
     ["Can I find shifts near me?","Yes. Add an optional city or town to your Profile. Opportunities then offers a city and distance filter, with approximate city-center distances. If you skip location, search for an event, place, or cause."],
     ["When do my hours show up?","Once a coordinator marks you present at the event."],
-    ["How do I cancel?","Go to My schedule, choose Cancel sign-up, then review the shift and confirm in the dialog. Your spot opens up for someone else."],
+    ["How do I cancel?","Open Schedule & Hours, choose Cancel sign-up next to the shift, then review the shift and confirm in the dialog. Your spot opens up for someone else."],
     ["Who can see my information?","Your phone number, city or town, and emergency contact are shown only to you and verified coordinators. You can delete your account anytime from Profile."],
-    ["Can I export my hours?","On Hours and choose Download CSV to get a spreadsheet file."],
+    ["Who can I message in Discussions?","Choose New message to write to a member of one of your clubs or the organizer of an event you signed up for. Announcements from organizers also appear in Discussions."],
+    ["Can I export my hours?","Open Schedule & Hours, choose All hours, then Download CSV to get a spreadsheet file."],
   ];
   return `<div class="head"><div><h1>Help</h1><p class="muted">How VolunteerHub works for ${coord ? "coordinators" : "volunteers"}.</p></div></div>
   ${DB.live ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}

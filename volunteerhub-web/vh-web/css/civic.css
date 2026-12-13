@@ -133,7 +133,7 @@ body.open-agenda select option{background:var(--surface);color:var(--ink)}
 
 /* Disclosures share one chevron. */
 body.open-agenda details{border-top-color:var(--line)}
-body.open-agenda .disclosure{border-top:0}
+body.open-agenda .disclosure{border-top:0;padding-block:0;margin-top:0}
 body.open-agenda .disclosure > summary{list-style:none;display:inline-flex;align-items:center;gap:10px;min-height:40px;padding:8px 0;font-weight:600;color:var(--accent)}
 body.open-agenda .disclosure > summary::-webkit-details-marker{display:none}
 body.open-agenda .disclosure > summary::after{content:"";width:7px;height:7px;flex:none;margin-top:-4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s ease-out,margin .15s ease-out}
@@ -293,9 +293,15 @@ body.open-agenda .pv-hours-goal,body.open-agenda .pv-hours-percent{color:var(--m
 body.open-agenda .pv-hours .linkbtn{color:var(--accent)}
 body.open-agenda .meter{border-radius:0;box-shadow:none;background:var(--surface-3);height:8px}
 body.open-agenda .pv-hours .meter{background:var(--surface-3)}
-body.open-agenda .pv-recommendation{gap:var(--s4);padding:var(--s4) 0;border-bottom:1px solid var(--line);min-height:0}
+/* Recommendation rows share the shift row layout: date column, title/time/place, action. */
+body.open-agenda .pv-recommendation{grid-template-columns:4.5rem minmax(0,1fr) auto;gap:var(--s4);padding:var(--s4) 0;border-bottom:1px solid var(--line);min-height:0}
 body.open-agenda .pv-recommendation + .pv-recommendation{border-top:0}
+body.open-agenda .pv-recommendation .pv-event-date{display:flex;flex-direction:column;align-items:flex-start;color:var(--muted);font-size:var(--t-micro);line-height:1.2}
 body.open-agenda .pv-recommendation .pv-event-date > span:first-child{color:var(--muted);font-size:var(--t-micro)}
+body.open-agenda .pv-recommendation .pv-event-date > span:last-child{grid-column:auto;margin-top:0}
+body.open-agenda .pv-recommendation .pv-event-copy .pv-event-time{margin:0;font-size:inherit}
+body.open-agenda .pv-recommendation > :is(.btn,span){justify-self:end}
+body.open-agenda .home-review-list + h3,body.open-agenda .pv-recommended > h3:not(:first-child){margin-top:var(--s4)}
 body.open-agenda .pv-empty{padding:var(--s5) 0}
 
 /* Hours, clubs, alerts: flat sections instead of tinted cards */
@@ -478,7 +484,8 @@ body.open-agenda .share-link{font-family:var(--f-body)}
   body.open-agenda .pv-footer .account-disclaimer{flex-basis:100%;margin-left:0}
   body.open-agenda .landing-section{padding-block:var(--s7)}
   body.open-agenda .modal{padding:var(--s5)}
-  body.open-agenda .pv-shift{grid-template-columns:3.5rem minmax(0,1fr)}
+  body.open-agenda :is(.pv-shift,.pv-recommendation){grid-template-columns:3.5rem minmax(0,1fr)}
+  body.open-agenda .pv-recommendation > :is(.btn,span){grid-column:2;justify-self:start}
   body.open-agenda .pv-scheduled-total{margin-left:calc(3.5rem + var(--s4))}
 }
 @media(max-width:480px){
@@ -564,6 +571,8 @@ body.open-agenda .share-revoke{margin-block-start:var(--s3)}
 .home-review-list,.discussion-list ul,.discussion-messages,.broadcast-choices{list-style:none;padding:0;margin:0}
 .home-review-list li{display:flex;gap:1rem;justify-content:space-between;border-top:1px solid var(--line);padding:var(--s3) 0}
 .discussion-layout{display:grid;grid-template-columns:minmax(13rem,1fr) minmax(0,2fr);gap:var(--s6);align-items:start}
+.discussion-layout:not(.has-discussion){grid-template-columns:minmax(0,1fr)}
+.discussion-layout:not(.has-discussion) .discussion-list > p{max-width:none}
 .discussion-list,.discussion-thread{min-width:0}
 .discussion-list h2,.discussion-thread header{padding-bottom:var(--s3);border-bottom:1px solid var(--line)}
 .discussion-list li + li{border-top:1px solid var(--line)}
@@ -658,3 +667,4 @@ body.open-agenda .auth-entry .auth-intro{max-width:56ch}
   .subtab-short{display:inline}
   .club-service-record li{grid-template-columns:minmax(0,1fr);gap:var(--s1)}
 }
+body.open-agenda .home-review-list li > span{white-space:nowrap}

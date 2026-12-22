@@ -17,35 +17,48 @@ async function hostedPage(t, hash = ''){
   return p;
 }
 
-for (const role of ['volunteer','coordinator']){
-  test(`the ${role} demo opens the full workspace with sample data and never writes to Firebase`, async t => {
-    const p = await hostedPage(t);
-    await p.locator(`.role-path.${role} .role-demo`).click();
-    await p.waitForSelector('.pv-sidebar');
-    assert.equal(await p.evaluate(() => currentUser().role), role);
-    assert.equal(await p.evaluate(() => ui.demo && !DB.live), true);
-    assert.match(await p.locator('.pv-brand').textContent(), /Demo with sample data/);
-    const tourEnd = p.locator('[data-act="tourEnd"]'); if (await tourEnd.count()) await tourEnd.click();
-    if (role === 'volunteer'){
-      await p.locator('.rail a[data-v="find"]').click();
-      assert.ok(await p.locator('#open-shifts > li').count() > 0);
-    } else {
-      await p.locator('.rail a[data-v="volunteers"]').click();
-      assert.ok(await p.locator('tbody tr').count() > 5);
-      await p.locator('.rail a[data-v="reports"]').click();
-      assert.match(await p.locator('.report-recap').textContent(), /hours/);
-    }
-    assert.deepEqual(await p.evaluate(() => guestMock.writes), []);
-    // A late sign-in notice from Firebase leaves the demo alone.
-    await p.evaluate(() => guestMock.auth.notify(null));
-    assert.equal(await p.evaluate(() => !!currentUser()), true);
-    await p.locator('.pv-utility-links [data-act="logout"]').click();
-    await p.waitForFunction(() => !currentUser() && !ui.demo);
-    assert.equal(await p.locator('.role-path').count(), 2);
-    await p.reload(); await p.waitForFunction(() => guestMock.ready()); await p.evaluate(() => guestMock.auth.notify(null));
-    assert.equal(await p.evaluate(() => ui.demo), false);   // leaving the demo is remembered too
-  });
-}
+test('one signup demo supports both workflows, isolates data, and returns to signup', async t => {
+  const p = await hostedPage(t);
+  await p.locator('.landing-actions a[href="#signup"]').click();
+  await p.getByRole('link',{name:'Open demo',exact:true}).click();
+  await p.waitForSelector('.pv-sidebar');
+  assert.equal(await p.evaluate(() => ui.demo && !DB.live), true);
+  assert.match(await p.locator('.pv-brand').textContent(), /Demo with sample data/);
+  assert.equal(await p.locator('h1').textContent(),'Overview');
+  const identity = await p.evaluate(() => currentUser().id);
+  await p.goBack();
+  await p.getByRole('link',{name:'Open demo',exact:true}).waitFor();
+  await p.goForward();
+  await p.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  assert.equal(await p.evaluate(() => currentUser().id),identity);
+  await p.locator('.rail a[data-v="find"]').click();
+  const signUp = p.getByRole('button',{name:'Sign up for ESL Conversation Circle'});
+  await signUp.click();
+  const dialog = p.getByRole('dialog',{name:'Sign up for this shift?'});
+  assert.match(await dialog.textContent(),/Ages 16 and older.*parent or guardian/s);
+  await dialog.getByRole('textbox',{name:/Comments/}).fill('Sample sign-up');
+  await dialog.getByRole('button',{name:'Confirm sign-up'}).click();
+  assert.equal(await p.evaluate(() => state.regs.some(r => r.userId === currentUser().id && r.comments === 'Sample sign-up')),true);
+  await p.locator('.rail a[data-v="reports"]').click();
+  assert.match(await p.locator('.report-recap').textContent(), /hours/);
+  assert.equal(await p.evaluate(() => currentUser().id),identity);
+  assert.deepEqual(await p.evaluate(() => guestMock.writes), []);
+  await p.evaluate(() => guestMock.auth.notify(null));
+  assert.equal(await p.evaluate(() => currentUser().id),identity);
+  await p.locator('.pv-utility-links [data-act="logout"]').click();
+  await p.waitForFunction(() => !currentUser() && !ui.demo);
+  assert.equal(new URL(p.url()).hash,'#signup');
+  assert.equal(await p.getByRole('link',{name:'Open demo',exact:true}).count(),1);
+});
+
+test('legacy demo links use the same sample account', async t => {
+  const p = await hostedPage(t, '#demo-volunteer');
+  const coordinator = await hostedPage(t, '#demo-coordinator');
+  for (const page of [p,coordinator]) {
+    assert.equal(await page.locator('h1').textContent(),'Overview');
+    assert.equal(await page.evaluate(() => currentUser().id),2);
+  }
+});
 
 test('demo changes stay in this browser until the sample data is reset', async t => {
   const p = await hostedPage(t, '#demo-volunteer');

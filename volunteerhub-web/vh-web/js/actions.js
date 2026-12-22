@@ -35,6 +35,7 @@ function doSignup(form){
     errors.password = V.password(d.password);
     errors.confirm = d.password === d.confirm ? "" : "Passwords don't match.";
   }
+  if (errors.phone || errors.location) form.querySelector(".auth-options").open = true;
   if (!hosted && state.users.some(u => u.email === email)) errors.email = "An account with this email already exists. Try signing in.";
   if (!showErrors(form, errors)) return;
   const profile = {name:d.name.trim(), email, phone:d.phone.trim(),  skills:[], availability:[], zip:"", location:resolveCity(d.location), emergency:"",
@@ -85,11 +86,11 @@ function confirmShiftSignup(eid, waitlist, opener){
   const user = currentUser(), needsWaiver = DB.live && !user?.waiverAt && user?.role !== "volunteer";
   const event = eventById(eid);
   if (eventHasEnded(event)) return toast("This event has already ended.", "bad");
-  const fields = ["title","date","start","end","location"];
+  const fields = ["title","date","start","end","location","minAge"];
   const shown = fields.map(field => event[field]);
   openConfirmation({
     title:waitlist ? "Join the waitlist?" : "Sign up for this shift?",
-    event, key:`shift:${eid}`, opener, content:`${signupComments("signup-comments")}
+    event, key:`shift:${eid}`, opener, content:`${shiftAgeRequirements(event)}${signupComments("signup-comments")}
       ${needsWaiver ? '<label class="toggle-inline"><input type="checkbox" id="signup-waiver"> I agree to the volunteer waiver.</label><details class="disclosure"><summary>Read the waiver</summary><p>' + esc(state.org.waiver || DEFAULT_WAIVER) + '</p></details>' : ""}`,
     detail:waitlist ? "You’ll be signed up automatically if a spot opens and the shift fits your schedule." : "This adds the shift to My schedule.",
     label:waitlist ? "Join waitlist" : "Confirm sign-up",
@@ -469,19 +470,17 @@ function copyText(text, what){
   catch(e){ copyCSV(text); }
 }
 
-// Opens the full workspace with fictional sample records for either role.
-function startDemo(role, resume = false){
-  role = role === "coordinator" ? "coordinator" : "volunteer";
-  const view = resume && ui.requestedRoute ? ui.requestedRoute : "dashboard";
+// Opens the shared workspace with a single sample account.
+function startDemo({resume = false, replace = resume} = {}){
+  const view = resume && ui.requestedRoute ? ui.requestedRoute : "overview";
   closeModal(false);
   Object.assign(ui.find, {q:"", location:null}); ui.disclosures.clear(); ui.armed = null; ui.tour = null;
-  Cloud.enterDemo(role);
+  Cloud.enterDemo();
   ui.view = view; ui.requestedRoute = null;
-  setPageURL(view, resume);
+  ui.menu = false;
+  setPageURL(view, replace);
   save(); render();
-  if (resume) return;
-  toast(`You're in the ${role} demo. Sample records only.`);
-  maybeStartTour();
+  if (!resume) $("#page-title")?.focus();
 }
 
 /* ----- Button handlers ----- */
@@ -504,7 +503,7 @@ const handlers = {
       ui.newNotices = new Set(noticesFor(u.id).filter(n => !n.read).map(n => n.id));
       markAllRead(u); save();
     }
-    ui.view = v; ui.requestedRoute = null; ui.armed = null; closeModal(false);
+    ui.view = v; ui.menu = false; ui.requestedRoute = null; ui.armed = null; closeModal(false);
     if (ui.tour){ const i = tourSteps(u).findIndex(step => step.view === v); if (i >= 0) ui.tour.i = i; }
     if (!ui.fromHistory && !ui.tour) setPageURL(v);
     render();
@@ -512,20 +511,16 @@ const handlers = {
     if (ui.tour) return focusTourStep();
     const m = $("#page-title") || $("#main"); if (m) m.focus({preventScroll:true}); window.scrollTo(0, 0);
   },
+  workspaceMenu: () => {
+    ui.menu = !ui.menu;
+    $("#workspace-menu").setAttribute("aria-expanded", String(ui.menu));
+  },
   authmode: (v) => navigatePublic(v),
   copyLink: (v) => copyText(v, "the link"),
   downloadQR: (v, title) => downloadQR(v, title),
   shareEvent: (_, id) => shareEvent(asId(id)),
-  startDemo: (v) => startDemo(v),
-  resetDemo: () => { try { localStorage.removeItem(DEMO_KEY); } catch(e){} const role = currentUser()?.role; Cloud.enterDemo(role); ui.view = "dashboard"; render(); toast("Sample data was reset."); },
-  sampleTask: () => {
-    if (!["demo-volunteer","demo-coordinator"].includes(ui.authMode)) return;
-    const role = ui.authMode.slice(5);
-    demoCompleted[role] = !demoCompleted[role];
-    const {status,action} = demoTaskLabels(role);
-    document.querySelector(".demo-status").textContent = status;
-    document.getElementById("demo-action").textContent = action;
-  },
+  startDemo: () => startDemo(),
+  resetDemo: () => { try { localStorage.removeItem(DEMO_KEY); } catch(e){} startDemo({replace:true}); toast("Sample data was reset."); },
   togglePassword: (id = "li-pass") => {
     const input = document.getElementById(id);
     const button = input?.parentElement.querySelector(".password-reveal");
@@ -548,8 +543,8 @@ const handlers = {
     if (v !== "confirm" && DB.live && currentUser()?.guest) return guestSignOutPrompt();
     closeModal(false);
     clearPageURL(); setPageURL("login",true);
-    ui.authMode = "login"; ui.armed = null; ui.tour = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = ui.ev.mode = "list"; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.discussionSelected = null; ui.view = "dashboard";
-    if (ui.demo){ clearPageURL(); setPageURL("home",true); ui.authMode = "landing"; save(); return Cloud.exitDemo(); }
+    ui.authMode = "login"; ui.menu = false; ui.armed = null; ui.tour = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = ui.ev.mode = "list"; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.discussionSelected = null; ui.view = "dashboard";
+    if (ui.demo){ setPageURL("signup",true); ui.authMode = "signup"; save(); return Cloud.exitDemo(); }
     if (Cloud.enabled) return Cloud.logout().catch(error => toast(Cloud.friendly(error), "bad"));
     state.session.userId = null; save();
     render();

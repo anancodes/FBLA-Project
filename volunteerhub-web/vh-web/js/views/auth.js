@@ -2,8 +2,8 @@
 "use strict";
 
 function profileForm(completing){
-  const description = completing ? "Your sign-in is ready. Add your contact details to finish." : "Find volunteer shifts, keep a record of your hours, and manage your clubs.";
-  return `<div class="login-card"><div><h1 class="auth-title">${completing ? "Finish your profile" : "Create an account"}</h1><p class="auth-intro">${description}</p></div>
+  const heading = completing ? '<div><h1 class="auth-title">Finish your profile</h1><p class="auth-intro">Add your contact details to finish.</p></div>' : "";
+  return `<div class="login-card">${heading}
     <form id="${completing ? "completeProfileForm" : "signupForm"}" class="stack" novalidate>
       <div class="auth-field-pair">
         <div class="field"><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span class="ferr" id="e-name"></span></div>
@@ -14,10 +14,11 @@ function profileForm(completing){
         <div class="field"><label for="su-pass">Password</label><div class="password-control"><input id="su-pass" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="password-help e-password"><button type="button" class="password-reveal" data-act="togglePassword" data-v="su-pass" aria-controls="su-pass" aria-label="Show password">Show</button></div><span class="muted small" id="password-help">8 to 128 characters.</span><span class="ferr" id="e-password"></span></div>
         <div class="field"><label for="su-pass2">Confirm password</label><input id="su-pass2" name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="e-confirm"><span class="ferr" id="e-confirm"></span></div>
       </div>`}
+      <details class="disclosure auth-options" id="signup-contact" ${completing ? "open" : ""}><summary>Optional contact details</summary>
       <div class="auth-field-pair">
         <div class="field"><label for="su-phone">Phone <span class="muted">(optional)</span></label><input id="su-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" aria-describedby="e-phone"><span class="ferr" id="e-phone"></span></div>
         ${cityField("su-location")}
-      </div>
+      </div></details>
       <div class="field volunteer-waiver"><label class="toggle-inline"><input type="checkbox" name="waiver" id="su-waiver" aria-describedby="e-waiver"> I agree to the volunteer waiver.</label><button type="button" class="linkbtn" data-act="waiver">Read the waiver</button><span class="ferr" id="e-waiver"></span></div>
       <p class="formerr" role="alert"></p><button class="btn" type="submit">${completing ? "Save profile" : "Create account"}</button>
     </form>
@@ -36,9 +37,9 @@ function loginView(){
   }
   if (ui.authMode === "landing") return landingView();
   if (ui.authMode === "join") return guestView();
-  if (ui.authMode.startsWith("demo-")) return demoView(ui.authMode.slice(5));
   let panel;
-  if (ui.authMode === "signup" || ui.authMode.startsWith("signup-")) panel = profileForm(false);
+  const signup = ui.authMode === "signup";
+  if (signup) panel = profileForm(false);
   else if (ui.authMode === "reset" && hosted) panel = `<div class="login-card">
     <div><h1 class="auth-title">Reset your password</h1><p class="auth-intro">We'll email you a link to choose a new password.</p></div>
     <form id="resetForm" class="stack" novalidate>
@@ -50,22 +51,21 @@ function loginView(){
     <form id="loginForm" class="stack" novalidate>
       <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="li-err"></div>
       <div class="field"><label for="li-pass">Password</label><div class="password-control"><input id="li-pass" name="password" type="password" autocomplete="current-password" maxlength="4096" required aria-describedby="li-err"><button type="button" class="password-reveal" data-act="togglePassword" data-v="li-pass" aria-controls="li-pass" aria-label="Show password">Show</button></div></div>
-      <p class="formerr" id="li-err" role="alert"></p><button class="btn auth-submit" type="submit">Sign in${icon("arrow")}</button>
+      <p class="formerr" id="li-err" role="alert"></p><button class="btn auth-submit" type="submit">Sign in</button>
     </form>
     ${hosted ? '<p class="auth-account-link"><a href="#reset" data-act="authmode" data-v="reset">Forgot password?</a></p>' : ""}
-    <p class="auth-account-link">Volunteering? Open the link or scan the QR code from your coordinator. No account needed.</p>
     <p class="auth-account-link">New to VolunteerHub? <a href="#signup" data-act="authmode" data-v="signup">Create an account</a></p></div>`;
-  const demo = '<a class="btn secondary" href="#demo-volunteer" data-act="startDemo" data-v="volunteer">Open demo experience</a>';
   return `<div class="public-site public-auth auth-entry"><a class="pv-skip" href="#main">Skip to content</a>
-    <header class="public-header auth-masthead"><div class="auth-masthead-inner"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a><span class="auth-demo-shortcut">${demo}</span></div></header>
-    <main id="main" class="auth-spread" tabindex="-1">
+    <header class="public-header auth-masthead"><div class="auth-masthead-inner"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a></div></header>
+    <main id="main" class="auth-spread ${signup ? "auth-signup" : "auth-single"}" tabindex="-1">
+      ${signup ? `<header class="auth-signup-intro"><h1 class="auth-title">Create an account</h1>
+        <p class="auth-intro">Use one account to volunteer, join a club, or organize events.</p></header>
+        <aside class="auth-demo" aria-labelledby="auth-demo-title">
+          <h2 id="auth-demo-title">Try it first</h2>
+          <p>Explore shift sign-up, check-in, and service hours with sample data.</p>
+          <a class="btn secondary" href="#demo" data-act="startDemo">Open demo</a>
+        </aside>` : ""}
       <div class="auth-form-panel">${loadAccountStatus()}${panel}</div>
-      <aside class="auth-demo" aria-labelledby="auth-demo-title">
-        <h2 id="auth-demo-title">Try VolunteerHub</h2>
-        <p>Browse sample events, book a shift, and see how service hours are recorded.</p>
-        ${demo}
-        <p class="small muted">The demo uses sample records.</p>
-      </aside>
     </main>${publicFooter()}</div>`;
 
 }

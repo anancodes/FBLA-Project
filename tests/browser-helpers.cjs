@@ -49,7 +49,7 @@ exports.signIn = async (page,id = 2) => {
     state.users.forEach(u => u.toured = true);
     return state.users.find(user => user.id === id).email;
   },id);
-  if (!await page.locator('#loginForm').count()) await page.locator('.landing-actions a[href="#login"]').click();
+  if (!await page.locator('#loginForm').count()) await page.locator('.public-header a[href="#login"]').click();
   await page.locator('#li-email').fill(email);
   await page.locator('#li-pass').fill('demo1234');
   await page.locator('#loginForm [type="submit"]').click();

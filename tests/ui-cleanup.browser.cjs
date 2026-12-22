@@ -60,6 +60,7 @@ test('live signup receives the optional city without changing role or verificati
   const p = await helper.page(t); await p.locator('.landing-actions a[href="#signup"]').click();
   await p.locator('#su-name').fill('Casey Student'); await p.locator('#su-email').fill('casey.student@example.org');
   await p.locator('#su-pass').fill('Words with spaces & symbols'); await p.locator('#su-pass2').fill('Words with spaces & symbols'); await p.locator('#su-waiver').check();
+  await p.locator('#signup-contact > summary').click();
   await p.locator('#su-location').fill('Washington, DC');
   await p.evaluate(() => { Cloud.enabled = Cloud.ready = true; Cloud.signup = async profile => { window.capturedSignup = profile; }; });
   await p.locator('#signupForm [type="submit"]').click();
@@ -202,6 +203,7 @@ test('settings and organizer controls follow permissions and contain actual orga
 
 test('Inbox combines shift updates with announcements and expands messages without cards',async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}}); await helper.signIn(p);
+  await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="news"]').click();
   assert.ok(await p.locator('.rail').evaluate(nav=>{const r=nav.getBoundingClientRect();const end=Math.max(...[...nav.children].map(e=>e.getBoundingClientRect().bottom));return r.bottom-end<=16}),'Mobile navigation fits its visible rows without an empty stretched area');
   await p.evaluate(() => { state.notices.push({id:999,userId:2,text:'Your shift was updated.',at:new Date().toISOString(),read:false}); handlers.nav('news'); });
@@ -352,6 +354,7 @@ test('calendar controls keep dates, times, status names, and usable phone target
 
 test('coordinator creates a custom-location event with the essentials and finds its roster on a phone',async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}}); await helper.signIn(p,1);
+  await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="events"]').click();
   await p.getByRole('button',{name:'New event',exact:true}).click();
   assert.equal(await p.locator('#ef-cat').isVisible(),false);

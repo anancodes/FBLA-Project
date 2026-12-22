@@ -1,47 +1,19 @@
-# VolunteerHub public landing page
+# VolunteerHub public entry
 
-The public entry uses one community photo, local serif typography, and links for sign-in and registration. New members choose a role during registration. Their workspace opens after Firebase confirms their sign-in and saved profile. The images below record the earlier design.
+The landing page shows one photograph, a single account creation action, and a sign-in link. The three-step explanation connects booking a shift with recording attendance and tracking approved hours.
 
-![Public landing page](public-landing/desktop.webp)
+**Create an account** opens the unified registration form. Anyone can use that account to volunteer or join clubs. Club management comes from membership permissions. Publishing general opportunities requires organizer approval. Registration keeps the eight-character minimum and makes the optional phone and city fields available in a disclosure.
 
-[Phone layout](public-landing/mobile.webp) · [Sign-in page](public-landing/sign-in.webp) · [Original proposals and research](LANDING_PREVIEW.md)
+**Open demo** appears on registration. It opens one fictional account that can book a shift and use coordinator tools. The demo starts at Event management → Overview. Sample changes stay in the browser. Old role-specific registration and demo URLs point to their unified destinations.
 
-## What changed
+## Photo
 
-- A single service image introduces the purpose. Below it, a short process explanation connects opportunities, attendance and approved hours.
-- Bitter replaces the public page's sans-serif treatment. The font is served locally with its Open Font License. Signed-in screens retain the selected Open agenda system.
-- The public page, sign-in, signup and password reset use ordinary website links, browser history and meaningful page titles. Protected links still require an account, and role permissions remain enforced.
-- Volunteer and coordinator examples require an account. Signup accepts an optional city. Password reset uses Firebase, and forms wait for the account connection before submission.
-- Narrow layouts put the photo above the introduction. Large text, light/dark themes, high contrast, skip navigation, visible focus and image-failure recovery remain usable.
+The [Maryland Food Bank photograph](../volunteerhub-web/vh-web/images/food-bank-volunteers.webp) documents actual volunteer work. Robert Brazzell took it for the U.S. Coast Guard. It is public domain in the United States. The [asset record](../volunteerhub-web/vh-web/images/food-bank-volunteers.webp.json) identifies the original publication and the changes made for the WebP. The caption links to the source.
 
-## Replace the placeholder photo
+When replacing the photo, update its alt text, caption, asset record, and the path embedded by [the offline builder](../scripts/build-demo.cjs).
 
-The current generated garden image is a **temporary placeholder**, as confirmed by the owner. Only one photo is needed.
+## Design and verification
 
-Replace [`community-garden.webp`](../volunteerhub-web/vh-web/images/community-garden.webp) with your team's image, or update its `src` in [`landing.js`](../volunteerhub-web/vh-web/js/views/landing.js). A wide image around 2200px across works well; keep the main subjects toward the right and leave space at the left for the desktop introduction. Phones use a tighter crop.
+The layout uses the existing navy, civic blue, Public Sans, and Source Serif 4 from [DESIGN.md](../DESIGN.md). Impeccable’s distillation guidance informed which controls stay visible. The repo’s Frontend Design skill informed the single-photo composition and typography. UI/UX Pro Max informed responsive navigation and dialog focus. [Browser test instructions](../tests/README.md)
 
-Update the image's `alt` text and the “Illustrative community service image” caption to describe the replacement accurately. Update the neighboring `.webp.json` provenance file with the new image's source rather than retaining the generated placeholder's prompt. Recheck the photo at phone and desktop widths.
-
-## Run this branch
-
-```sh
-git fetch origin
-git switch codex/public-landing-redesign
-python -m http.server 4173 --directory volunteerhub-web/vh-web
-```
-
-Visit `http://localhost:4173` in a fresh browser context for the public entry. An existing signed-in session continues to its account. `/#login` and `/#signup` also open the account pages when signed out.
-
-The GitHub Pages live site is a separate deployment; this branch does not change it.
-
-## Verification
-
-The 43-check suite passes with fictional sample data and mocked Firebase configuration. It covers the existing volunteer/coordinator workflows plus public browser history, refresh/new tabs, keyboard sign-in and error recovery, both account roles, connection/reset behavior, 320/390/768/1024/1440px layouts, enlarged text, missing-image recovery and axe scans in both themes. See [test instructions](../tests/README.md).
-
-Screenshots additionally cover the original comp's 1487px viewport, expanded display settings, signup validation, dark mode and high contrast. These checks do not establish production database load capacity or deployment readiness.
-
-The separate visual review found no material page/UI issue in the 17 supplied captures. Its subsequent narrow verdict resolved the two persistence findings through the design-record merge and truthful workflow disclosure; it does not certify automated completion.
-
-The Impeccable comp-first preview choice and the owner's modifications are recorded in the [surface brief](../.impeccable/surfaces/volunteerhub-web-vh-web-js-views-landing-js.md). Its automated font-matching step reports no resolvable browser/catalog, so the automated pipeline remains open at SPEC. Direct Chromium verification and the separate visual review are distinct from that unclosed workflow; no asset-review acceptance or automated gate pass is claimed.
-
-No backend, Firestore rules, build framework or paid service was added or migrated.
+[Archived design proposals](LANDING_PREVIEW.md)

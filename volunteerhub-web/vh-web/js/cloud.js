@@ -588,14 +588,19 @@ const Cloud = {
   /* ----- Sample workspace (demo) ----- */
   // Opens the real workspace with fictional sample records. Nothing is read from or written to
   // Firebase while it is open; changes stay in this browser (see save() in store.js).
-  enterDemo(role){
+  enterDemo(){
     this.clearLoad();
     this.detach?.();
     this.me = null; this.previewProfile = null; this.needsProfile = false; this.verificationUser = null;
     ui.demo = true; DB.live = false;
-    try { sessionStorage.setItem("volunteerhub-demo", role); } catch(e){}   // a refresh reopens the demo
+    try { sessionStorage.setItem("volunteerhub-demo", "active"); } catch(e){}   // a refresh reopens the demo
     state = demoWorkspace();
-    state.session.userId = role === "coordinator" ? 1 : 2;
+    // Use the sample volunteer's existing schedule and club history. Publishing and
+    // admin permissions here belong only to the isolated, fictional workspace.
+    const demoUser = state.users.find(user => user.id === 2) || seed().users.find(user => user.id === 2);
+    if (!state.users.includes(demoUser)) state.users.push(demoUser);
+    Object.assign(demoUser, {organizer:true, verified:true, admin:true});
+    state.session.userId = demoUser.id;
   },
   exitDemo(){
     ui.demo = false;

@@ -5,7 +5,9 @@ primary_target: "volunteerhub-web/vh-web/js/views/landing.js"
 related_targets: ["volunteerhub-web/vh-web/css/landing.css","volunteerhub-web/vh-web/js/views/auth.js"]
 ---
 
-# Public landing page
+# Original public landing design
+
+The current implementation is described in [Public entry](../../docs/PUBLIC_LANDING.md). The direction below records the earlier design.
 
 Mode: Persuade. First-time visitors and judges must understand how volunteering connects to attendance and school-club hours. Sign-in has primary emphasis; demo access is visible immediately. Preserve existing account and role behavior.
 

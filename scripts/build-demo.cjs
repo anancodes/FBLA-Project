@@ -19,7 +19,7 @@ html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,url) => {
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (_,url) => {
   const file = url.split("?")[0];
   let source = file === "js/firebase-config.js" ? "window.FIREBASE_CONFIG = {}; window.VH_OFFLINE_WORKBOOK = true;" : read(file);
-  if (file === "js/views/landing.js") source = source.replace("images/garden-loop.webp", asset("images/garden-loop.webp","image/webp"));
+  if (file === "js/views/landing.js") source = source.replace("images/food-bank-volunteers.webp", asset("images/food-bank-volunteers.webp","image/webp"));
   source = source.replace(/<\/script/gi, "<\\/script").replace(/\r\n/g, "\n");
   hashes.push("'sha256-" + createHash("sha256").update(source).digest("base64") + "'");
   return "<script>" + source + "</script>";
@@ -27,7 +27,11 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (_,url) => {
 const policy = ["default-src 'none'", "script-src " + hashes.join(" "), "style-src 'unsafe-inline'", "img-src data:",
   "font-src data:", "object-src 'none'", "base-uri 'none'", "form-action 'none'"].join("; ");
 html = html.replace(/(<meta http-equiv="Content-Security-Policy" content=")[^"]+/, (_,prefix) => prefix + policy);
-const notices = ["fonts/Atkinson-Hyperlegible-Next-OFL.txt","fonts/Bitter-OFL.txt","licenses/zipcodes-MIT.txt"];
+const notices = [
+  "fonts/Atkinson-Hyperlegible-Next-OFL.txt", "fonts/Bitter-OFL.txt",
+  "fonts/Public-Sans-OFL.txt", "fonts/Source-Serif-4-OFL.txt",
+  "licenses/zipcodes-MIT.txt", "licenses/qrcode-generator-MIT.txt"
+];
 const credits = notices.map(file => "<h3>" + file.split("/").pop() + "</h3><pre>" +
   read(file).replace(/&/g,"&amp;").replace(/</g,"&lt;") + "</pre>").join("");
 html = html.replace("</body>", "<template id=\"third-party-notices\">" + credits + "</template>\n</body>");

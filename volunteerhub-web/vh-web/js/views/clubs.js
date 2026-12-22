@@ -64,12 +64,15 @@ function vClubHours(u,id){
       status:log.status === "approved" ? (log.source === "coordinator" ? "Credited by coordinator" : "Approved")
         : log.status === "pending" ? "Needs verification" : "Not approved"}));
   const rows = [...events,...logs].sort((a,b) => b.date.localeCompare(a.date));
+  const req = club.req;
+  const termPeriod = req?.start && req?.end ? `${fmtDate(req.start, {month:"short",day:"numeric",year:"numeric"})} to ${fmtDate(req.end, {month:"short",day:"numeric",year:"numeric"})}` : "";
+  const outsideTerm = row => req && (row.date < req.start || row.date > req.end);
   return `<header class="head"><h1>${esc(club.name)} hours</h1><button class="btn" data-act="logHours" data-id="${club.id}" aria-haspopup="dialog">Log outside hours</button></header>
-    <section class="section"><h2>Club progress</h2>${clubProgress(clubHours(id,u.id),club.req)}</section>
+    <section class="section"><h2>Club progress</h2>${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}</section>
     <section class="section"><h2>Service record</h2>
       ${rows.length ? `<ul class="club-service-record" role="list">
         ${rows.map(row => `<li><strong>${esc(row.title)}</strong><div class="club-service-meta">
-          <time datetime="${esc(row.date)}">${fmtDate(row.date)}</time><span>${esc(row.status)}</span><span class="num">${fmtH(row.hours)} ${row.hours === 1 ? "hour" : "hours"}</span>
+          <time datetime="${esc(row.date)}">${fmtDate(row.date)}</time><span>${esc(row.status)}${outsideTerm(row) ? ' <small class="muted">Outside this term</small>' : ""}</span><span class="num">${fmtH(row.hours)} ${row.hours === 1 ? "hour" : "hours"}</span>
         </div></li>`).join("")}
       </ul>` : '<p class="empty">Your service records for this club will appear here.</p>'}
     </section>`;

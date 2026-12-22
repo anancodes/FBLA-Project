@@ -10,7 +10,7 @@ Create an account with your email and password. One account can join shifts, tra
 
 Open `volunteerhub-web/vh-web/index.html` with your local preview workflow. For consistent font loading, run `python -m http.server 4173 --directory volunteerhub-web/vh-web` from the repository root and visit `http://localhost:4173`.
 
-For the competition’s offline fallback, run `node scripts/build-demo.cjs VolunteerHub-offline.html` and open the file directly. The workbook accepts fictional accounts stored on that device. Use `maya.chen@example.org` for a volunteer or `jordan.reyes@example.org` for a coordinator with the fixture password `demo1234`. Hosted accounts always use Firebase. [Firebase setup](volunteerhub-web/vh-web/SETUP-FIREBASE.md)
+For the competition’s offline fallback, run `node scripts/build-demo.cjs VolunteerHub-offline.html` and open the file directly. Choose **Create an account → Open demo** to enter one fictional workspace with volunteer and coordinator tools. Sample records are stored on that device. Hosted accounts always use Firebase. [Firebase setup](volunteerhub-web/vh-web/SETUP-FIREBASE.md)
 
 ## Why this stack fits the event
 
@@ -59,8 +59,8 @@ Advisers can set a term threshold and preview the volunteer and adviser copies i
 
 ## Credits
 
-- Atkinson Hyperlegible Next and Bitter are self-hosted. Their SIL Open Font Licenses are in the web application's `fonts/` directory.
-- The garden image is an AI-generated illustration from the existing design branch. Its provenance is stored with the image. [Image record](volunteerhub-web/vh-web/images/community-garden.webp.json)
+- Public Sans and Source Serif 4 are self-hosted. The SIL Open Font Licenses are in the web application's `fonts/` directory.
+- The public page uses a public-domain photograph of Maryland Food Bank volunteers by Robert Brazzell, U.S. Coast Guard. [Image record](volunteerhub-web/vh-web/images/food-bank-volunteers.webp.json)
 - Offline locations use Sean Pianka's Zipcodes data. [Project source](https://github.com/seanpianka/Zipcodes) · [Bundled MIT license](volunteerhub-web/vh-web/licenses/zipcodes-MIT.txt)
 - The live website uses the Firebase JavaScript SDK. The optional worker uses Firebase Admin, Firebase Functions and Google's Auth Library. Reproducible dependency versions are in `functions/package-lock.json`.
 - The original project credits Claude. This branch used Codex, Impeccable and UI UX Designer for implementation and review.

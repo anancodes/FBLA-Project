@@ -38,7 +38,7 @@ async function connectedPage(t){
 }
 
 async function signIn(page,email,password){
-  if (!await page.locator("#loginForm").count()) await page.locator('.landing-actions a[href="#login"]').click();
+  if (!await page.locator("#loginForm").count()) await page.locator('.public-header a[href="#login"]').click();
   await page.getByLabel("Email",{exact:true}).fill(email);
   await page.getByLabel("Password",{exact:true}).fill(password);
   await page.locator('#loginForm button[type="submit"]').click();

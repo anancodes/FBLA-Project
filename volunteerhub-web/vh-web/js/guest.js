@@ -205,8 +205,8 @@ function eventGuestView(){
   const needsWaiver = !signed || !u.waiverAt;
   return invitePage(`<div><h1>${esc(event.title)}</h1><p class="shift-when">${fmtDate(event.date,{weekday:"long",month:"long",day:"numeric"})} <span>${timeRange(event)}</span></p>
     <p>${esc(event.location)}</p>${event.desc ? `<p class="shift-description">${esc(event.desc)}</p>` : ""}
-    ${event.bring || event.wear || event.minAge ? `<dl class="invite-details">
-      ${event.minAge ? `<div><dt>Minimum age</dt><dd>${esc(event.minAge)}</dd></div>` : ""}
+    ${shiftAgeRequirements(event)}
+    ${event.bring || event.wear ? `<dl class="invite-details">
       ${event.bring ? `<div><dt>Bring</dt><dd>${esc(event.bring)}</dd></div>` : ""}
       ${event.wear ? `<div><dt>Wear</dt><dd>${esc(event.wear)}</dd></div>` : ""}</dl>` : ""}</div>
     <form id="eventGuestForm" class="stack" novalidate>

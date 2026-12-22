@@ -6,6 +6,7 @@ test.before(helper.start); test.after(helper.stop);
 test("adviser previews both recipients and saves a threshold that survives refresh", async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}});
   await helper.signIn(p,1);
+  await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="settings"]').click();
   assert.match(await p.locator(".mail-panel").textContent(),/Preview only/);
   await p.getByRole("button",{name:"Preview club alerts"}).click();

@@ -37,7 +37,7 @@ body.open-agenda .head p{max-width:70ch}
 .pv-brand > span{display:block;color:var(--rail-muted);font-size:.875rem;margin-top:8px}
 .pv-sidebar .rail{padding:0;background:none;border:0;gap:4px;overflow:visible}
 .pv-sidebar .rail > a{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 12px;color:var(--rail-ink);border-radius:4px;text-decoration:none;font-size:1rem;font-weight:400;white-space:nowrap}
-.pv-sidebar .rail > a > span:first-of-type{flex:1}
+.pv-sidebar .rail a > span:first-of-type{flex:1}
 .pv-sidebar .rail > a:hover{background:var(--rail-hover)}
 .pv-sidebar .rail > a[aria-current="page"]{background:var(--rail-active);color:var(--rail-active-ink);font-weight:600}
 .pv-sidebar .rail .icon{color:currentColor;width:20px;height:20px}

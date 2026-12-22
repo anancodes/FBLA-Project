@@ -100,6 +100,12 @@ function trapModalTab(ev){
   }
 }
 
+function shiftAgeRequirements(event){
+  if (!event.minAge) return "";
+  const guardian = event.minAge < 18 ? " A parent or guardian must sign at check-in for volunteers under 18." : "";
+  return `<p class="confirmation-requirements"><strong>Ages ${esc(event.minAge)} and older.</strong>${guardian}</p>`;
+}
+
 let confirmation = null;
 function openConfirmation({title, event, subject, detail, content = "", label, key, compact = false, opener = document.activeElement}, accept){
   const dialog = $("#action-confirmation");

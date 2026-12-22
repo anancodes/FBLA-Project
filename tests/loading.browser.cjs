@@ -135,9 +135,9 @@ function initialRecords(role){
 
 test('account startup and workspace hold empty cache results and recover without extra requests', async t => {
   const page = await livePage(t, {reducedMotion:'reduce', viewport:{width:390,height:840}});
-  assert.match(await page.locator('h1').textContent(), /Show up for your community/);
+  assert.match(await page.locator('h1').textContent(), /Find a shift. Make it count/);
   assert.equal(await page.locator('.load-status').count(), 0, 'The public landing page stays available');
-  await page.locator('.landing-actions a[href="#login"]').click();
+  await page.locator('.public-header a[href="#login"]').click();
   assert.equal(await page.locator('#loginForm [type="submit"]').isDisabled(), true);
   await page.clock.fastForward(250);
   assert.match(await page.locator('#connection-status').textContent(), /Connecting to VolunteerHub sign-in/);
@@ -215,7 +215,7 @@ for (const timing of ["initial read","after synchronization"]){
 test('sign-in submits once, preserves input after failure and observes the Firebase rate-limit cooldown', async t => {
   const page = await livePage(t);
   await page.evaluate(() => firebaseMock.signedOut());
-  await page.locator('.landing-actions a[href="#login"]').click();
+  await page.locator('.public-header a[href="#login"]').click();
   await page.locator('#li-email').fill('user@example.org');
   await page.locator('#li-pass').fill('demo1234');
   const submit = page.locator('#loginForm [type="submit"]');
@@ -223,7 +223,7 @@ test('sign-in submits once, preserves input after failure and observes the Fireb
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => firebaseMock.signIns), 1);
-  assert.equal(await submit.textContent(), 'Sign in');
+  assert.equal(await submit.isDisabled(), true, 'A pending submission blocks repeated sign-in');
   await page.clock.fastForward(250);
   assert.equal(await submit.textContent(), 'Signing in…');
   await page.evaluate(() => firebaseMock.rejectSignIn({code:'auth/too-many-requests'}));
@@ -300,6 +300,7 @@ test('coordinator check-in sends one batch and updates the roster only after con
 test('recurring events share one commit and a failed save keeps the event form intact', async t => {
   const page = await livePage(t, {viewport:{width:390,height:850}});
   await page.evaluate(initialRecords, "coordinator");
+  await page.getByRole("button",{name:"More",exact:true}).click();
   await page.locator('.rail [data-v="events"]').click();
   await page.getByRole('button',{name:'New event',exact:true}).click();
   await page.locator('#ef-title').fill('Garden cleanup series');
@@ -377,7 +378,7 @@ test('text remains literal in the event list and exported spreadsheet fields', a
 test("sign-in keeps a single static form across reloads", async t => {
   const page = await livePage(t,{viewport:{width:1280,height:850}});
   await page.evaluate(() => firebaseMock.signedOut());
-  await page.locator('.landing-actions a[href="#login"]').click();
+  await page.locator('.public-header a[href="#login"]').click();
   await page.locator("#li-email").waitFor();
   assert.equal(await page.locator("main img,main video,main canvas").count(),0);
   await page.reload();

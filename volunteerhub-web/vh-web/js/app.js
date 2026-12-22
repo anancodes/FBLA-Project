@@ -38,14 +38,10 @@ function render(){
   // Keep anything typed into a form (live updates from other devices redraw the screen)
   const typed = [...document.querySelectorAll("#app form [id]")].filter(el => !el.dataset.filter && "value" in el && el.form && el.form.id !== ui.justSubmitted)
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
-  const portal = document.querySelector(".portal-track");
   const revealed = [...document.querySelectorAll('.password-control input[type="text"]')].map(input => input.id);
   const linkPage = !!ui.invite && ui.authMode === "join";
   $("#app").innerHTML = linkPage ? guestView() : u ? shell(u) : loginView();
   revealed.forEach(id => handlers.togglePassword(id));
-  const nextPortal = document.querySelector(".portal-track");
-  if (portal && nextPortal) nextPortal.replaceWith(portal);
-  updateLandingMotion(document.querySelector(".landing-page"));
   document.body.classList.add("open-agenda");
   document.body.classList.toggle("public-view",!u || linkPage);
   if (u && !linkPage && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
@@ -210,6 +206,11 @@ document.addEventListener("keydown", ev => {
   }
   const disclosure = $("#app details.overflow-menu[open]") || document.activeElement.closest("#app details[open]");
   if (disclosure){ disclosure.open = false; disclosure.querySelector("summary").focus(); return; }
+  if (ui.menu && $("#workspace-menu")?.getClientRects().length){
+    handlers.workspaceMenu();
+    $("#workspace-menu").focus();
+    return;
+  }
   if (ui.tour) endTour();
 });
 $("#action-confirmation").addEventListener("cancel", ev => { ev.preventDefault(); dismissConfirmation(); });
@@ -229,10 +230,11 @@ window.addEventListener("popstate",followPageURL);
 window.addEventListener("hashchange",followPageURL);
 if (OFFLINE_WORKBOOK && !window.FIREBASE_CONFIG?.apiKey) render();
 else Cloud.boot();
-if (ui.authMode.startsWith("demo-")) startDemo(ui.authMode.slice(5));   // a shared #demo-volunteer or #demo-coordinator link
+if (ui.authMode === "demo") startDemo({replace:true});
 else {
   let resume = null; try { resume = sessionStorage.getItem("volunteerhub-demo"); } catch(e){}
-  if (resume && !ui.invite) startDemo(resume, true);                    // refreshing a page inside the demo
+  if ((resume || history.state?.demo) && !ui.invite && !isPublicRoute(initialRoute)) startDemo({resume:true});
+  else if (Object.hasOwn(PUBLIC_ALIASES, initialRoute)) setPageURL(ui.authMode, true);
 }
 
 if (ui.invite?.type === "event" && ui.invite.code) loadGuestEvent();

@@ -6,8 +6,8 @@ test.before(helper.start);test.after(helper.stop);
 
 test('public account links preserve browser history, refresh and new-tab behavior',async t=>{
   const p=await helper.page(t);
-  assert.match(await p.locator('h1').textContent(),/Show up for your community/);
-  await p.locator('.landing-actions a[href="#login"]').click();
+  assert.match(await p.locator('h1').textContent(),/Find a shift. Make it count/);
+  await p.locator('.public-header a[href="#login"]').click();
   assert.equal(new URL(p.url()).hash,'#login');
   assert.equal(await p.locator('h1').textContent(),'Sign in');
   assert.equal(await p.locator('h1').evaluate(e=>e===document.activeElement),true);
@@ -45,8 +45,8 @@ test('keyboard users can skip navigation, enter sign-in and recover from missing
   const p=await helper.page(t);
   await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Skip to content');
   await p.keyboard.press('Enter');assert.equal(await p.evaluate(()=>document.activeElement.id),'main');
-  await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.getAttribute('href')),'#login');
-  await p.keyboard.press('Enter');assert.equal(await p.evaluate(()=>document.activeElement.id),'page-title');
+  await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.getAttribute('href')),'#signup');
+  await p.getByRole('link',{name:'Sign in',exact:true}).click();assert.equal(await p.evaluate(()=>document.activeElement.id),'page-title');
   await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.id),'li-email');
   await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.id),'li-pass');
   await p.keyboard.press('Tab');await p.keyboard.press('Enter');
@@ -91,10 +91,10 @@ test('public pages remain readable across sizes, themes and a missing hero image
   await p.setViewportSize({width:320,height:1000});
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Enlarged text and high contrast');
   assert.equal(await p.locator('main img').count(),1,'One photographic scene');
-  await p.route('**/images/garden-loop.*',r=>r.abort());
+  await p.route('**/images/food-bank-volunteers.webp',r=>r.abort());
   await p.goto(p.url().split('#')[0]+'#home');await p.reload();
-  assert.equal(await p.locator('.landing-actions a[href="#login"]').isVisible(),true);
-  await p.locator('.landing-actions a[href="#login"]').click();assert.equal(await p.locator('#li-email').isVisible(),true);
+  assert.equal(await p.locator('.public-header a[href="#login"]').isVisible(),true);
+  await p.locator('.public-header a[href="#login"]').click();assert.equal(await p.locator('#li-email').isVisible(),true);
 });
 
 
@@ -113,7 +113,7 @@ test('public pages confine the disclaimer to the footer and provide a unified re
 
 test('public display settings dismiss outside and keep saved preferences',async t=>{
   const p=await helper.page(t,{viewport:{width:390,height:844}});
-  await p.locator('.landing-actions a[href="#login"]').click();
+  await p.locator('.public-header a[href="#login"]').click();
   const trigger=p.getByRole('button',{name:'Display settings',exact:true});
   const panel=p.locator('#display-settings-panel');
   await trigger.click();
@@ -138,54 +138,28 @@ test('a hosted page with unavailable Firebase keeps old browser sessions signed 
   assert.equal(await p.locator('.rail,[data-act="demo"]').count(),0);
 });
 
-test('the background plays independently of scrolling and can be paused',async t=>{
+test('the public landing uses one static photo and links to one signup',async t=>{
   const page=await helper.page(t);
-  const video=page.locator('.portal-film video');
-  await page.waitForFunction(()=>document.querySelector('.portal-film video').currentTime>.1);
-  await page.getByRole('button',{name:'Pause background'}).click();
-  const pausedTime=await video.evaluate(v=>v.currentTime);
-  await page.locator('.role-section').scrollIntoViewIfNeeded();
-  assert.equal(await video.evaluate(v=>v.currentTime),pausedTime);
-  await page.getByRole('button',{name:'Play background'}).click();
-  await page.waitForFunction(t=>document.querySelector('.portal-film video').currentTime!==t,pausedTime);
-  assert.equal(await video.evaluate(v=>v.loop && v.muted && v.playsInline),true);
-  assert.equal(await page.locator('canvas').count(),0);
+  assert.equal(await page.locator('.service-hero-photo img').count(),1);
+  assert.equal(await page.locator('video').count(),0);
+  assert.equal(await page.getByRole('link',{name:'Create an account',exact:true}).count(),1);
+  assert.equal(await page.locator('a[href="#demo"]').count(),0);
+  await page.goto(new URL('#how-it-works',page.url()).href);
+  await page.waitForFunction(()=>document.activeElement.id==='how-it-works');
 });
 
-test('both demos open the full workspace for their role and lead back to account choices',async t=>{
+test('signup keeps optional contact fields out of the first view and offers one demo on a phone',async t=>{
   const page=await helper.page(t,{viewport:{width:390,height:844}});
-  for(const role of ['volunteer','coordinator']){
-    const card=page.locator('.role-path.'+role);
-    await card.locator('.role-cta').click();
-    assert.equal(await page.locator('#signupForm [name="role"]').count(),0);
-    await page.goBack();
-    await card.locator('.role-demo').click();
-    await page.waitForSelector('.pv-sidebar');
-    assert.equal(await page.evaluate(()=>currentUser().role),role);
-    assert.equal(await page.evaluate(()=>ui.demo),true);
-    const tourEnd=page.locator('[data-act="tourEnd"]');if(await tourEnd.count())await tourEnd.click();
-    await page.locator('.pv-utility-links [data-act="logout"]').click();
-    await page.waitForFunction(()=>!ui.demo&&!currentUser());
-    assert.equal(await card.count(),1);
-  }
-});
-
-test('reduced motion and data saver show the poster and skip the film download and scroll runway',async t=>{
-  for (const setting of ['reduced','saveData']){
-    const page = await helper.page(t,{reducedMotion:setting==='reduced'?'reduce':'no-preference'});
-    const home = page.url();
-    await page.goto('about:blank');
-    if (setting==='saveData') await page.addInitScript(()=>Object.defineProperty(navigator.connection,'saveData',{value:true}));
-    let downloads = 0;
-    page.on('request',req=>{ if(req.url().includes('/images/garden-loop.mp4')) downloads++; });
-    await page.goto(home);
-    await page.locator('.portal-film img').waitFor();
-    const track = await page.locator('.portal-track').boundingBox(), stage = await page.locator('.portal-stage').boundingBox();
-    assert.equal(track.height,stage.height);
-    assert.equal(await page.locator('.portal-film video[src]').count(),0);
-    await page.locator('.portal-explore').click();
-    await page.waitForFunction(()=>document.activeElement.id==='how-it-works');
-    assert.equal(await page.locator('.film-control').isVisible(),false);
-    assert.equal(downloads,0);
-  }
+  await page.getByRole('link',{name:'Create an account',exact:true}).click();
+  const demo = page.getByRole('link',{name:'Open demo',exact:true});
+  assert.equal(await demo.count(),1);
+  assert.equal(await page.locator('#su-location').isVisible(),false);
+  const bounds = await demo.boundingBox();
+  assert.ok(bounds.y+bounds.height <= 844);
+  assert.equal(await page.locator('#signupForm [name="role"]').count(),0);
+  assert.equal(await page.locator('#su-pass').getAttribute('minlength'),'8');
+  await page.locator('#signup-contact > summary').press('Enter');
+  assert.equal(await page.locator('#su-location').isVisible(),true);
+  await page.getByRole('link',{name:'Sign in',exact:true}).click();
+  assert.equal(await demo.count(),0);
 });

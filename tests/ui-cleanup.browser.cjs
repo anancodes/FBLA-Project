@@ -7,71 +7,79 @@ try { axePath ||= require.resolve('axe-core/axe.min.js'); } catch {}
 test.before(helper.start);
 test.after(helper.stop);
 
-test('Home prioritizes upcoming shifts and recommendations without duplicate attention content',async t => {
+test('Home prioritizes upcoming shifts and club events without duplicate attention content',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   assert.equal(await p.locator('.attention,.banner').count(),0);
   assert.equal(await p.getByText('Events attended',{exact:true}).count(),0);
   assert.equal(await p.getByRole('heading',{name:'Your next shifts'}).count(),1);
-  assert.equal(await p.getByRole('heading',{name:'Recommended for you'}).count(),1);
+  assert.equal(await p.getByRole('heading',{name:'Recommended for you'}).count(),0);
   assert.equal(await p.locator('.pv-schedule .pv-shifts > li').count(),3);
   const goal = p.getByRole('progressbar',{name:'Service hour goal'});
   assert.equal(await goal.getAttribute('aria-valuetext'),await p.evaluate(() => `${fmtH(userStats(currentUser().id).hours)} of ${HOUR_GOAL} hours`));
-  assert.equal(await p.locator('.rail [data-v="manage"]').count(),0);
+  assert.equal(await p.locator('.rail [data-v="manage"]').count(),1);
   assert.equal(await p.locator('main [href="#find"]').count(),1);
 });
 
-test('signup can omit location; discovery then requires a manual search',async t => {
+test('signup and search work with an optional ZIP code',async t => {
   const p = await helper.page(t);
   await p.locator('.landing-actions a[href="#signup"]').click();
   await p.locator('#su-name').fill('Alex Service'); await p.locator('#su-email').fill('alex@example.org');
-  await p.locator('#su-pass').fill('demo1234'); await p.locator('#su-pass2').fill('demo1234'); await p.locator('#su-waiver').check();
+  for (const password of ['Short7','nocapitals8','NoNumbers']){
+    await p.locator('#su-pass').fill(password);
+    await p.locator('#su-pass2').fill(password);
+    await p.locator('#signupForm [type="submit"]').click();
+    assert.match(await p.locator('#e-password').textContent(),/8 characters, a number, and a capital letter/);
+  }
+  await p.locator('#su-pass').fill('Demo1234'); await p.locator('#su-pass2').fill('Demo1234'); assert.equal(await p.locator('#su-waiver').count(),0);
   await p.locator('#signupForm [type="submit"]').click();
   await p.locator('[data-act="tourEnd"]').click();
-  assert.equal(await p.evaluate(() => currentUser().location),null);
+  assert.equal(await p.evaluate(() => currentUser().zip),'');
   await p.locator('.rail [data-v="find"]').click();
-  assert.equal(await p.locator('#f-location,#f-radius,#open-shifts > li').count(),0);
+  assert.equal(await p.locator('#f-location,#f-radius').count(),2);
   await p.locator('#findForm [type="submit"]').click();
-  assert.match(await p.locator('#e-q').textContent(),/Enter an event/);
+  assert.equal(await p.locator('#e-q').textContent(),'');
   await p.locator('#f-q').fill('food'); await p.locator('#findForm [type="submit"]').click();
   assert.ok(await p.locator('#open-shifts > li').count() > 0);
-  assert.equal(await p.locator('#f-location,#f-radius').count(),0);
+  assert.equal(await p.locator('#f-location,#f-radius').count(),2);
   await p.locator('#f-q').fill(''); await p.locator('#f-cat').selectOption('Food Pantry'); await p.locator('#findForm [type="submit"]').click();
   assert.ok(await p.locator('#open-shifts > li').count() > 0,'Choosing a cause is also a manual search');
 });
 
-test('city selection validates input, enables nearby filters, and can be removed',async t => {
+test('ZIP selection validates input, enables nearby filters, and can be removed',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => handlers.nav('profile'));
   await p.locator('#p-location').fill('Atlantis under the sea'); await p.locator('#profileForm [type="submit"]').click();
-  assert.match(await p.locator('#e-location').textContent(),/Choose a city/);
-  await p.locator('#p-location').fill('Washington, DC'); await p.locator('#profileForm [type="submit"]').click();
-  assert.equal(await p.evaluate(() => currentUser().location.city),'Washington');
-  assert.equal(await p.evaluate(() => currentUser().zip),'');
+  assert.match(await p.locator('#e-zip').textContent(),/5-digit/);
+  await p.locator('#p-location').fill('20001'); await p.locator('#profileForm [type="submit"]').click();
+  assert.equal(await p.evaluate(() => currentUser().zip),'20001');
   await p.locator('.rail [data-v="find"]').click(); await p.locator('#nearby-filters > summary').click(); await p.locator('#f-radius').selectOption('5'); await p.locator('#findForm [type="submit"]').click();
   assert.ok(await p.locator('#open-shifts > li').count() > 0);
   assert.equal(await p.evaluate(() => [...document.querySelectorAll('#open-shifts h3 button')].every(el => milesTo(eventById(asId(el.dataset.id)),searchOrigin()) <= 5)),true);
+  await p.locator('#f-location').fill('02108');
+  await p.locator('#findForm [type="submit"]').click();
+  assert.deepEqual(await p.evaluate(()=>[searchOrigin().zip,currentUser().zip]),['02108','20001']);
   await p.evaluate(() => handlers.nav('profile')); await p.locator('#p-location').fill(''); await p.locator('#profileForm [type="submit"]').click();
   await p.locator('.rail [data-v="find"]').click();
-  assert.equal(await p.locator('#f-location,#f-radius').count(),0);
+  assert.equal(await p.locator('#f-location,#f-radius').count(),2);
   assert.equal(await p.evaluate(() => userLocation(currentUser())),null);
 });
 
-test('live signup receives the optional city without changing role or verification defaults',async t => {
+test('live signup receives the optional ZIP without changing role or verification defaults',async t => {
   const p = await helper.page(t); await p.locator('.landing-actions a[href="#signup"]').click();
   await p.locator('#su-name').fill('Casey Student'); await p.locator('#su-email').fill('casey.student@example.org');
-  await p.locator('#su-pass').fill('Words with spaces & symbols'); await p.locator('#su-pass2').fill('Words with spaces & symbols'); await p.locator('#su-waiver').check();
+  await p.locator('#su-pass').fill('Words with spaces & symbols 9'); await p.locator('#su-pass2').fill('Words with spaces & symbols 9'); assert.equal(await p.locator('#su-waiver').count(),0);
   await p.locator('#signup-contact > summary').click();
-  await p.locator('#su-location').fill('Washington, DC');
+  await p.locator('#su-location').fill('20001');
   await p.evaluate(() => { Cloud.enabled = Cloud.ready = true; Cloud.signup = async profile => { window.capturedSignup = profile; }; });
   await p.locator('#signupForm [type="submit"]').click();
   const result = await p.evaluate(() => window.capturedSignup);
-  assert.equal(result.location.city,'Washington'); assert.equal(result.location.st,'DC');
-  assert.equal('role' in result,false); assert.equal(result.verified,false); assert.equal(result.zip,''); assert.equal('admin' in result,false);
+  assert.equal(result.waiverAt,undefined);
+  assert.equal('role' in result,false); assert.equal(result.verified,false); assert.equal(result.zip,'20001'); assert.equal('admin' in result,false);
 });
 
 test('Opportunities lists only eligible shifts and moves a new registration to My schedule',async t => {
   const p = await helper.page(t); await helper.signIn(p);
-  await p.evaluate(() => { currentUser().location = resolveCity("Washington, DC"); currentUser().zip = ""; handlers.nav("find"); });
+  await p.evaluate(() => { currentUser().zip = "20001"; handlers.nav("find"); });
   assert.equal(await p.locator('#findForm input[type="checkbox"],[data-act="viewMode"]').count(),0);
   const rows = p.locator('#open-shifts > li');
   assert.ok(await rows.count() > 0);
@@ -94,22 +102,16 @@ test('Opportunities lists only eligible shifts and moves a new registration to M
   assert.equal(await p.locator(`#upcoming-shifts [data-act="moreInfo"][data-id="${ids[0]}"]`).count(),1);
 });
 
-test('schedule shows the full past record behind one keyboard disclosure',async t => {
+test('schedule previews the last three shifts',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="shifts"]').click();
-  assert.equal(await p.locator('#schedule-history').evaluate(el => el.open),false);
+  assert.deepEqual(await p.locator('.subtabs a').allTextContents(),['Schedule','My hours']);
   const expected = await p.evaluate(() => state.regs.filter(r => {
     const e = eventById(r.eventId);
     return r.userId === currentUser().id && e && (eventHasEnded(e) || ['attended','no-show'].includes(r.status));
   }).length);
   assert.ok(expected > 3);
-  assert.equal(await p.locator('#schedule-history li').count(),expected);
+  assert.equal(await p.locator('[aria-labelledby=past-shifts-title] li').count(),3);
   assert.ok(await p.locator('#upcoming-shifts .shift-when').count() > 0);
-  await p.locator('#schedule-history > summary').focus(); await p.keyboard.press('Enter');
-  assert.equal(await p.locator('#schedule-history').evaluate(el => el.open),true);
-  await p.evaluate(() => render());
-  assert.equal(await p.locator('#schedule-history').evaluate(el => el.open),true,'Live redraw preserves disclosure state');
-  await p.keyboard.press('Escape'); assert.equal(await p.locator('#schedule-history').evaluate(el => el.open),false);
-  assert.equal(await p.evaluate(() => document.activeElement.tagName),'SUMMARY');
 });
 
 test('compact cancellation can be dismissed without changing a volunteer’s sign-up',async t => {
@@ -122,7 +124,7 @@ test('compact cancellation can be dismissed without changing a volunteer’s sig
   const prompt = p.getByRole('dialog',{name:'Cancel your sign-up?'});
   assert.equal(await prompt.evaluate(el=>el.classList.contains('confirm-compact')),true);
   assert.equal(await status(),'registered');
-  await prompt.getByRole('button',{name:'Go back'}).click();
+  await prompt.getByRole('button',{name:'Keep my spot'}).click();
   assert.equal(await prompt.isVisible(),false);
   assert.equal(await p.locator(`[data-act="cancelShift"][data-id="${id}"]`).evaluate(el=>el===document.activeElement),true);
   assert.equal(await status(),'registered');
@@ -149,10 +151,11 @@ test('hours displays recent service, older records, and a direct CSV for all ser
   assert.equal(await p.evaluate(() => fmtH(1.25)),'1.25');
 });
 
-test('officer approvals appear in Manage Clubs and persist through updates',async t => {
+test('officer approvals appear in Admin and persist through updates',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="clubs"]').click();
-  assert.equal(await p.locator('.rail [data-v="manage"],.subtabs [data-v="checkin"]').count(),0);
-  await p.locator('.subtabs [data-v="manage"]').click();
+  assert.equal(await p.locator('.subtabs [data-v="manage"]').count(),0);
+  await p.locator('.rail [data-v="manage"]').click();
+  await p.locator('.subtabs [data-v="members"]').click();
   assert.equal(await p.locator('.club-management').count(),1);
   const action = p.locator('.club-management [data-act="approveLog"]').first(), id = await action.getAttribute('data-id');
   await action.click();
@@ -164,7 +167,7 @@ test('officer approvals appear in Manage Clubs and persist through updates',asyn
   assert.equal(await p.locator('.club-management [data-act="approveLog"][data-id="999"]').count(),0);
   await p.evaluate(() => reviewLog(999,'approved'));
   assert.equal(await p.evaluate(() => state.hourLogs.find(l => l.id === 999).status),'pending');
-  await p.locator('.subtabs [data-v="clubs"]').click();
+  await p.locator('.rail [data-v="clubs"]').click();
   assert.match(await p.locator('.pending-hour-list').textContent(),/Helping readers/);
   assert.equal(await p.getByText('Behind',{exact:true}).count(),0);
 });
@@ -173,22 +176,51 @@ test('ordinary members cannot see club management controls',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => { state.session.userId = 3; ui.view = 'clubs'; ui.tour = null; render(); });
   assert.equal(await p.locator('.club-tools,[data-act="newClubEvent"],[data-act="approveLog"]').count(),0);
-  assert.equal(await p.locator('.rail [data-v="manage"]').count(),0);
+  assert.equal(await p.locator('.rail [data-v="manage"]').count(),1);
 });
 
-test('club management and event attendance have distinct destinations',async t => {
+test('Admin opens the current roster in a dialog and preserves the event list',async t => {
   const p = await helper.page(t); await helper.signIn(p,1);
-  assert.equal(await p.locator('.rail [data-v="manage"]').count(),0);
-  await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
-  assert.equal(await p.locator('.rail [aria-current="page"]').getAttribute('data-v'),'clubs');
-  await p.locator('.rail [data-v="volunteers"]').click();
-  assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),1);
-  assert.equal(await p.locator('main [data-act="goCheckin"]').count(),0);
-  await p.locator('.rail [data-v="events"]').click(); await p.locator('.subtabs [data-v="checkin"]').click();
-  const eventId = await p.evaluate(() => state.events.find(e => e.date === TODAY).id);
-  await p.locator('#ci-ev').selectOption(String(eventId));
+  await p.locator('.rail [data-v="manage"]').click();
+  assert.equal(await p.locator(".club-code").count(),2);
+  await p.locator('.subtabs [data-v="events"]').click();
+  assert.equal(await p.getByRole('button',{name:'Calendar'}).count(),0);
+  const event = await p.evaluate(() => {
+    const e = state.events.find(e => e.date === TODAY && activeRegs(e.id).some(r=>r.status==="registered"));
+    return {id:e.id, club:e.clubId || "", past:eventHasEnded(e)};
+  });
+  await p.locator(`[data-act="pickClub"][data-id="${event.club}"]`).click();
+  if (event.past) await p.locator('[data-act=evtab][data-v=past]').click();
+  await p.locator(`[data-act=goCheckin][data-id="${event.id}"]`).click();
+  assert.equal(new URL(p.url()).hash,'#events');
+  const modal = p.locator('#modal [role=dialog]');
+  const entry = modal.locator('[data-act=removeRegistration]').first();
+  const toRemove = await entry.getAttribute('data-id');
+  await entry.click();
+  const confirm = p.locator('#action-confirmation');
+  assert.ok((await confirm.textContent()).includes(await p.evaluate(id=>rosterPerson(state.regs.find(r=>r.id===asId(id))).name,toRemove)));
+  await confirm.getByRole('button',{name:'Cancel'}).click();
+  assert.equal(await entry.evaluate(e=>e===document.activeElement),true);
+  await modal.locator('[data-act=mark][data-v="no-show"]').first().click();
+  const getStatus = id => p.evaluate(id=>state.regs.find(r=>r.id===asId(id)).status,id);
+  assert.equal(await getStatus(toRemove),'no-show');
+  await modal.locator(`[data-act=mark][data-v=registered][data-id="${toRemove}"]`).click();
+  assert.equal(await getStatus(toRemove),'registered');
   const present = p.locator('[data-act="mark"][data-v="attended"]').first(), regId = await present.getAttribute('data-id'); await present.click();
-  assert.equal(await p.evaluate(id => state.regs.find(r => r.id === asId(id)).status,regId),'attended');
+  assert.equal(await getStatus(regId),'attended');
+  await modal.locator(`[data-act=mark][data-v=registered][data-id="${regId}"]`).click();
+  await entry.click();
+  await confirm.getByRole('button',{name:'Remove',exact:true}).click();
+  assert.equal(await getStatus(toRemove),'cancelled');
+  assert.equal(await modal.isVisible(),true);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(()=>document.activeElement.dataset.act),'goCheckin');
+  await p.locator('[data-act=evtab][data-v=past]').click();
+  assert.ok(await p.locator('.admin-events li').count());
+  assert.equal(await p.locator('[data-act=editEvent]').count(),0);
+  await p.locator('.admin-events [data-act=moreInfo]').first().click();
+  assert.equal(await modal.locator('[data-act=editEvent],[data-act=deleteEvent]').count(),0);
+
 });
 
 test('settings and organizer controls follow permissions and contain actual organization fields',async t => {
@@ -197,8 +229,12 @@ test('settings and organizer controls follow permissions and contain actual orga
   assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
   await p.evaluate(() => handlers.nav('settings')); assert.equal(await p.locator('h1').textContent(),'Welcome back, Casey');
   await p.evaluate(() => { currentUser().verified = true; handlers.nav('settings'); });
-  assert.equal(await p.locator('#org-name,#org-waiver,#org-zip').count(),3);
-  await p.locator('.rail [data-v="volunteers"]').click(); assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),0);
+  assert.equal(await p.locator('#org-name,#org-zip').count(),2);
+  assert.equal(await p.locator('#org-waiver').count(),0);
+  await p.locator('#org-contact').fill('public@example.org');
+  await p.locator('#orgForm [type=submit]').click();
+  assert.equal(await p.evaluate(()=>eventEmail(state.events.find(e=>!e.clubId))),'public@example.org');
+  assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),0);
 });
 
 test('Inbox combines shift updates with announcements and expands messages without cards',async t => {
@@ -215,6 +251,7 @@ test('Inbox combines shift updates with announcements and expands messages witho
 
 test('coordinator composition posts exactly one announcement and preserves delete confirmation',async t => {
   const p = await helper.page(t); await helper.signIn(p,1); await p.locator('.rail [data-v="news"]').click();
+  await p.locator('.subtabs [data-v="updates"]').click();
   const before = await p.evaluate(() => state.announcements.length);
   const compose=p.getByRole('button',{name:'Post organization update'}), dialog=p.getByRole('dialog',{name:'New announcement'});
   await compose.focus(); await p.keyboard.press('Enter'); await dialog.waitFor();
@@ -278,7 +315,7 @@ test('axe finds no accessibility violations across role screens and account form
       for (const view of views){
         await p.evaluate(({view,id}) => { if (id) handlers.nav(view); else { ui.authMode = view === 'signup' ? 'signup' : 'login'; render(); } },{view,id});
         await scan(`${width}px ${theme} user ${id}: ${view}`);
-        if (id === 1 && view === 'news'){
+        if (id === 1 && view === 'updates'){
           await p.locator('#inbox-compose').click();
           await scan(`${width}px ${theme} announcement composer`);
           await p.keyboard.press('Escape');
@@ -292,7 +329,7 @@ test('a new member can join, log outside service, and receive approved hours thr
   const p = await helper.page(t);
   await p.locator('.landing-actions a[href="#signup"]').click();
   await p.locator('#su-name').fill('Jamie Volunteer'); await p.locator('#su-email').fill('jamie@example.org');
-  await p.locator('#su-pass').fill('demo1234'); await p.locator('#su-pass2').fill('demo1234'); await p.locator('#su-waiver').check();
+  await p.locator('#su-pass').fill('Demo1234'); await p.locator('#su-pass2').fill('Demo1234'); assert.equal(await p.locator('#su-waiver').count(),0);
   await p.locator('#signupForm [type="submit"]').click(); await p.locator('[data-act="tourEnd"]').click();
   const userId = await p.evaluate(() => currentUser().id);
   await p.locator('.rail [data-v="clubs"]').click();
@@ -305,11 +342,12 @@ test('a new member can join, log outside service, and receive approved hours thr
   const logId = await p.evaluate(() => state.hourLogs[state.hourLogs.length-1].id);
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === id).status,logId),'pending');
   await p.evaluate(() => handlers.logout()); await helper.signIn(p,1);
-  await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.subtabs [data-v="manage"]').click();
+  await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.rail [data-v="manage"]').click();
+  await p.locator('.subtabs [data-v="members"]').click();
   await p.locator('[data-act="approveLog"][data-id="'+logId+'"]').click();
   await p.locator('#confirm-action').click();
   assert.equal(await p.evaluate(id => clubHours(1,id).approved,userId),2.5);
-  await p.evaluate(() => handlers.logout()); await p.locator('#li-email').fill('jamie@example.org'); await p.locator('#li-pass').fill('demo1234');
+  await p.evaluate(() => handlers.logout()); await p.locator('#li-email').fill('jamie@example.org'); await p.locator('#li-pass').fill('Demo1234');
   await p.locator('#loginForm [type="submit"]').click(); await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
   assert.equal(await p.locator('.hours-total strong').textContent(),'2.5');
   await p.locator('.rail [data-v="clubs"]').click();
@@ -318,7 +356,9 @@ test('a new member can join, log outside service, and receive approved hours thr
 
 test('club event creation retains protected membership and modal keyboard focus',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="clubs"]').click();
-  await p.locator('.subtabs [data-v="manage"]').click(); await p.locator('.club-management [data-act="newClubEvent"]').click();
+  await p.locator('.rail [data-v="manage"]').click();
+  await p.locator('[data-act=clubEvents]').click();
+  await p.locator('[data-act="newClubEvent"]').click();
   assert.equal(await p.locator('#app').evaluate(el => el.inert),true);
   assert.equal(await p.evaluate(() => document.activeElement.id),'ef-title');
   await p.keyboard.press('Shift+Tab');
@@ -332,22 +372,21 @@ test('club event creation retains protected membership and modal keyboard focus'
   assert.equal(await p.locator('#eventForm').count(),0);
   assert.equal(await p.evaluate(() => state.events[state.events.length-1].clubId),2);
   assert.equal(await p.evaluate(() => document.activeElement.dataset.act),'newClubEvent');
-  assert.equal(await p.locator('.club-management').isVisible(),true);
+  assert.equal(await p.locator('.event-toolbar').isVisible(),true);
 });
 
 test('calendar controls keep dates, times, status names, and usable phone targets',async t => {
   const p = await helper.page(t);
-  for (const id of [2,1]){
-    await p.evaluate(id => { state.session.userId = id; ui.tour = null; handlers.nav(id === 2 ? 'shifts' : 'events'); },id);
-    await p.getByRole('button',{name:'Calendar',exact:true}).click();
-    for (const width of [1440,768,320]){
-      await p.setViewportSize({width,height:900});
-      const chip = p.locator('.cal-chip').first();
-      assert.ok(await chip.count()); assert.match(await chip.getAttribute('aria-label'),/AM|PM/);
-      assert.match(await chip.getAttribute('aria-label'),id === 2 ? /Signed up/ : /signed up/);
-      if (width === 320) assert.ok(await chip.evaluate(el => el.getBoundingClientRect().height) >= 24);
-      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
-    }
+  await helper.signIn(p);
+  await p.locator('.rail [data-v="shifts"]').click();
+  await p.getByRole('button',{name:'Calendar',exact:true}).click();
+  for (const width of [1440,768,320]){
+    await p.setViewportSize({width,height:900});
+    const chip = p.locator('.cal-chip').first();
+    assert.ok(await chip.count()); assert.match(await chip.getAttribute('aria-label'),/AM|PM/);
+    assert.match(await chip.getAttribute('aria-label'),/Signed up/);
+    if (width === 320) assert.ok(await chip.evaluate(el => el.getBoundingClientRect().height) >= 24);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
   }
 });
 
@@ -355,7 +394,9 @@ test('calendar controls keep dates, times, status names, and usable phone target
 test('coordinator creates a custom-location event with the essentials and finds its roster on a phone',async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}}); await helper.signIn(p,1);
   await p.getByRole('button',{name:'More',exact:true}).click();
-  await p.locator('.rail [data-v="events"]').click();
+  await p.locator('.rail [data-v="manage"]').click();
+  await p.locator('.subtabs [data-v="events"]').click();
+  await p.locator('[data-act="pickClub"][data-id=""]').click();
   await p.getByRole('button',{name:'New event',exact:true}).click();
   assert.equal(await p.locator('#ef-cat').isVisible(),false);
   await p.locator('#ef-title').fill('River cleanup');
@@ -372,12 +413,14 @@ test('coordinator creates a custom-location event with the essentials and finds 
   const roster = p.getByRole('button',{name:'Roster for River cleanup',exact:true});
   assert.equal(await roster.isVisible(),true);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await roster.click(); assert.equal(await p.locator('#ci-ev').inputValue(),String(e.id));
+  await roster.click(); assert.equal(await p.evaluate(()=>ui.ciEvent),e.id);
 });
 
 test('coordinator deletion waits for explicit confirmation and preserves the event details on escape',async t => {
   const p = await helper.page(t); await helper.signIn(p,1);
-  await p.locator('.rail [data-v="events"]').click();
+  await p.locator('.rail [data-v="manage"]').click();
+  await p.locator('.subtabs [data-v="events"]').click();
+  await p.locator('[data-act="pickClub"][data-id=""]').click();
   const event = p.locator('.shift-row [data-act="moreInfo"]').first();
   const id = await event.getAttribute('data-id');
   await event.click();
@@ -395,4 +438,28 @@ test('coordinator deletion waits for explicit confirmation and preserves the eve
   assert.equal(await prompt.isVisible(),false);
   assert.equal(await p.locator('#modal [role="dialog"]').count(),0);
   assert.equal(await p.evaluate(id=>!!eventById(asId(id)),id),false);
+});
+
+test('a club announcement reaches its members and ordinary volunteers have only an Inbox', async t=>{
+  const p = await helper.page(t,{viewport:{width:390,height:844},hasTouch:true});
+  await helper.signIn(p,2);
+  await p.getByRole('button',{name:'More',exact:true}).tap();
+  await p.locator('.rail [data-v=news]').tap();
+  await p.locator('.subtabs [data-v=updates]').tap();
+  const send = p.locator('[data-act=clubBroadcast]').first();
+  const clubId = Number(await send.getAttribute('data-id'));
+  await send.tap();
+  await p.locator('#broadcast-body').fill('Meet outside the gym at noon.');
+  await p.locator('#clubBroadcastForm [type=submit]').tap();
+  await p.locator('#confirm-action').tap();
+  await p.locator('[id^=message-club-] summary').first().waitFor();
+  await p.evaluate(id=>{
+    state.session.userId = clubMembers(id).find(m=>m.role==='member').userId;
+    ui.view='dashboard'; render(); handlers.nav('news');
+  },clubId);
+  assert.equal(await p.locator('.subtabs [data-v=updates],[data-act=clubBroadcast]').count(),0);
+  await p.locator('[id^=message-club-] summary').first().tap();
+  assert.equal(await p.locator('.message-body').filter({hasText:'Meet outside the gym at noon.'}).isVisible(),true);
+  await p.evaluate(()=>handlers.nav('updates'));
+  assert.equal(await p.locator('#clubBroadcastForm,[data-act=clubBroadcast],#inbox-compose').count(),0);
 });

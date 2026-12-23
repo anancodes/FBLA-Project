@@ -103,7 +103,7 @@ function workspace(db){
         return;
       }
       const count = await activeClubCount(tx,actor.id);
-      requireValue(count < 5, "You can have up to five active clubs you created.", 409);
+      requireValue(count < 4, "You can have up to four active clubs you created.", 409);
       tx.set(lock,{activeCount:count+1,updatedAt:FieldValue.serverTimestamp()});
       tx.create(doc("clubs",id),{id,name,about,short,contact,visibility:input.visibility,req,createdBy:actor.id});
       tx.create(doc("memberships",id + "_" + actor.id),
@@ -122,7 +122,7 @@ function workspace(db){
       requireValue(club && (club.createdBy === actor.id || actor.admin), "Only the club owner can archive or restore it.", 403);
       if (!!club.archived === archived) return;
       const count = await activeClubCount(tx,club.createdBy);
-      if (!archived) requireValue(count < 5, "Archive another club before restoring this one.", 409);
+      if (!archived) requireValue(count < 4, "Archive another club before restoring this one.", 409);
       tx.set(doc("clubQuotas",club.createdBy),{activeCount:Math.max(0,count+(archived ? -1 : 1)),updatedAt:FieldValue.serverTimestamp()});
       tx.update(ref,{archived});
     });
@@ -247,8 +247,7 @@ function workspace(db){
   async function eventPreview(input){
     const event = await linkedEvent(input);
     const {id,title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge} = event;
-    const org = await value(doc("settings","org"));
-    return {event:{id,title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge}, waiver:org?.waiver};
+    return {event:{id,title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge}};
   }
 
   async function hasConflict(tx,uid,event){
@@ -291,7 +290,7 @@ function workspace(db){
 
   async function register(input,actor){
     const viaLink = typeof input.code === "string", guest = !actor;
-    if (guest || (!actor?.waiverAt && actor?.role !== "volunteer")) requireValue((!guest || viaLink) && input.waiver === true, "Accept the volunteer waiver to continue.");
+    if (guest) requireValue(viaLink, "Use an event link to sign up as a guest.", 403);
     else authenticated(actor);
     const comments = text(input.comments,0,500,"Use 500 characters or fewer for comments.",true);
     const guestEmail = guest ? email(input.email) : "";
@@ -319,11 +318,10 @@ function workspace(db){
       const status = count < event.slots ? "registered" : "waitlist";
       const id = event.id + "_" + uid;
       tx.set(doc("regs",id),{id,userId:uid,eventId:event.id,status,hours:0,comments,linked:viaLink,
-        ...(guest ? {guestName,guestEmail,waiverAt:new Date().toISOString()} : {participantName:actor.name,participantEmail:actor.email}),
+        ...(guest ? {guestName,guestEmail} : {participantName:actor.name,participantEmail:actor.email}),
         createdAt:FieldValue.serverTimestamp()});
       tx.update(eventDoc(event.id),{registeredCount:count + Number(status === "registered")});
       if (lock) tx.set(lock,{updatedAt:FieldValue.serverTimestamp()});
-      if (actor && !actor.waiverAt && input.waiver === true) tx.update(doc("users",uid),{waiverAt:new Date().toISOString()});
       applyPromotions(tx,event,promoted);
       return {status,position:status === "waitlist" ? waiters(records).length - promoted.length + 1 : 0};
     });
@@ -389,6 +387,7 @@ function workspace(db){
         return;
       }
       requireValue(await managesEvent(event,actor,tx), "You can only delete events you manage.",403);
+      requireValue(!expiredEvent(event), "Past events cannot be deleted.",409);
       tx.create(deletion,{title:event.title,date:event.date,clubId:event.clubId || null,removedBy:actor.id,upcoming:event.date>=day(),at:new Date().toISOString()});
       tx.delete(ref);
     });
@@ -435,7 +434,7 @@ function workspace(db){
 
   const {discussionActions} = require("./workspace-discussions");
   const operations = {createClub,archiveClub,creditClubHours,createLink,createCoordinatorInvite,revokeLink,acceptCoordinator,eventPreview,register,cancel,positions,myEvents,deleteEvent,
-    ...discussionActions({db,doc,query,list,value,member,profile,isManager,orgManager,managesEvent,fullAccount,eventDoc})};
+    ...discussionActions({db,doc,query,list,value,member,isManager,fullAccount})};
   return {reconcile,cleanEvent,notifyEventChanges, async request(req,res){
     res.set("Cache-Control","no-store");
     try {

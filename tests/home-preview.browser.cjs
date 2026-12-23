@@ -7,7 +7,7 @@ test.before(helper.start);test.after(helper.stop);
 
 test('Home displays shared destinations and existing personal event records',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','clubs','news','events']);
+ assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','clubs','news','manage']);
  assert.equal(await p.locator('#account-trigger,select').count(),0);
  const expected=await p.evaluate(()=>userStats(currentUser().id).upcoming.map(r=>eventById(r.eventId)).sort(byDate).slice(0,3).map(e=>String(e.id)));
  assert.deepEqual(await p.locator('.pv-schedule .pv-shift [data-act="moreInfo"]').evaluateAll(es=>es.map(e=>e.dataset.id)),expected);
@@ -28,22 +28,24 @@ test('View shift opens by keyboard, traps focus and returns to the same action a
  assert.deepEqual(await p.evaluate(()=>[document.activeElement.dataset.act,document.activeElement.dataset.id]),['moreInfo',id]);
 });
 
-test('recommendation signup retains booking behavior and updates the Home count',async t=>{
+test('Opportunities signup retains booking behavior and updates the Home count',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
  const before=await p.evaluate(()=>userStats(currentUser().id).upcoming.length);
- const action=p.locator('.pv-recommendation [data-act="signup"]').first();const id=await action.getAttribute('data-id');await action.click();
+ await p.locator('main [href="#find"]').click();
+ const action=p.locator('#open-shifts [data-act="signup"]').first();const id=await action.getAttribute('data-id');await action.click();
  await p.getByRole('button',{name:'Confirm sign-up'}).click();
  assert.equal(await p.evaluate(id=>myReg(currentUser().id,asId(id)).status,id),'registered');
  assert.equal(await p.evaluate(()=>userStats(currentUser().id).upcoming.length),before+1);
- assert.equal(await p.locator(`.pv-recommendation [data-act="signup"][data-id="${id}"]`).count(),0);
+ assert.equal(await p.locator(`#open-shifts [data-act="signup"][data-id="${id}"]`).count(),0);
+ await p.locator('.rail [data-v=dashboard]').click();
  assert.match(await p.locator('.pv-scheduled-total').textContent(),new RegExp(`^${before+1} upcoming`));
 });
 
-test('event distance names the saved city and is omitted without a location',async t=>{
+test('event distance names the saved ZIP and is omitted without a location',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- await p.evaluate(()=>{currentUser().location=resolveCity('Washington, DC');currentUser().zip='';ui.find.location=null;render()});
+ await p.evaluate(()=>{currentUser().zip='20001';ui.find.location=null;render()});
  await p.locator('.pv-shift [data-act="moreInfo"]').first().click();
- assert.match(await p.getByRole('dialog').textContent(),/mi from Washington, DC/);await p.keyboard.press('Escape');
+ assert.match(await p.getByRole('dialog').textContent(),/mi from 20001/);await p.keyboard.press('Escape');
  await p.evaluate(()=>{currentUser().location=null;currentUser().zip='';render()});
  await p.locator('.pv-shift [data-act="moreInfo"]').first().click();
  assert.equal(await p.getByRole('dialog').getByText('Distance',{exact:true}).count(),0);
@@ -76,7 +78,7 @@ test('display preferences open in a popover, survive redraws, and dismiss from o
  await p.getByRole('button',{name:'More',exact:true}).click();
  await p.locator('.rail [data-v="news"]').click();
  assert.equal(await panel.isVisible(),false);
- assert.equal(await p.locator('h1').textContent(),'Discussions');
+ assert.equal(await p.locator('h1').textContent(),'Inbox');
 });
 
 test('Open agenda stays consistent across profile, help and coordinator routes',async t=>{
@@ -93,7 +95,7 @@ test('empty Home states provide direct actions and preserve accurate zero-hour p
  await p.evaluate(()=>{const u=currentUser();u.skills=[];state.regs=state.regs.filter(r=>r.userId!==u.id);state.hourLogs=state.hourLogs.filter(l=>l.userId!==u.id);render()});
  assert.equal(await p.getByText('No upcoming shifts.',{exact:true}).count(),1);
  assert.equal(await p.getByRole('link',{name:'Find opportunities',exact:true}).count(),1);
- await p.getByRole('link',{name:'Add my skills'}).click();assert.equal(await p.locator('#profileForm').count(),1);
+ assert.equal(await p.getByRole('link',{name:'Add my skills'}).count(),0);
  await p.evaluate(()=>handlers.nav('dashboard'));assert.equal(await p.getByRole('progressbar').getAttribute('aria-valuenow'),'0');
 });
 
@@ -134,7 +136,8 @@ test('member club subtabs keep escaped names and fit the service ledger on small
  const page = await helper.page(t,{viewport:{width:320,height:760}});
  await helper.signIn(page);
  await page.evaluate(() => { clubById(1).name = 'Health <em>Service</em>'; render(); });
- await page.locator('.rail [data-v="shifts"]').click();
+ await page.locator('#workspace-menu').click();
+ await page.locator('.rail [data-v="clubs"]').click();
  const tab = page.locator('.subtabs [data-v="club-hours-1"]');
  assert.equal(await tab.locator('.subtab-short').textContent(),'HOSA Health <em>Service</em>');
  assert.equal(await page.getByRole('link',{name:'HOSA Health <em>Service</em>',exact:true}).count(),1);

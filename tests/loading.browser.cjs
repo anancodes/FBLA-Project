@@ -206,8 +206,8 @@ for (const timing of ["initial read","after synchronization"]){
     await page.evaluate(() => firebaseMock.push("organizers",seed().users.filter(u => u.role === "coordinator")));
     await page.clock.runFor(100);
     assert.equal(await page.locator("#sync-status").textContent(),"Connected");
-    await page.locator('.rail a[data-v="dashboard"]').click();
-    await page.locator('.pv-recommendation button[data-act="signup"]').first().click();
+    await page.locator('.rail a[data-v="find"]').click();
+    await page.locator('#open-shifts button[data-act="signup"]').first().click();
     await page.getByRole("dialog",{name:"Sign up for this shift?"}).waitFor();
   });
 }
@@ -237,13 +237,13 @@ test('sign-in submits once, preserves input after failure and observes the Fireb
 test('volunteer sign-up waits for confirmation, survives a redraw and suppresses duplicate writes', async t => {
   const page = await livePage(t);
   await page.evaluate(initialRecords, "volunteer");
-  await page.waitForSelector('.pv-recommendation');
-  const signUp = page.locator('.pv-recommendation [data-act="signup"]').first();
+  await page.locator('.rail [data-v=find]').click();
+  const signUp = page.locator('#open-shifts [data-act="signup"]').first();
   const eventId = Number(await signUp.getAttribute('data-id'));
   await signUp.focus(); await page.keyboard.press('Enter');
   const prompt = page.getByRole('dialog',{name:'Sign up for this shift?'});
   const confirm = prompt.locator('#confirm-action');
-  assert.equal(await page.evaluate(() => document.activeElement.textContent),'Go back');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent),'Cancel');
   await page.keyboard.press('Escape');
   assert.equal(await prompt.isVisible(),false);
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
@@ -278,10 +278,10 @@ test('volunteer sign-up waits for confirmation, survives a redraw and suppresses
 test('coordinator check-in sends one batch and updates the roster only after confirmation', async t => {
   const page = await livePage(t);
   await page.evaluate(initialRecords, "coordinator");
-  await page.waitForSelector('.rail a[data-v="events"]');
-  await page.locator('.rail a[data-v="events"]').click();
-  await page.locator('.subtabs a[data-v="checkin"]').click();
-  await page.locator('#ci-ev').selectOption('902');
+  await page.locator('.rail [data-v=manage]').click();
+  await page.locator('.subtabs [data-v=events]').click();
+  if (!await page.locator('[data-act=goCheckin][data-id="902"]').count()) await page.locator('[data-v=past]').click();
+  await page.locator('[data-act=goCheckin][data-id="902"]').click();
   const bulk = page.getByRole('button',{name:'Mark everyone else present'});
   await bulk.click();
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
@@ -301,7 +301,8 @@ test('recurring events share one commit and a failed save keeps the event form i
   const page = await livePage(t, {viewport:{width:390,height:850}});
   await page.evaluate(initialRecords, "coordinator");
   await page.getByRole("button",{name:"More",exact:true}).click();
-  await page.locator('.rail [data-v="events"]').click();
+  await page.locator('.rail [data-v=manage]').click();
+  await page.locator('.subtabs [data-v=events]').click();
   await page.getByRole('button',{name:'New event',exact:true}).click();
   await page.locator('#ef-title').fill('Garden cleanup series');
   await page.locator('#ef-loc').fill('Community Garden');
@@ -314,7 +315,7 @@ test('recurring events share one commit and a failed save keeps the event form i
   const prompt = page.getByRole('dialog',{name:'Create this event?'});
   assert.match(await prompt.textContent(),/Creates 3 weekly events/);
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
-  await prompt.getByRole('button',{name:'Go back'}).click();
+  await prompt.getByRole('button',{name:'Cancel'}).click();
   assert.equal(await page.locator('#ef-repeat').inputValue(),'2');
   await submit.click();
   const confirm = prompt.locator('#confirm-action');

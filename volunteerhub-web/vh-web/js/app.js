@@ -51,12 +51,27 @@ function render(){
   ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.previewProfile ? `${Cloud.previewProfile.id}:activity` : `auth:${ui.authMode}`;
   const keepDisplayOpen = displayWasOpen && previousViewKey === ui.renderKey;
   document.querySelectorAll("#app details[id]").forEach(el => { if (ui.disclosures.has(`${ui.renderKey}:${el.id}`)) el.open = true; });
-  ui.expandClub = null;
   typed.forEach(([id, v]) => {
     if (id.startsWith("su-role-") && previousViewKey !== ui.renderKey) return;
     const el = document.getElementById(id); if (!el) return; if (typeof v === "boolean") el.checked = v; else el.value = v; });
   // Keep an open event pop-up in sync (e.g. it shows "You're signed up" right after signing up).
   const m = $("#modal .modal");
+  if (m && ui.ciEvent){
+    const event = eventById(ui.ciEvent);
+    if (!event || !u || !canManageEvent(event)) closeModal(false);
+    else {
+      const hadFocus = m.contains(a);
+      const selected = m.querySelector("#wi-user")?.value;
+      const exportsOpen = m.querySelector("#record-exports")?.open;
+      m.innerHTML = rosterContent(event);
+      m.querySelector("h2").id = "modal-title";
+      if (selected && m.querySelector("#wi-user")) m.querySelector("#wi-user").value = selected;
+      if (exportsOpen) m.querySelector("#record-exports").open = true;
+      if (hadFocus){
+        (replacementControl(a,m) || modalControls()[0] || m).focus({preventScroll:true});
+      }
+    }
+  }
   if (m && ui.modalEvent && !eventById(ui.modalEvent)) closeModal(false);
   if (m && ui.modalEvent && eventById(ui.modalEvent) && u){
     const hadFocus = m.contains(a);
@@ -66,6 +81,7 @@ function render(){
     const title = m.querySelector("h2"); if (title) title.id = "modal-title";
     if (hadFocus) (replacementControl(a,m) || modalControls()[0] || m).focus();
   }
+  if (u && ui.view === "news" && previousViewKey !== ui.renderKey) refreshDiscussions();
   if (keepDisplayOpen) openDisplaySettings();
   syncPendingControls();
   const connection = $(".load-status:not([hidden])")?.textContent || "";
@@ -84,30 +100,34 @@ function render(){
 // so the menu stays short (5–7 items) while every screen is still one click away.
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
-  manage:manageClubsView, news:discussionsView, profile:vProfile, help:helpView, overview:cHome,
-  events:cEvents, checkin:cCheckin, volunteers:cVolunteers, reports:cReports,
-  settings:cSettings, organizers:cOrganizers};
-const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", hours:"clock", clubs:"users", news:"inbox",
-  events:"calendar", volunteers:"users", reports:"chart", settings:"sliders"};
+  manage:manageClubsView, members:clubMembersView, news:discussionsView, updates:updatesView,
+  profile:vProfile, help:helpView, events:cEvents, settings:cSettings, organizers:cOrganizers};
+const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
+  manage:"shield", settings:"sliders"};
 const THEME_LABEL = {auto:"Auto", light:"Light", dark:"Dark"};
 function menuFor(u){
-  const manager = managedClubs(u).length > 0, organizer = isOrganizationOrganizer(u);
-  return [...NAV, ...(organizer || manager || u.admin ? [["events","Event management"]] : []),
-    ...(organizer || u.admin ? [["volunteers","People"],["reports","Reports"]] : []),
-    ...((DB.live ? u.admin : DB.isVerifiedCoordinator(u)) ? [["settings","Settings"]] : [])];
+  const menu = [...NAV];
+  if (canCreateClub(u)) menu.push(["manage","Admin"]);
+  if (DB.live ? u.admin : DB.isVerifiedCoordinator(u)) menu.push(["settings","Settings"]);
+  return menu;
 }
 function tabsFor(u, sec){
-  if (sec === "shifts") return [["shifts","Schedule"],["hours","All hours"],
+  const manager = managedClubs(u).length > 0 || DB.isVerifiedCoordinator(u);
+  if (sec === "shifts") return [["shifts","Schedule"],["hours","My hours"]];
+  if (sec === "clubs") return [["clubs","Memberships"],
     ...clubsOf(u.id).map(club => [`club-hours-${club.id}`,club.name,club.short])];
-  if (sec === "clubs") return [["clubs","Memberships"],["manage","Manage Clubs"]];
-  if (sec === "events") return [["events","All events"],["checkin","Check-in"],["overview","Overview"]];
-  if (sec === "volunteers") return [["volunteers","Volunteers"],
-    ...(u.admin ? [["organizers","Organizers"]] : [])];
+  if (sec === "manage" && manager) return [["manage","My clubs"],["events","Event management","Events"],["members","Members"]];
+  if (sec === "news" && manager) return [["news","Inbox"],["updates","Send updates"]];
+  if (sec === "settings" && u.admin) return [["settings","Settings"],["organizers","Organizers"]];
   return [];
 }
 function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
 function sectionOf(u, view){
-  if (clubHoursRoute(view) && DB.live && Sync.outstanding(["memberships","clubs"]).length) return "shifts";
+  if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
+    if (clubHoursRoute(view)) return "clubs";
+    if (canCreateClub(u) && ["members","events"].includes(view)) return "manage";
+    if (canCreateClub(u) && view === "updates") return "news";
+  }
   const sections = menuFor(u).map(n => n[0]);
   if (sections.includes(view)) return view;
   return sections.find(sec => tabsFor(u,sec).some(([v]) => v === view)) || null;
@@ -144,9 +164,6 @@ function setFilter(path, value){
 }
 document.addEventListener("input", ev => {
   const el = ev.target;
-  if (el.hasAttribute("data-city-input")){
-    const list = document.getElementById(el.getAttribute("list")); if (list) list.innerHTML = cityOptions(el.value);
-  }
   if (el.dataset.filter && el.type !== "checkbox" && el.tagName === "INPUT" && el.type !== "date"){ setFilter(el.dataset.filter, el.value); render(); }
 });
 document.addEventListener("change", ev => {
@@ -187,7 +204,7 @@ function handleSubmit(form){
   if (form.id === "logForm") saveHourLog(form);
   if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
   if (form.id === "clubCreditForm") saveClubCredit(form);
-  if (form.id === "clubBroadcastForm" || form.id === "discussionForm") saveDiscussion(form);
+  if (form.id === "clubBroadcastForm") saveDiscussion(form);
   if (form.id === "eventGuestForm") saveEventGuest(form);
   if (form.id === "coordinatorInviteForm") saveCoordinatorInvite(form);
   if (form.id === "claimCoordinatorForm") claimCoordinatorInvite(form);

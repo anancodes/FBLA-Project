@@ -1,6 +1,6 @@
 # VolunteerHub
 
-VolunteerHub helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes a shared member workspace, club management, event guest sign-up, private discussions and scheduled Gmail check-ins. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Gmail setup](docs/GMAIL-ALERTS.md)
+VolunteerHub helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes a shared member workspace, club management, event guest sign-up, announcements and scheduled Gmail check-ins. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Gmail setup](docs/GMAIL-ALERTS.md)
 
 GitHub Pages publishes the website from `main`. [Open VolunteerHub](https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/)
 
@@ -20,15 +20,19 @@ Time passes even when nobody visits the app. A scheduled Node.js function theref
 
 ## Features
 
-**Volunteers:** find opportunities as a list or calendar, search by event, place, or cause, optionally find nearby shifts using a saved city or town, and filter by skills and verified organizers, open More info for the address, parking, accessibility, what to bring and wear, minimum age, contact, and who posted it, add a shift to their own calendar (.ics), report a listing that seems wrong or unsafe, sign up (blocks overlapping shifts), join a waitlist for full events and get the spot automatically when someone cancels, track verified hours toward a goal, download hours as CSV, read announcements, edit skills and availability.
+**Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Coordinators:** program overview, create/edit/delete events (list or calendar), waitlists that fill automatically when spots open, check-in (present, no-show, walk-ins) with roster download and print, volunteer directory with reliability and certificates, reports filtered by dates, cause, and volunteer and grouped by volunteer, event, month, or cause, with CSV download, copy, and print, announcements to everyone or to one event's volunteers, and a review list for concerns volunteers report.
+**Schedule & Hours** has two tabs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
 
-**Trust and safety:** every listing shows who posted it and when. Listings from verified organizers carry a badge, and volunteers see only verified listings unless they turn that filter off. Unverified listings show a safety warning. Volunteers can report a concern on any listing.
+**Clubs** is the member workspace. Join with a code, log outside service and see progress for each membership.
 
-**Everyone:** guided tour on first login (replay from Help), help page and FAQ, adjustable text size, high-contrast mode, dark mode, full keyboard support.
+**Admin** shows managed clubs and join codes. Each account can create four active clubs. Helping with another club does not use a slot. Event management groups upcoming and past events by club and opens rosters in a dialog. Members shows service totals and approvals. Managers cannot approve their own claims.
 
-Advisers can set a term threshold and preview the volunteer and adviser copies in **Clubs → Manage Clubs**. Administrators connect the sending mailbox in **Settings**. Volunteers see their status in **Clubs → Memberships**.
+**Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
+
+**Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
+
+Advisers can set a term threshold in **Admin → My clubs** and preview alerts under **Admin → Members**. Site administrators connect the sending mailbox in **Settings**.
 
 ## Project structure
 
@@ -47,7 +51,7 @@ Advisers can set a term threshold and preview the volunteer and adviser copies i
 | `js/views/landing.js` | Public landing, public links and demo entry points |
 | `js/views/volunteer.js` | Volunteer screens |
 | `js/website.js` | Shared website shell, page URLs and volunteer Home |
-| `js/views/coordinator.js` | Coordinator screens and report calculations |
+| `js/views/coordinator.js` | Event management, roster and volunteer directory |
 | `js/views/help.js` | Help screen |
 | `js/views/news.js` | Announcements screen (post for coordinators, read for volunteers) |
 | `js/tour.js` | First-login guided tour |

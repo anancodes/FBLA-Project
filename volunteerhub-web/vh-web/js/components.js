@@ -6,7 +6,7 @@
  */
 "use strict";
 
-// Four leaves identify VolunteerHub on the public site, in the workspace and on certificates.
+// Four leaves identify VolunteerHub on the public site, and in the workspace.
 const LOGO = '<span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 
 // Line icons (24×24, drawn with strokes so they take the text color). icon("clock") returns an inline SVG.
@@ -76,7 +76,7 @@ function modalControls(){
 }
 function openModal(html, {dismissOnBackdrop = true} = {}){
   if (!$("#modal").firstElementChild) modalOpener = document.activeElement;
-  ui.modalEvent = null;
+  ui.ciEvent = null; ui.modalEvent = null;
   $("#modal").innerHTML = `<div class="overlay" ${dismissOnBackdrop ? 'data-act="overlay"' : ''}><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   const dialog = $("#modal .modal"), title = dialog.querySelector("h2");
   if (title){ title.id = "modal-title"; dialog.setAttribute("aria-labelledby",title.id); }
@@ -88,7 +88,7 @@ function openModal(html, {dismissOnBackdrop = true} = {}){
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
   const opener = modalOpener;
-  $("#modal").innerHTML = ""; ui.modalEvent = null; modalOpener = null; $("#app").inert = false;
+  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; modalOpener = null; $("#app").inert = false;
   if (restore) queueMicrotask(() => { const target = replacementControl(opener,$("#app")) || $("#page-title") || $("#main"); if (target) target.focus(); });
 }
 function trapModalTab(ev){
@@ -102,12 +102,11 @@ function trapModalTab(ev){
 
 function shiftAgeRequirements(event){
   if (!event.minAge) return "";
-  const guardian = event.minAge < 18 ? " A parent or guardian must sign at check-in for volunteers under 18." : "";
-  return `<p class="confirmation-requirements"><strong>Ages ${esc(event.minAge)} and older.</strong>${guardian}</p>`;
+  return `<p class="confirmation-requirements"><strong>Ages ${esc(event.minAge)} and older.</strong></p>`;
 }
 
 let confirmation = null;
-function openConfirmation({title, event, subject, detail, content = "", label, key, compact = false, opener = document.activeElement}, accept){
+function openConfirmation({title, event, subject, detail, content = "", label, key, dismiss = "Cancel", compact = false, opener = document.activeElement}, accept){
   const dialog = $("#action-confirmation");
   if (dialog.open) return;
   confirmation = {accept, opener, pageOpener:opener?.closest("#modal") ? modalOpener : opener, userId:state.session.userId, view:ui.view};
@@ -124,7 +123,7 @@ function openConfirmation({title, event, subject, detail, content = "", label, k
     <p id="confirmation-status" class="sr-only" role="status"></p>
     <p id="confirmation-error" class="formerr" role="alert"></p>
     <div class="confirmation-actions">
-      <button class="btn secondary" type="button" data-act="dismissConfirmation" data-operation="${esc(key)}" autofocus>Go back</button>
+      <button class="btn secondary" type="button" data-act="dismissConfirmation" data-operation="${esc(key)}" autofocus>${esc(dismiss)}</button>
       <button class="btn${compact ? " danger" : ""}" type="button" id="confirm-action" data-act="acceptConfirmation" data-operation="${esc(key)}">${esc(label)}</button>
     </div>`;
   dialog.showModal();
@@ -169,7 +168,7 @@ async function acceptConfirmation(trigger){
 }
 
 function copyCSV(text){
-  const fallback = () => openModal(`<div class="spread"><h2>Copy report data</h2><button class="btn secondary sm" data-act="close">Close</button></div><p class="muted">Select all of the text below, copy it, and paste it into Excel or Google Sheets.</p><textarea id="csvbox" rows="12" readonly>${esc(text)}</textarea>`);
+  const fallback = () => openModal(`<div class="spread"><h2>Copy CSV data</h2><button class="btn secondary sm" data-act="close">Close</button></div><p class="muted">Select all of the text below, copy it, and paste it into Excel or Google Sheets.</p><textarea id="csvbox" rows="12" readonly>${esc(text)}</textarea>`);
   try { navigator.clipboard.writeText(text).then(() => toast("Copied as CSV. Paste into Excel or Google Sheets."), fallback); }
   catch(e){ fallback(); }
 }
@@ -200,14 +199,14 @@ function downloadICS(e){
 
 // Practical details block used in both event pop-ups: where, what to bring, ages, contact.
 function eventFacts(e){
-  const v = venueOf(e), p = posterOf(e), origin = searchOrigin(), located = eventHasLocation(e);
+  const v = venueOf(e), p = posterOf(e), contact = eventEmail(e), origin = searchOrigin(), located = eventHasLocation(e);
   const fact = (label, value) => value ? `<div class="fact"><span class="lbl">${label}</span><span>${value}</span></div>` : "";
   return `<div class="facts">
     <div class="stack">
       <h3>What to know</h3>
       ${fact("What to bring", esc(e.bring))}
       ${fact("What to wear", esc(e.wear))}
-      ${fact("Ages", e.minAge ? `${e.minAge} and older${e.minAge < 18 ? ". Under 18 needs a parent or guardian signature at check-in." : "."}` : "All ages")}
+      ${fact("Ages", e.minAge ? `${e.minAge} and older.` : "All ages")}
       ${fact("Helpful skills", esc(e.skills.join(", ")) || "None needed")}
       ${fact("Length", `${fmtH(duration(e))} hours`)}
     </div>
@@ -215,10 +214,10 @@ function eventFacts(e){
       <h3>Where</h3>
       ${fact("Place", esc(e.location))}
       ${located ? fact("Address", esc(addressOf(e))) : ""}
-      ${origin && located ? fact("Distance", `${fmtMiles(milesTo(e, origin))} from ${esc(placeName(origin))}`) : ""}
+      ${origin && located ? fact("Distance", `${fmtMiles(milesTo(e, origin))} from ${esc(origin.zip)}`) : ""}
       ${fact("Parking", esc(v.parking))}
       ${fact("Accessibility", esc(v.access))}
-      ${fact("Contact", `${esc(p.name)}${p.org ? `, ${esc(p.org)}` : ""}<br><span class="muted">${esc(p.phone || "")}${p.phone && p.email ? " · " : ""}${esc(p.email || "")}</span>`)}
+      ${fact("Contact", `${esc(p.name)}${p.org ? `, ${esc(p.org)}` : ""}<br><span class="muted">${esc(p.phone || "")}${p.phone && contact ? " · " : ""}${emailLink(contact)}</span>`)}
     </div></div>`;
 }
 
@@ -241,7 +240,7 @@ function downloadCSV(name, text){
     toast(`Downloaded ${name}.`);
   } catch(e){ copyCSV(text); }
 }
-// mode "page" prints the current screen; mode "modal" prints only the open pop-up (certificates).
+// mode "page" prints the current screen; mode "modal" prints only the open pop-up (rosters).
 function printView(mode){
   const cls = "print-" + mode, done = () => document.body.classList.remove(cls);
   document.body.classList.add(cls);
@@ -299,4 +298,9 @@ function attentionList(items, heading = "Needs attention"){
       <div class="att-text"><b>${esc(it.title)}</b>${it.detail ? `<span>${it.detail}</span>` : ""}</div>
       <div class="att-action">${it.action || ""}</div></div>`).join("")}
   </section>`;
+}
+
+function emailLink(address){
+  if (!address || V.email(address)) return esc(address || "");
+  return `<a href="mailto:${encodeURIComponent(address).replace("%40","@")}">${esc(address)}</a>`;
 }

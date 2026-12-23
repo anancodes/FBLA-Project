@@ -61,12 +61,6 @@ service cloud.firestore {
     function skills(value) {
       return value is list && value.size() <= 7 && value.hasOnly(['Lifting','Driving','Spanish','Tutoring','Cooking','Tech','First Aid']);
     }
-    function city(value) {
-      return value == null || (value is map && fields(value, ['city','st','lat','lon'], []) &&
-        line(value.city, 1, 100) && value.st is string && value.st.matches('[A-Z]{2}') &&
-        number(value.lat, -90, 90) && number(value.lon, -180, 180));
-    }
-
     function latestOrganizer(id) { return /databases/$(database)/documents/organizers/$(id); }
     function recentSignIn() { return request.time.toMillis() / 1000 - request.auth.token.auth_time < 300; }
 
@@ -74,21 +68,23 @@ service cloud.firestore {
       return line(data.name, 2, 80) && (data.get('guest', false) == true ? data.email == '' : email(data.email)) &&
         phone(data.phone) && skills(data.skills) &&
         data.availability is list && data.availability.size() <= 3 && data.availability.hasOnly(['Weekday mornings','Weekday evenings','Weekends']) &&
-        (data.get('zip', '') == '' || postal(data.zip)) && city(data.get('location', null)) &&
+        (data.get('zip', '') == '' || postal(data.zip)) &&
         line(data.get('emergency', ''), 0, 100) && line(data.get('org', ''), 0, 100) &&
         data.get('reads', []) is list && data.get('reads', []).size() <= 1000 && data.get('toured', false) is bool;
     }
     match /users/{id} {
       allow get: if (request.auth != null && request.auth.uid == id) || coordinator();
-      // Volunteer contact, home city and emergency information stay on private profiles.
+      // Volunteer contact, home ZIP and emergency information stay on private profiles.
       allow list: if coordinator();
       allow create: if request.auth != null && !anonymous() && request.auth.uid == id && request.resource.data.id == id &&
-        fields(request.resource.data, ['id','name','email','phone','skills','availability','verified','waiverAt'],
+        fields(request.resource.data, ['id','name','email','phone','skills','availability','verified'],
           ['zip','location','emergency','org','reads','toured']) &&
         profileContent(request.resource.data) && request.resource.data.email == request.auth.token.email &&
-        request.resource.data.verified == false && isoTime(request.resource.data.waiverAt);
+        request.resource.data.verified == false && request.resource.data.get('location', null) == null;
       allow update: if (active() && request.auth.uid == id &&
-        onlyChanges(['name','phone','skills','availability','zip','location','emergency','reads','toured']) && profileContent(request.resource.data)) ||
+        onlyChanges(['name','phone','skills','availability','zip','location','emergency','reads','toured']) &&
+        (request.resource.data.get('location', null) == null || request.resource.data.location == resource.data.get('location', null)) &&
+        profileContent(request.resource.data)) ||
         // A guest who linked and verified an email moves their profile to that email. Nothing else changes.
         (verifiedEmail() && !anonymous() && request.auth.uid == id && resource.data.get('guest', false) == true &&
          onlyChanges(['guest','email']) && request.resource.data.guest == false &&
@@ -146,7 +142,7 @@ service cloud.firestore {
          exists(club(request.resource.data.clubId)) && !get(club(request.resource.data.clubId)).data.get('archived',false) && manages(request.resource.data.clubId));
       allow update: if managesEvent(resource.data) && eventShape(request.resource.data, id) &&
         onlyChanges(['updatedAt','title','category','date','start','end','location','slots','skills','desc','zip','minAge','bring','wear','clubId']) &&
-        (request.resource.data.date >= today() || request.resource.data.date == resource.data.date) &&
+        resource.data.date >= today() && request.resource.data.date >= today() &&
         (request.resource.data.slots == resource.data.slots || request.resource.data.slots >= resource.data.get('registeredCount', 0)) &&
         (request.resource.data.get('clubId', null) == resource.data.get('clubId', null) ||
           (request.resource.data.get('clubId', null) == null ? coordinator() : manages(request.resource.data.clubId)));
@@ -299,9 +295,10 @@ service cloud.firestore {
 
     match /settings/org {
       allow get: if true;
-      allow create, update: if admin() && fields(request.resource.data, ['name','zip','about','waiver'], []) &&
+      allow create, update: if admin() && fields(request.resource.data, ['name','zip','about'], ['contact']) &&
+        (!('contact' in request.resource.data) || email(request.resource.data.contact)) &&
         line(request.resource.data.name, 2, 60) && postal(request.resource.data.zip) &&
-        text(request.resource.data.about, 0, 160) && text(request.resource.data.waiver, 40, 3000);
+        text(request.resource.data.about, 0, 160);
     }
   }
 }

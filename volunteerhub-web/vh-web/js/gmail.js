@@ -64,7 +64,7 @@ const GmailAlerts = {
     const last = this.info?.last;
     const stamp = last?.at ? new Date(last.at).toLocaleString(undefined, {dateStyle:"medium",timeStyle:"short"}) : "";
     let action = "";
-    if (demo) action = '<button class="btn secondary" data-act="nav" data-v="manage">Preview club alerts</button>';
+    if (demo) action = '<button class="btn secondary" data-act="nav" data-v="members">Preview club alerts</button>';
     else if (failed) action = '<button class="btn secondary" data-act="gmailStatus">Retry connection</button>';
     else if (connected) action = (last?.error ? '<button class="btn" data-act="gmailConnect">Reconnect Gmail</button> ' : "") + '<button class="btn secondary" data-act="gmailDisconnectPrompt">Disconnect Gmail</button>';
     else action = '<button class="btn" data-act="gmailConnect"' + (busy ? " disabled" : "") + '>Connect Gmail</button>';

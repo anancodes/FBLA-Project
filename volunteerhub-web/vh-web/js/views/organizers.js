@@ -19,11 +19,11 @@ function cOrganizers(u){
       <li>Look at the events they've posted. Real listings never ask volunteers for money, bank details, or ID numbers.</li>
     </ol>
   </section>
-  <div class="tablewrap"><table><thead><tr><th>Organizer</th><th>Organization</th><th>Contact</th><th class="num">Events</th><th>Status</th><th class="num">Action</th></tr></thead><tbody>
+  <div class="tablewrap organizer-approvals"><table><thead><tr><th>Organizer</th><th>Organization</th><th>Contact</th><th class="num">Events</th><th>Status</th><th class="num">Action</th></tr></thead><tbody>
   ${coords.length ? coords.map(c => `<tr>
     <td><b>${esc(c.name)}</b>${c.admin ? ` <span class="pill accent">Site admin</span>` : ""}</td>
     <td>${esc(c.org || state.org.name)}</td>
-    <td class="small">${esc(c.email)}${c.phone ? `<span class="sub">${esc(c.phone)}</span>` : ""}</td>
+    <td class="small">${emailLink(c.email)}${c.phone ? `<span class="sub">${esc(c.phone)}</span>` : ""}</td>
     <td class="num">${posted(c.id)}</td>
     <td>${c.verified ? `<span class="pill good">Verified${c.verifiedAt ? ` ${fmtDate(c.verifiedAt, {month:"short", day:"numeric"})}` : ""}</span>` : `<span class="pill warn">Waiting</span>`}</td>
     <td><div class="actions">${c.id === u.id ? `<span class="muted small">You</span>` : c.verified ? armBtn(`unverify:${c.id}`, "Remove", "Confirm remove", "secondary sm") : armBtn(`verify:${c.id}`, "Verify", "Confirm verify", "sm")}</div></td>

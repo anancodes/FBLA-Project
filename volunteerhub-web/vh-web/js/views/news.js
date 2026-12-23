@@ -49,13 +49,15 @@ function inboxList(messages, heading, itemName, empty){
   </section>`;
 }
 
-function volunteerInbox(u, includeAnnouncements = true){
+function volunteerInbox(u, clubUpdates = []){
   const seen = ui.newsSeen || readSet(u.id);
-  const messages = (includeAnnouncements ? announcementsFor(u) : []).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
+  const messages = announcementsFor(u).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
+    .concat(clubUpdates.map(update => ({key:`club-${update.id}`, title:update.clubName,
+      body:update.body, at:update.at, sender:update.from, icon:"megaphone"})))
     .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:"Shift update", body:n.text, at:n.at,
       sender:"VolunteerHub", icon:"calendar", unread:!!ui.newNotices?.has(n.id)})))
     .sort((a,b) => b.at.localeCompare(a.at));
-  return inboxList(messages, "Messages", "message", "You're all caught up. Updates about shifts and club hours will appear here.");
+  return inboxList(messages, "Announcements and updates", "message", "You're all caught up. Updates about shifts and club hours will appear here.");
 }
 
 function coordinatorInbox(u){

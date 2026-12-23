@@ -54,18 +54,19 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     await page.waitForFunction(() => Cloud.ready && !Cloud.loadPhase);
     await page.locator("#su-pass").fill(password.slice(0,-1));
     await page.locator("#su-pass2").fill(password.slice(0,-1));
-    await page.locator("#su-waiver").check();
+    assert.equal(await page.locator("#su-waiver").count(),0);
     await page.locator('#signupForm button[type="submit"]').click();
     await page.locator("#e-password").waitFor();
     assert.match(await page.locator("#e-password").textContent(),/8/);
     await page.locator("#su-pass").fill(password);
     await page.locator("#su-pass2").fill(password);
-    await page.locator("#su-waiver").check();
+    assert.equal(await page.locator("#su-waiver").count(),0);
     await page.locator('#signupForm button[type="submit"]').click();
     const heading = "Welcome to VolunteerHub";
     await page.getByRole("heading",{name:heading}).waitFor();
     const profile = await page.evaluate(async () => (await Cloud.fs.doc("users/" + Cloud.auth.currentUser.uid).get({source:"server"})).data());
     assert.equal(profile.name,"River Park");
+    assert.equal(profile.waiverAt,undefined);
     assert.equal(profile.role,undefined);
     assert.equal(profile.email,email);
     assert.equal(profile.verified,false);
@@ -120,7 +121,7 @@ test("an existing sign-in with an interrupted profile can complete setup and rec
   const page = await connectedPage(t);
   await signIn(page,email,password);
   await page.getByRole("heading",{name:"Finish your profile"}).waitFor();
-  await page.locator("#su-waiver").check();
+  assert.equal(await page.locator("#su-waiver").count(),0);
   await page.locator("#su-name").fill("Morgan Hill");
   await page.getByRole("button",{name:"Save profile"}).click();
   await page.getByRole("heading",{name:"Welcome to VolunteerHub"}).waitFor();
@@ -146,6 +147,7 @@ async function bookLiveShift(page,uid){
     await page.locator('.rail a[data-v="find"]').click();
     await page.locator("#f-q").fill("pantry"); await page.getByRole("button",{name:"Search",exact:true}).click();
     await page.getByRole("button",{name:"Sign up for Saturday pantry packing"}).click();
+    assert.equal(await page.locator("#signup-waiver").count(),0);
     await page.getByRole("button",{name:"Confirm sign-up"}).click();
     await page.waitForFunction(() => myReg(currentUser().id,701)?.status === "registered");
     await page.locator('.rail a[data-v="shifts"]').click();

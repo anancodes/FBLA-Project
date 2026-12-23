@@ -6,7 +6,8 @@ test.before(helper.start);test.after(helper.stop);
 const open = (page,route) => page.goto(new URL('/'+route,page.url()).href);
 const futureEvent = page => page.evaluate(() => state.events.find(event => event.date > TODAY && !event.clubId && spotsLeft(event)>0).id);
 async function shareEvent(page,id){
-  await page.locator('.rail a[data-v="events"]').click();
+  await page.locator('.rail a[data-v="manage"]').click();
+  await page.locator('.subtabs [data-v="events"]').click();
   await page.evaluate(id=>showEventPopup(id),id);
   await page.locator('#modal [data-act="shareEvent"]').click();
   return page.locator('#modal #share-link').inputValue();
@@ -30,7 +31,7 @@ test('a legacy event link books a guest with contact details and no club members
   assert.match(await page.locator('#e-email').textContent(),/email/i);
   await page.locator('#eg-email').fill('riley@example.org');
   await page.locator('#eg-comments').fill('Coming by bus');
-  await page.locator('#eg-waiver').check();
+  assert.equal(await page.locator('#eg-waiver').count(),0);
   await page.locator('#eventGuestForm [type="submit"]').click();
   assert.equal(await page.locator('h1').textContent(),'You’re signed up');
   const record = await page.evaluate(id=>state.regs.find(r=>r.eventId===id&&r.guestEmail==='riley@example.org'),id);
@@ -73,7 +74,7 @@ test('coordinators download an event QR and can turn off its link after a confir
   await page.goto(link);
   await page.locator('#eg-name').fill('QR Guest');
   await page.locator('#eg-email').fill('qr-guest@example.org');
-  await page.locator('#eg-waiver').check();
+  assert.equal(await page.locator('#eg-waiver').count(),0);
   await page.locator('#eventGuestForm [type="submit"]').click();
   assert.equal(await page.locator('h1').textContent(),'You’re signed up');
   await open(page,'#login');

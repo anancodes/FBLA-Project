@@ -24,23 +24,24 @@ test('one signup demo supports both workflows, isolates data, and returns to sig
   await p.waitForSelector('.pv-sidebar');
   assert.equal(await p.evaluate(() => ui.demo && !DB.live), true);
   assert.match(await p.locator('.pv-brand').textContent(), /Demo with sample data/);
-  assert.equal(await p.locator('h1').textContent(),'Overview');
+  assert.equal(await p.locator('h1').textContent(),'Welcome back, Maya');
   const identity = await p.evaluate(() => currentUser().id);
   await p.goBack();
   await p.getByRole('link',{name:'Open demo',exact:true}).waitFor();
   await p.goForward();
-  await p.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  await p.getByRole('heading',{name:'Welcome back, Maya',exact:true}).waitFor();
   assert.equal(await p.evaluate(() => currentUser().id),identity);
   await p.locator('.rail a[data-v="find"]').click();
   const signUp = p.getByRole('button',{name:'Sign up for ESL Conversation Circle'});
   await signUp.click();
   const dialog = p.getByRole('dialog',{name:'Sign up for this shift?'});
-  assert.match(await dialog.textContent(),/Ages 16 and older.*parent or guardian/s);
+  assert.match(await dialog.textContent(),/Ages 16 and older/);
   await dialog.getByRole('textbox',{name:/Comments/}).fill('Sample sign-up');
   await dialog.getByRole('button',{name:'Confirm sign-up'}).click();
   assert.equal(await p.evaluate(() => state.regs.some(r => r.userId === currentUser().id && r.comments === 'Sample sign-up')),true);
-  await p.locator('.rail a[data-v="reports"]').click();
-  assert.match(await p.locator('.report-recap').textContent(), /hours/);
+  await p.locator('.rail a[data-v="manage"]').click();
+  await p.locator('[data-act="manageClub"]').first().click();
+  assert.ok(await p.locator('[data-act="clubCsvDownload"]').isVisible());
   assert.equal(await p.evaluate(() => currentUser().id),identity);
   assert.deepEqual(await p.evaluate(() => guestMock.writes), []);
   await p.evaluate(() => guestMock.auth.notify(null));
@@ -55,7 +56,7 @@ test('legacy demo links use the same sample account', async t => {
   const p = await hostedPage(t, '#demo-volunteer');
   const coordinator = await hostedPage(t, '#demo-coordinator');
   for (const page of [p,coordinator]) {
-    assert.equal(await page.locator('h1').textContent(),'Overview');
+    assert.equal(await page.locator('h1').textContent(),'Welcome back, Maya');
     assert.equal(await page.evaluate(() => currentUser().id),2);
   }
 });

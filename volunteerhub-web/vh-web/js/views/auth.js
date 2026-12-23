@@ -11,15 +11,14 @@ function profileForm(completing){
         <div class="field"><label for="su-email">Email</label><input id="su-email" name="email" type="email" maxlength="254" autocomplete="email" required aria-describedby="e-email"><span class="ferr" id="e-email"></span></div>`}
       </div>
       ${completing ? "" : `<div class="auth-field-pair">
-        <div class="field"><label for="su-pass">Password</label><div class="password-control"><input id="su-pass" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="password-help e-password"><button type="button" class="password-reveal" data-act="togglePassword" data-v="su-pass" aria-controls="su-pass" aria-label="Show password">Show</button></div><span class="muted small" id="password-help">8 to 128 characters.</span><span class="ferr" id="e-password"></span></div>
+        <div class="field"><label for="su-pass">Password</label><div class="password-control"><input id="su-pass" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="password-help e-password"><button type="button" class="password-reveal" data-act="togglePassword" data-v="su-pass" aria-controls="su-pass" aria-label="Show password">Show</button></div><span class="muted small" id="password-help">At least 8 characters, a number, and a capital letter.</span><span class="ferr" id="e-password"></span></div>
         <div class="field"><label for="su-pass2">Confirm password</label><input id="su-pass2" name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="e-confirm"><span class="ferr" id="e-confirm"></span></div>
       </div>`}
       <details class="disclosure auth-options" id="signup-contact" ${completing ? "open" : ""}><summary>Optional contact details</summary>
       <div class="auth-field-pair">
         <div class="field"><label for="su-phone">Phone <span class="muted">(optional)</span></label><input id="su-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" aria-describedby="e-phone"><span class="ferr" id="e-phone"></span></div>
-        ${cityField("su-location")}
+        ${zipField("su-location")}
       </div></details>
-      <div class="field volunteer-waiver"><label class="toggle-inline"><input type="checkbox" name="waiver" id="su-waiver" aria-describedby="e-waiver"> I agree to the volunteer waiver.</label><button type="button" class="linkbtn" data-act="waiver">Read the waiver</button><span class="ferr" id="e-waiver"></span></div>
       <p class="formerr" role="alert"></p><button class="btn" type="submit">${completing ? "Save profile" : "Create account"}</button>
     </form>
     ${completing ? "" : '<p class="auth-account-link">Already have an account? <a href="#login" data-act="authmode" data-v="login">Sign in</a></p>'}</div>`;

@@ -36,8 +36,8 @@ test('direct URLs enforce the same role restrictions and keep display settings a
 test('website form fields retain focused and invalid borders with their error messages',async t=>{
  const p=await helper.page(t);await helper.signIn(p);await p.locator('.pv-profile').click();
  const input=p.locator('#p-location');await input.fill('Atlantis under the sea');await p.locator('#profileForm [type="submit"]').click();
- assert.equal(await input.getAttribute('aria-invalid'),'true');assert.match(await p.locator('#e-location').textContent(),/Choose a city/);
+ assert.equal(await input.getAttribute('aria-invalid'),'true');assert.match(await p.locator('#e-zip').textContent(),/5-digit/);
  assert.equal(await input.evaluate(e=>getComputedStyle(e).borderTopColor),'rgb(163, 48, 42)');
- await input.fill('Washington, DC');await p.locator('#profileForm [type="submit"]').click();await input.focus();
+ await input.fill('02108');await p.locator('#profileForm [type="submit"]').click();await input.focus();
  assert.notEqual(await input.getAttribute('aria-invalid'),'true');assert.equal(await input.evaluate(e=>getComputedStyle(e).borderTopColor),'rgb(29, 79, 122)');
 });

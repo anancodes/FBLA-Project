@@ -37,7 +37,7 @@ test.before(async()=>{
   for (const name of ["host","student","classmate","other"]){
     const uid=prefix+name, email=uid+"@example.org", password="password-for-test-only";
     await auth.createUser({uid,email,password,emailVerified:true});
-    await db.doc("users/"+uid).set({id:uid,name,email,phone:"",skills:[],availability:[],verified:name==="host",organizer:name==="host",waiverAt:new Date().toISOString()});
+    await db.doc("users/"+uid).set({id:uid,name,email,phone:"",skills:[],availability:[],verified:name==="host",organizer:name==="host"});
     const res = await fetch("http://"+process.env.FIREBASE_AUTH_EMULATOR_HOST+"/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=test",
       {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});
     assert.equal(res.status,200);
@@ -46,12 +46,12 @@ test.before(async()=>{
 });
 test.after(()=>deleteApp(app));
 
-test("club creation serializes the five-club quota and archiving releases a slot", async()=>{
-  const requests = Array.from({length:6},(_,n)=>({id:id+n,short:"WS",name:"Service Club "+n,contact:"office@example.org",
+test("club creation serializes the four-club quota and archiving releases a slot", async()=>{
+  const requests = Array.from({length:5},(_,n)=>({id:id+n,short:"WS",name:"Service Club "+n,contact:"office@example.org",
     about:"Students who help their community every week.",visibility:"private"}));
   const result = await Promise.all(requests.map(input=>call("createClub",input,"student")));
-  assert.deepEqual(result.map(r=>r.status).sort(),[200,200,200,200,200,409]);
-  assert.equal((await db.collection("memberships").where("userId","==",actor.student.uid).get()).size,5);
+  assert.deepEqual(result.map(r=>r.status).sort(),[200,200,200,200,409]);
+  assert.equal((await db.collection("memberships").where("userId","==",actor.student.uid).get()).size,4);
   const accepted = result.findIndex(r=>r.status===200), rejected = result.findIndex(r=>r.status===409);
   assert.equal((await db.doc("clubs/"+requests[accepted].id).get()).get("contact"),"office@example.org");
   await ok("archiveClub",{clubId:requests[accepted].id,archived:true},"student");
@@ -67,14 +67,16 @@ test("private event links are scoped, contact-only and revocable", async()=>{
   assert.equal((await call("register",{eventId},"other")).status,403);
   const {code} = await ok("createLink",{eventId},"host");
   assert.equal((await ok("eventPreview",{code})).event.id,eventId);
-  const input={code,name:"Guest Reader",email:"guest@example.org",comments:"Arriving by bus.",waiver:true};
+  const input={code,name:"Guest Reader",email:"guest@example.org",comments:"Arriving by bus."};
   assert.equal((await call("register",{...input,email:"wrong"})).status,400);
+  assert.equal((await call("register",{eventId,name:input.name,email:input.email})).status,403);
   assert.equal((await ok("register",input)).status,"registered");
   assert.equal((await ok("register",input)).status,"registered");
   const records = await db.collection("regs").where("eventId","==",eventId).get();
   assert.equal(records.size,1);
   assert.equal(records.docs[0].get("comments"),"Arriving by bus.");
   assert.equal(records.docs[0].get("guestEmail"),input.email);
+  assert.equal(records.docs[0].get("waiverAt"),undefined);
   assert.equal((await db.collection("memberships").where("clubId","==",clubId).get()).size,1);
   await ok("revokeLink",{code},"host");
   assert.equal((await call("eventPreview",{code})).status,404);
@@ -95,7 +97,7 @@ test("two simultaneous sign-ups reserve one seat, and cancellation promotes the 
   assert.equal((await db.doc("notices/spot-"+eventId+"_"+actor[second].uid).get()).exists,true);
 });
 
-test("coordinator invite and one-to-one messages respect club membership", async()=>{
+test("coordinator invite and club announcements respect club membership", async()=>{
   const clubId=id+31;
   await ok("createClub",{id:clubId,short:"DM",name:"Service club",contact:"service@example.org",
     about:"A school club for organizing local service.",visibility:"private"},"host");
@@ -105,14 +107,7 @@ test("coordinator invite and one-to-one messages respect club membership", async
   await ok("acceptCoordinator",{code},"student");
   assert.equal((await db.doc("memberships/"+clubId+"_"+actor.student.uid).get()).get("role"),"officer");
   const send={kind:"club",scopeId:clubId,to:actor.other.uid,body:"Roster due Friday.",requestId:crypto.randomUUID()};
-  assert.equal((await call("discussionSend",send,"host")).status,403);
-  const announcement={...send,to:null,audience:[actor.student.uid]};
-  assert.equal((await ok("discussionSend",announcement,"host")).sent,1);
-  assert.equal((await ok("discussionSend",announcement,"host")).sent,1);
-  const [thread] = await ok("discussionList",{},"student");
-  assert.deepEqual(thread.participants,[actor.host.uid,actor.student.uid].sort());
-  assert.equal((await ok("discussionMessages",{id:thread.id},"student")).messages.length,1);
-  assert.equal((await call("discussionMessages",{id:thread.id},"other")).status,404);
+  assert.equal((await call("discussionSend",send,"student")).status,404);
   const update = {clubId,body:"Meet by the front desk.",requestId:crypto.randomUUID()};
   const posted = await ok("postClubAnnouncement",update,"host");
   assert.deepEqual(await ok("postClubAnnouncement",update,"host"),posted);
@@ -121,8 +116,6 @@ test("coordinator invite and one-to-one messages respect club membership", async
   assert.deepEqual(await ok("clubAnnouncementList",{},"other"),[]);
   await db.doc("memberships/"+clubId+"_"+actor.student.uid).delete();
   assert.deepEqual(await ok("clubAnnouncementList",{},"student"),[]);
-  assert.deepEqual(await ok("discussionList",{},"student"),[]);
-  assert.equal((await call("discussionMessages",{id:thread.id},"student")).status,404);
 });
 
 test("club credit uses the approved hour ledger and only reaches another active member", async()=>{
@@ -158,7 +151,7 @@ test("deleting an event cleans up its roster and leaves a cancellation notice", 
   await ok("deleteEvent",{eventId},"host");
   assert.equal((await db.doc("events/"+eventId).get()).exists,false);
   const booking = db.doc("regs/"+eventId+"_"+who), notice=db.doc("notices/cancelled-"+eventId+"_"+who);
-  const expires = Date.now()+10000;
+  const expires = Date.now()+30000;
   while ((await booking.get()).exists && Date.now()<expires) await new Promise(resolve=>setTimeout(resolve,100));
   assert.equal((await booking.get()).exists,false);
   assert.match((await notice.get()).get("text"),/organizer cancelled/);

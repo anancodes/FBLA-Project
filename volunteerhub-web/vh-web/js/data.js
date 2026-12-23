@@ -16,14 +16,6 @@ const SKILLS = ["Lifting","Driving","Spanish","Tutoring","Cooking","Tech","First
 const AVAIL = ["Weekday mornings","Weekday evenings","Weekends"];
 const HOUR_GOAL = 60;   // service-hour goal shown to volunteers
 const DEFAULT_HOME_ZIP = "20001";
-// Starting waiver text. Each organization should replace it with its own in Settings
-// (ideally reviewed by a lawyer); this is a plain-language example.
-const DEFAULT_WAIVER = `I am volunteering by choice and will not be paid. I will follow the instructions of staff and coordinators and use safe practices.
-I understand some activities involve lifting, standing, driving, or working outdoors, and I will only do what I can do safely. I will tell a coordinator about any injury right away.
-I give permission for photos taken at events to be used to share the organization's work, unless I tell a coordinator I'd rather not be photographed.
-I will keep private any personal information about the people we serve.
-If I am under 18, a parent or guardian will sign at check-in.`;   // sample home ZIP until a coordinator sets their own in Settings
-
 const VENUES = [
   {name:"Main Pantry Warehouse", east:0, north:0, address:"1420 Mill Street", parking:"Free lot behind the building.", access:"Ground floor and wheelchair accessible. Most tasks involve standing."},
   {name:"St. Mark's Community Kitchen", east:0.6, north:-0.4, address:"310 Church Street", parking:"Street parking on Church Street; free after 5 PM.", access:"Ramp at the side entrance. Kitchen work is standing."},
@@ -122,7 +114,7 @@ function seed(){
   const mp = events.find(e => e.date >= TODAY && e.title === "Mobile Pantry Distribution");
   if (mp) announcements.push({id:3, title:"Parking change for Mobile Pantry", body:`For the ${fmtDate(mp.date)} distribution, please park on Elm Street. The school lot will be full of produce trucks.`, audience:String(mp.id), authorId:1, at:ago(1)});
 
-  const org = {name:"Your Organization", zip:DEFAULT_HOME_ZIP, about:"", waiver:DEFAULT_WAIVER};   // coordinators change these in Settings
+  const org = {name:"Your Organization", zip:DEFAULT_HOME_ZIP, about:""};   // coordinators change these in Settings
   // Maya lives near the Eastside Library, so her ZIP search starts there
   const home = lookupZip(org.zip), near = offsetPoint(home, 3.4, 0.6);
   users.find(u => u.id === 2).zip = nearestZip(near.lat, near.lon).zip;

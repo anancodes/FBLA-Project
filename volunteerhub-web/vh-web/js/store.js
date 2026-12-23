@@ -23,7 +23,7 @@ const OFFLINE_WORKBOOK = window.VH_OFFLINE_WORKBOOK === true &&
   (location.protocol === "file:" || ["localhost","127.0.0.1"].includes(location.hostname));
 
 function emptyWorkspace(org){
-  return {v:DATA_VERSION, org:Object.assign({name:"Your Organization", zip:DEFAULT_HOME_ZIP, about:"", waiver:DEFAULT_WAIVER}, org || {}),
+  return {v:DATA_VERSION, org:Object.assign({name:"Your Organization", zip:DEFAULT_HOME_ZIP, about:""}, org || {}),
     users:[], events:[], regs:[], announcements:[], notices:[], concerns:[], clubs:[], memberships:[], hourLogs:[], clubCodes:{}, invites:[],
     session:{userId:null}, prefs:loadPrefs()};
 }
@@ -75,10 +75,9 @@ const ui = {
   demo:false,        // true while the sample workspace is open (no Firebase reads or writes)
   find:{q:"", cat:"all", location:null, radius:"25"},
   shifts:{mode:"list"},
-  disclosures:new Set(), expandClub:null,
-  ev:{tab:"upcoming", q:"", mode:"list"}, cal:TODAY.slice(0, 7),
+  disclosures:new Set(), club:undefined,
+  ev:{tab:"upcoming", q:""}, cal:TODAY.slice(0, 7),
   ciEvent:null, vq:"",
-  rep:{from:addDays(-90), to:TODAY, cat:"all", group:"volunteer", vol:"all", includeOutside:false},
 };
 
 /* ----- Lookups ----- */
@@ -187,6 +186,11 @@ function markAllRead(u){
 // An event is from a verified organizer if the coordinator who posted it is verified.
 // Coordinators with no org of their own belong to the organization set in Settings.
 const posterOf = e => { const p = userById(e.postedBy) || {name:"Unknown organizer", org:"(unknown)", verified:false}; return {...p, org:p.org || state.org.name}; };
+// Use a published contact. Live volunteers cannot read an organizer’s private sign-in email.
+function eventEmail(e){
+  const published = e.clubId ? clubById(e.clubId)?.contact : state.org.contact;
+  return published || (!DB.live ? posterOf(e).email : "");
+}
 /* ----- Locations ----- */
 const homeZip = () => lookupZip(state.org.zip) || lookupZip(DEFAULT_HOME_ZIP);
 const orgPlace = () => placeName(homeZip());
@@ -208,13 +212,9 @@ function addressOf(e){
 }
 // The ZIP typed on Find opportunities, if it's a real one.
 function searchOrigin(){
-  const u = currentUser(), saved = userLocation(u);
-  if (!saved) return null;
-  return ui.find.location === null ? saved : resolveCity(ui.find.location);
+  return ui.find.location === null ? userLocation(currentUser()) : lookupZip(ui.find.location);
 }
 const milesTo = (e, origin) => distanceMiles(origin, eventPoint(e));
-// Short code from the organization's initials, used on certificate numbers.
-const orgCode = () => (state.org.name.match(/[A-Za-z]+/g) || ["VH"]).map(w => w[0]).join("").slice(0, 4).toUpperCase();
 // Club events are trusted: the database only lets a club's own adviser and officers post them.
 const isVerified = e => !!posterOf(e).verified || (!!e.clubId && !!clubById(e.clubId));
 const openConcerns = () => state.concerns.filter(c => c.status === "open").sort((a, b) => b.at.localeCompare(a.at));

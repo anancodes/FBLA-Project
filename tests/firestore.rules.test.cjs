@@ -18,7 +18,7 @@ const future = "2099-05-10";
 let env;
 const profile = (id, role = "volunteer", extra = {}) => ({
   id, role, name:"Casey O’Connor", email:`${id}@example.org`, phone:"", skills:[], availability:[],
-  verified:false, waiverAt:role === "volunteer" ? now : "", ...extra,
+  verified:false, ...extra,
 });
 const venue = (id, overrides = {}) => ({
   id, postedBy:"organizer", postedAt:today, updatedAt:today, title:"Community cleanup",
@@ -72,7 +72,7 @@ test.beforeEach(async () => {
       "organizers/organizer":{id:"organizer",name:profile("organizer").name,verified:true,org:""},
       "events/10":venue(10), "events/11":venue(11,{clubId:5}), "events/12":venue(12,{date:today}),
       "clubs/5":club(5), "clubs/6":{...club(6),visibility:"public"},
-      "events/13":venue(13,{clubId:6}),
+      "events/13":venue(13,{clubId:6}), "events/14":venue(14,{clubId:6,date:"2001-01-01"}),
       "regs/10_volunteer":{...registration(10,"volunteer"),comments:"Private sign-up note"},
       "regs/11_volunteer":{...registration(11,"volunteer"),comments:"Private club sign-up note"},
       "discussionThreads/thread":{participants:["volunteer","officer"]},
@@ -81,7 +81,7 @@ test.beforeEach(async () => {
       "memberships/5_volunteer":member(5,"volunteer","member"),
       "concerns/60":concern(60,"volunteer"),
       "clubSecrets/5":{code:"NHS-ABC234DEF567"}, "joinCodes/NHS-ABC234DEF567":{clubId:5},
-      "settings/org":{name:"VolunteerHub",zip:"20001",about:"",waiver:"Please follow the organizer’s instructions when volunteering."},
+      "settings/org":{name:"VolunteerHub",zip:"20001",about:""},
       "settings/internal":{owner:"staff"},
       "invites/GUESTLINK234":{code:"GUESTLINK234",createdBy:"organizer",createdAt:today,active:true},
       "invites/OLDLINK23456":{code:"OLDLINK23456",createdBy:"organizer",createdAt:today,active:false},
@@ -113,9 +113,14 @@ test("profile creation checks identity and schema, and organizers can only publi
   const newcomer = user("newcomer",false);
   const {role,...unified} = profile("newcomer");
   await assertFails(setDoc(ref(newcomer,"users/newcomer"),{...unified,role}));
-  await assertSucceeds(setDoc(ref(newcomer,"users/newcomer"),unified));
+  await assertFails(setDoc(ref(newcomer,"users/newcomer"),{...unified,zip:"Chicago"}));
+  await assertFails(setDoc(ref(newcomer,"users/newcomer"),{...unified,location:{city:"Boston",st:"MA",lat:42,lon:-71}}));
+  await assertSucceeds(setDoc(ref(newcomer,"users/newcomer"),{...unified,zip:"02108"}));
+  await assertSucceeds(setDoc(ref(user("admin"),"settings/org"),{name:"Food Bank",zip:"02108",about:"Community pantry"}));
   await assertFails(setDoc(ref(user("new"),"users/new"),profile("new","coordinator",{verified:true})));
   await assertFails(setDoc(ref(user("new"),"users/new"),profile("new","volunteer",{email:"other@example.org"})));
+  await assertSucceeds(updateDoc(ref(user("admin"),"settings/org"),{contact:"office@example.org"}));
+  await assertFails(updateDoc(ref(user("admin"),"settings/org"),{contact:"no email"}));
   await assertSucceeds(updateDoc(ref(user("volunteer"),"users/volunteer"),{name:"María O’Connor"}));
   await assertFails(updateDoc(ref(user("volunteer"),"users/volunteer"),{phone:["555-123-4567"]}));
   await assertFails(updateDoc(ref(user("volunteer"),"users/volunteer"),{name:"x".repeat(81)}));
@@ -145,6 +150,9 @@ test("event queries enforce club membership and event writes preserve ownership 
   await assertFails(getDocs(collection(org,"events")));
   await assertFails(setDoc(ref(user("pending"),"events/90"),venue(90,{postedBy:"pending"})));
   await assertFails(updateDoc(ref(org,"events/10"),{postedBy:"other"}));
+  await assertFails(updateDoc(ref(org,"events/14"),{date:future}));
+  await assertFails(updateDoc(ref(org,"events/10"),{date:"2000-01-01"}));
+  await assertSucceeds(updateDoc(ref(org,"events/10"),{title:"River cleanup"}));
   await assertFails(updateDoc(ref(org,"events/10"),{slots:201}));
   await assertFails(updateDoc(ref(org,"events/10"),{start:"25:00"}));
   await assertSucceeds(setDoc(ref(org,"events/90"),venue(90,{category:"Other",location:"West footbridge",zip:""})));
@@ -164,6 +172,7 @@ test("registrations are private, self-service writes use the function, and manag
   await assertFails(updateDoc(ref(vol,"regs/10_volunteer"),{status:"cancelled"}));
   await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{userId:"other"}));
   await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{status:"attended",hours:2}));
+  await assertSucceeds(updateDoc(ref(org,"regs/10_volunteer"),{status:"cancelled",hours:0}));
   await assertSucceeds(setDoc(ref(org,"regs/12_volunteer"),registration(12,"volunteer","attended",2)));
   await assertFails(updateDoc(ref(org,"regs/12_volunteer"),{hours:25}));
   await assertSucceeds(updateDoc(ref(org,"regs/12_volunteer"),{hours:1.5}));

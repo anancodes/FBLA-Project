@@ -32,11 +32,11 @@ VolunteerHub connects nonprofit opportunity discovery and event attendance with 
 
 ## Operating Context
 
-- Volunteers search open shifts, inspect practical details, and sign up. My schedule shows confirmed shifts in a list or calendar, waitlist status, and the full shift history.
+- Volunteers search open shifts, inspect practical details, and sign up. My schedule shows confirmed shifts in a list or calendar, waitlist status, and the last three shifts.
 - Coordinators create and edit events, manage capacity, check people in, communicate through announcements, and export or print records and reports.
 - Students join clubs using join codes. Club managers set term requirements, organize club events, review outside-service claims, and manage officers and members.
 - Live accounts and shared records use Firebase Authentication and Firestore when configured. Demo mode uses fictional sample records saved in the browser and remains available for demonstrations and local testing.
-- Organization settings supply the deployment's name, home ZIP code, description, and volunteer waiver. The sample organization is not a confirmed customer or deployment.
+- Organization settings supply the deployment's name, home ZIP code and description. The sample organization is not a confirmed customer or deployment.
 
 ## Capabilities and Constraints
 
@@ -47,12 +47,12 @@ VolunteerHub connects nonprofit opportunity discovery and event attendance with 
 - Opportunity search uses text, cause, and optional nearby filters. Results include open shifts from verified organizers and exclude existing sign-ups, waitlist entries, and known schedule conflicts.
 - Service records include attended event hours and approved outside-service logs. Club progress uses the club's hour requirement and term dates; pending logs are displayed separately.
 - Verified coordinators, site administrators, club advisers, officers, and ordinary members have different responsibilities and access. Preserve those distinctions when changing navigation or flows.
-- Records can be exported or printed, including service certificates, rosters, and reports. On-screen totals and exported records should communicate the same underlying service activity.
+- Records can be exported or printed, including rosters, verified service and member hour totals. On-screen totals and exported records should communicate the same underlying service activity.
 
 ### Confirmed requirements and open decisions
 
 - Keep both school and nonprofit workflows usable as the product evolves.
-- Account creation must allow users to skip providing a location. Location-based discovery is available only after a user provides one; users who skip it can discover opportunities manually through search. The owner confirmed city or town, with state-based suggestions, instead of ZIP-only input. City-center distances are approximate; no street address or device geolocation is collected.
+- A ZIP code is optional during account creation. Search accepts a temporary ZIP and can also use the one saved in Profile. Five-digit strings preserve leading zeros. Distances are approximate. The site collects no device geolocation.
 - Preserve the current framework and design system during scoped UI changes. A request for initialization is not a redesign.
 - Overall service goals show numeric progress and use the red-to-green progress scale. Club progress uses a neutral accent and gives hours awaiting approval their own section.
 - Real-world use is the confirmed goal. This initialization records that intent; it does not verify a production Firebase deployment, security posture, or launch readiness.

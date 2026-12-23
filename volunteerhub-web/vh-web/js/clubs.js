@@ -19,7 +19,7 @@ const membershipsOf = uid => state.memberships.filter(m => m.userId === uid);
 const clubsOf = uid => membershipsOf(uid).map(m => clubById(m.clubId)).filter(Boolean);
 const clubMembers = clubId => state.memberships.filter(m => m.clubId === clubId);
 const MANAGER_ROLES = ["officer", "adviser"];
-const CLUB_LIMIT = 5;
+const CLUB_LIMIT = 4;
 const canCreateClub = u => !!u && !u.guest;
 const clubsCreatedBy = u => state.clubs.filter(club => club.createdBy === u.id && !club.archived);
 function createClubButton(u){
@@ -173,7 +173,7 @@ function saveClub(form, trigger, draftId){
   const u = currentUser(), isNew = !id, goalOnly = form.id === "clubGoalForm";
   if (id && !old) return confirmationError(trigger,"This club is unavailable.");
   if (isNew && (!canCreateClub(u) || clubsCreatedBy(u).length >= CLUB_LIMIT)){
-    return confirmationError(trigger,"You can have up to five active clubs you created.");
+    return confirmationError(trigger,"You can have up to four active clubs you created.");
   }
   const hours = d.reqHours === "" ? 0 : Number(d.reqHours);
   if (goalOnly){
@@ -208,7 +208,7 @@ function saveClub(form, trigger, draftId){
   if (isNew && !trigger){
     const id = DB.newId("clubs");
     return openConfirmation({title:"Create this club?",subject:club.name,key:"create-club",label:"Create club",
-      detail:`${club.visibility === "public" ? "Public events can appear in Opportunities." : "Private events are shared with members and people with the event link."} This uses one of your five active club slots.`,
+      detail:`${club.visibility === "public" ? "Public events can appear in Opportunities." : "Private events are shared with members and people with the event link."} This uses one of your four active club slots.`,
       opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button,id));
   }
   if (goalOnly && !trigger) return openConfirmation({title:"Update this hour goal?",subject:old.name,key:"edit-club",
@@ -265,7 +265,7 @@ function confirmMembershipChange(mode,id,opener){
   openConfirmation({
     title:leaving ? "Leave this club?" : "Remove this member?",
     subject:leaving ? club.name : membership.name,
-    detail:leaving ? "Club discussions will disappear from your account." : `${membership.name} will lose access to ${club.name}'s club discussions and member-only listings.`,
+    detail:leaving ? "Club announcements will disappear from your account." : `${membership.name} will lose access to ${club.name}'s club announcements and member-only listings.`,
     label:leaving ? "Leave club" : "Remove member", key:`membership:${id}`,opener,compact:true,
   }, trigger => {
     const done = () => {
@@ -286,7 +286,7 @@ function confirmArchiveClub(id,opener){
   openConfirmation({
     title:`${verb} this club?`,subject:club.name,key:`archive-club:${id}`,label:`${verb} club`,opener,
     detail:archived ? "This hides new sign-ups, invitations, and public listings for the club. Existing records stay available. An active club slot opens up."
-      : "This uses one of your five active club slots and reopens the club to members.",
+      : "This uses one of your four active club slots and reopens the club to members.",
   }, trigger => {
     const done = () => { club.archived = archived; save(); render(); toast(`Club ${archived ? "archived" : "restored"}.`); };
     if (!archived && clubsCreatedBy(user).length >= CLUB_LIMIT && club.createdBy === user.id){

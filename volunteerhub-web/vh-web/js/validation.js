@@ -21,7 +21,7 @@ const V = {
   password: v => {
     const length = [...v].length;
     if (length > 128) return "Use no more than 128 characters.";
-    if (length < 8) return "Use at least 8 characters.";
+    if (length < 8 || !/[0-9]/.test(v) || !/[A-Z]/.test(v)) return "Use at least 8 characters, a number, and a capital letter.";
     return "";
   },
 };

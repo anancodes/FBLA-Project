@@ -125,7 +125,7 @@ function guestSaveCard(){
     <p class="muted">You're using a guest pass saved in this browser. If you clear your browser or switch devices, you can't get back in. Add an email and password to keep your shifts and hours. This is optional.</p>
     <form id="guestUpgradeForm" class="stack" novalidate>
       <div class="field"><label for="gu-email">Email</label><input id="gu-email" name="email" type="email" maxlength="254" autocomplete="email"><span class="ferr" id="e-email"></span></div>
-      <div class="field"><label for="gu-pass">Password</label><input id="gu-pass" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="gu-pass-help"><span class="muted small" id="gu-pass-help">Use 8 to 128 characters.</span><span class="ferr" id="e-password"></span></div>
+      <div class="field"><label for="gu-pass">Password</label><input id="gu-pass" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="gu-pass-help"><span class="muted small" id="gu-pass-help">At least 8 characters, a number, and a capital letter.</span><span class="ferr" id="e-password"></span></div>
       <div class="field"><label for="gu-pass2">Confirm password</label><input id="gu-pass2" name="confirm" type="password" autocomplete="new-password" maxlength="128"><span class="ferr" id="e-confirm"></span></div>
       <div class="row"><button class="btn" type="submit">Save my hours</button></div>
     </form>
@@ -170,7 +170,7 @@ function localEventInvite(invite){
     : invite.legacyKind === "organization" ? data.invites.some(i => i.code === invite.code && i.active && !event?.clubId)
     : link && !link.revoked;
   if (!event || eventHasEnded(event) || club?.archived || !valid) throw {workspaceMessage:"This event link is no longer available."};
-  return {data,event,waiver:data.org.waiver};
+  return {data,event};
 }
 async function loadGuestEvent(){
   const invite = ui.invite;
@@ -179,7 +179,7 @@ async function loadGuestEvent(){
   try {
     const result = await (localInvitation(invite) ? localEventInvite(invite) :
       Cloud.workspace("eventPreview",inviteInput(invite),{publicAccess:true}));
-    if (ui.invite === invite) ui.eventGuest = {event:result.event,waiver:result.waiver};
+    if (ui.invite === invite) ui.eventGuest = {event:result.event};
   } catch(error){
     if (ui.invite === invite) ui.eventGuest = {error:Cloud.friendly(error)};
   }
@@ -202,7 +202,6 @@ function eventGuestView(){
   const event = entry.event;
   if (!event) return invitePage(`<h1>Event sign-up</h1><p role="status">${entry.loading ? "Loading the event…" : esc(entry.error)}</p>`);
   const u = currentUser(), signed = u && !u.guest && !ui.invite.sample && !Cloud.previewProfile;
-  const needsWaiver = !signed || !u.waiverAt;
   return invitePage(`<div><h1>${esc(event.title)}</h1><p class="shift-when">${fmtDate(event.date,{weekday:"long",month:"long",day:"numeric"})} <span>${timeRange(event)}</span></p>
     <p>${esc(event.location)}</p>${event.desc ? `<p class="shift-description">${esc(event.desc)}</p>` : ""}
     ${shiftAgeRequirements(event)}
@@ -214,8 +213,6 @@ function eventGuestView(){
       <div class="field"><label for="eg-name">Full name</label><input id="eg-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span id="e-name" class="ferr"></span></div>
       <div class="field"><label for="eg-email">Email</label><input id="eg-email" name="email" autocomplete="email" type="email" maxlength="254" required aria-describedby="eg-contact e-email"><small id="eg-contact" class="muted">Used by the organizer to contact you about the event.</small><span id="e-email" class="ferr"></span></div>`}
       ${signupComments("eg-comments")}
-      ${needsWaiver ? `<details class="disclosure" id="event-guest-waiver"><summary>Read the volunteer waiver</summary><div class="waiver-text">${esc(entry.waiver || DEFAULT_WAIVER)}</div></details>
-        <div class="field"><label class="toggle-inline"><input id="eg-waiver" name="waiver" type="checkbox" required aria-describedby="e-waiver"> I agree to the volunteer waiver.</label><span id="e-waiver" class="ferr"></span></div>` : ""}
       <p class="formerr" id="event-guest-error" role="alert"></p>
       <button class="btn" type="submit">${(event.registeredCount ?? 0) >= event.slots ? "Join waitlist" : "Sign up for event"}</button>
     </form>`);
@@ -224,10 +221,10 @@ function saveEventGuest(form){
   const invite = ui.invite, entry = ui.eventGuest;
   if (!invite?.code || !entry?.event) return;
   const payload = new FormData(form), name = String(payload.get("name") || "").trim(), email = String(payload.get("email") || "").trim().toLowerCase();
-  const comments = String(payload.get("comments") || "").trim(), waiver = payload.has("waiver");
+  const comments = String(payload.get("comments") || "").trim();
   const u = currentUser(), signed = Boolean(u && !u.guest && !invite.sample && !Cloud.previewProfile);
   if (!showErrors(form,{name:signed ? "" : V.name(name),email:signed ? "" : V.email(email),
-    comments:V.text(comments,"comments",0,500,true),waiver:(!signed || !u.waiverAt) && !waiver ? "Read and accept the volunteer waiver." : ""})) return;
+    comments:V.text(comments,"comments",0,500,true)})) return;
   const done = result => {
     if (ui.invite !== invite) return;
     ui.eventGuest = {...entry,result}; render();
@@ -235,7 +232,7 @@ function saveEventGuest(form){
   };
   const failure = error => { const target = $("#event-guest-error"); if (target) target.textContent = Cloud.friendly(error); };
   if (!localInvitation(invite)) return runPending("event-guest","Saving your sign-up…",form.querySelector('[type="submit"]'),
-    () => Cloud.workspace("register",{...inviteInput(invite),name,email,comments,waiver},{publicAccess:!signed}),done,failure);
+    () => Cloud.workspace("register",{...inviteInput(invite),name,email,comments},{publicAccess:!signed}),done,failure);
   try {
     const {event,data} = localEventInvite(invite);
     const existing = data.regs.find(r => r.eventId === event.id && (signed ? r.userId === u.id : r.guestEmail === email) && r.status !== "cancelled");
@@ -245,7 +242,7 @@ function saveEventGuest(form){
     const status = existing?.status || (booked < event.slots ? "registered" : "waitlist");
     if (!existing){
       data.regs.push({id:nid(data.regs),eventId:event.id,userId:signed ? u.id : "guest_" + workspaceCode(),status,hours:0,
-        comments,linked:true,...(signed ? {} : {guestName:name,guestEmail:email,waiverAt:new Date().toISOString()})});
+        comments,linked:true,...(signed ? {} : {guestName:name,guestEmail:email})});
       if (invite.sample) localStorage.setItem(DEMO_KEY,JSON.stringify(data));
       else save();
     }

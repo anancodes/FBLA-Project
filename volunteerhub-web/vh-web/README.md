@@ -4,15 +4,13 @@
 
 A website that helps nonprofits recruit, organize, and manage volunteers, built for the FBLA Coding & Programming 2026–27 topic, *Serving the Community: Nonprofit Volunteer Management*.
 
-VolunteerHub includes club hour alerts, an email preview, a monthly service breakdown and an optional outside-service filter in Reports. [Competition evaluation](../../docs/FBLA-REVIEW.md) · [Connecting Gmail and enabling clubs](../../docs/GMAIL-ALERTS.md)
+VolunteerHub includes club hour alerts, an email preview, a monthly service breakdown and member hour verification. [Competition evaluation](../../docs/FBLA-REVIEW.md) · [Connecting Gmail and enabling clubs](../../docs/GMAIL-ALERTS.md)
 
 ## Accounts
 
-Choose **Create an account**, enter an email and password, and select **Volunteer** or **Coordinator**. Returning members sign in with the same email and password. Firebase Authentication manages credentials. Each Firestore `users/{uid}` profile stores the selected role and name.
+Choose **Create an account** and use a password with at least eight characters, a number and a capital letter. Verify your email to access shared records. The same account supports volunteering and club administration. A site administrator approves organization-wide publishing.
 
-The first workspace shows role-specific examples. Use **Send verification email**, open the email link, then select **Check verification** to access shared records. Coordinators need administrator approval before managing volunteers. Illustrative hours stay out of personal totals and email alerts.
-
-Volunteers don't need an account. A verified coordinator shares a guest link or QR code (People & clubs → Invite, an event's **Share** button, or a club's **Share join link**). Guests enter their name, accept the waiver, and sign up for shifts. Their guest pass is saved in that browser, and they can add an email from Profile to keep their hours on other devices.
+For a one-time event booking, guests follow the organizer's event link or QR code and provide a name and contact email. This adds them to that roster without creating a club membership.
 
 ## How to run
 
@@ -20,23 +18,19 @@ From the repository root, run `python -m http.server 4173 --directory volunteerh
 
 ## Features
 
-**Volunteers:** search eligible open shifts by event, place or cause. A saved city enables approximate nearby filtering. Open a shift for practical details or to report a concern. My schedule has list and calendar views, a full history and waitlist status. My hours shows verified service with a downloadable CSV. Inbox carries shift changes, announcements and club approval updates.
+**Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Coordinators:** program overview, create/edit/delete events (list or calendar), waitlists that fill automatically when spots open, check-in (present, no-show, walk-ins) with roster download and print, volunteer directory with reliability and certificates, reports filtered by dates, cause, and volunteer and grouped by volunteer, event, month, or cause, with CSV download, copy, and print, announcements to everyone or to one event's volunteers, and a review list for concerns volunteers report.
+**Schedule & Hours** has two tabs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
 
-**Trust and safety:** Opportunities shows eligible shifts from verified organizers or clubs. Organizer contact, access details and the way to report a concern are available from the shift.
+**Clubs** is the member workspace. Join with a code, log outside service and see progress for each membership.
 
-**Settings:** coordinators enter their organization's name, home ZIP code, and description, and they appear across the whole site, so any nonprofit can use it as its own.
+**Admin** shows managed clubs and join codes. Each account can create four active clubs. Helping with another club does not use a slot. Event management groups upcoming and past events by club and opens rosters in a dialog. Members shows service totals and approvals. Managers cannot approve their own claims.
 
-**School clubs:** each club (for example HOSA or NHS) has a join code, an adviser, and student officers. Members earn hours at club events, which count automatically at check-in, and by logging outside service with a supervisor's contact for an officer to approve. Each club sets an hour requirement for the term. Members see approved progress and hours waiting for approval. Officers can review claims and export member records. Club events are visible only to members. Officers can't approve their own hours.
+**Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
 
-**Guest links and QR codes:** coordinators share a guest link and QR code from People & clubs → Invite, a single event from its Share button, or a club from Share join link. Volunteers who open the link enter their name, accept the waiver and start signing up. No account is needed. Event links open that event; club links also make the guest a member. A new link turns the old one off.
+**Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
 
-**Site admins:** verify new organizers on the Organizers screen, which includes a checklist for confirming they're real.
-
-**More for coordinators:** copy an event to the next week or repeat it weekly, notify everyone signed up when an event's date, time, or place changes or it's cancelled, copy a roster's email addresses, and see volunteers' emergency contacts.
-
-**Everyone:** Light, Dark, or Auto theme, guided tour on first login (replay from Help), help page and FAQ, adjustable text size, high-contrast mode, dark mode, full keyboard support.
+Advisers can set a term threshold in **Admin → My clubs** and preview alerts under **Admin → Members**. Site administrators connect the sending mailbox in **Settings**.
 
 ## Project structure
 
@@ -60,7 +54,7 @@ From the repository root, run `python -m http.server 4173 --directory volunteerh
 | `js/views/auth.js` | Login and create-account screens |
 | `js/views/landing.js` | Public landing, public links and demo entry points |
 | `js/views/volunteer.js` | Volunteer screens |
-| `js/views/coordinator.js` | Coordinator screens and report calculations |
+| `js/views/coordinator.js` | Event management, roster and volunteer directory |
 | `js/views/help.js` | Help screen |
 | `js/views/settings.js` | Organization settings (name, home ZIP, description) |
 | `js/clubs.js` | Club logic: join codes, hour requirements and progress, logging and approving hours |

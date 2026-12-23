@@ -26,7 +26,7 @@ function operationKey(button){
   }
   const {act, id} = button.dataset;
   if (act === "checkVerification" || act === "resendVerification") return "verify-email";
-  if (act === "mark" || act === "allPresent") return `attendance:${ui.ciEvent}`;
+  if (act === "mark" || act === "removeRegistration" || act === "allPresent") return `attendance:${ui.ciEvent}`;
   if (act === "signup" || act === "waitlist") return `shift:${id}`;
   if (act === "deleteEvent") return `event:${id}`;
   if (act === "cancelShift"){

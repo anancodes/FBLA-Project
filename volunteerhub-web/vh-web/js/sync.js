@@ -118,15 +118,14 @@ function requiredFeeds(view, role){
   if (clubHoursRoute(view)) return service;
   switch (view){
     case "dashboard": return [...service,"clubHours"];
-    case "overview": return [...service,"users","clubHours","concerns","rosters"];
     case "find": case "shifts": return schedule;
-    case "events": case "checkin": return [...schedule,"rosters"];
+    case "events": return [...schedule,"clubs","clubMembers","rosters"];
     case "hours": return service;
-    case "reports": return [...service,"users","clubHours","rosters"];
+    case "members": return [...service,...directory,"clubHours","rosters"];
     case "clubs": return service;
-    case "manage": return [...service,"clubMembers","clubHours","rosters"];
-    case "volunteers": return directory;
+    case "manage": return ["clubs","memberships","clubMembers","concerns"];
     case "organizers": return ["users"];
+    case "updates": return ["clubs","memberships",...requiredFeeds("news",role)];
     case "news": return role === "coordinator" || DB.isVerifiedCoordinator()
       ? ["announcements","targetedAnnouncements","events","regs","users","notices","rosters"]
       : ["announcements","targetedAnnouncements","notices"];

@@ -310,22 +310,6 @@ kbd{font-family:var(--f-mono);font-size:.78rem;border:1px solid var(--line-stron
 .tour p{color:var(--muted);font-size:.9rem}
 .rail button.tour-hl{box-shadow:inset 0 0 0 1px var(--accent)}
 
-/* ===== Service certificate ===== */
-.cert{border:1px solid var(--line-strong);outline:1px solid var(--line-strong);outline-offset:-8px;border-radius:2px;padding:44px 36px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--surface)}
-.cert-top{display:flex;align-items:center;gap:10px;font-weight:600;font-size:.92rem}
-.cert-kicker{font-size:.78rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-top:10px}
-.cert-presented{color:var(--muted);font-size:.9rem;margin-top:8px}
-.cert-name{font-size:2rem;font-weight:600;letter-spacing:-.02em;border-bottom:1px solid var(--ink);padding:0 18px 6px;line-height:1.15}
-.cert-body{max-width:46ch;line-height:1.6}
-.cert-break{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;font-size:.86rem;color:var(--muted)}
-.cert-break b{color:var(--ink)}
-.cert-sign{display:flex;gap:40px;justify-content:center;flex-wrap:wrap;margin-top:24px;font-weight:500}
-.cert-sign > div{display:flex;flex-direction:column;align-items:center;min-width:180px}
-.cert-line{display:block;width:100%;border-top:1px solid var(--ink);margin-bottom:6px}
-.cert-sign small{color:var(--muted);font-weight:400;font-size:.76rem}
-.cert-no{font-family:var(--f-mono);font-size:.7rem;color:var(--faint);margin-top:12px}
-@media (max-width:520px){ .cert{padding:28px 16px} .cert-name{font-size:1.5rem} }
-
 /* ===== Event details pop-up and trust ===== */
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;border-top:1px solid var(--line);padding-top:14px}
 .facts h3{font-size:.9rem}
@@ -339,7 +323,6 @@ kbd{font-family:var(--f-mono);font-size:.78rem;border:1px solid var(--line-stron
 .trust.warn b .icon{color:var(--warn)}
 .going{border-top:1px solid var(--line);padding-top:12px}
 .popup-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}
-.waiver-text{background:var(--surface-2);border-radius:8px;padding:16px;line-height:1.7;max-height:55vh;overflow:auto;font-size:.92rem}
 
 /* ===== Clubs ===== */
 .club-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}

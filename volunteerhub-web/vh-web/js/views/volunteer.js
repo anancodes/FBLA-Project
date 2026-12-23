@@ -1,8 +1,3 @@
-/*
- * Volunteer screens: compact Home, explicit search with optional city-level
- * discovery, expandable service history, Hours & clubs, and Profile.
- * Certificates remain available from the coordinator directory.
- */
 "use strict";
 
 // One compact event row: date chip, title, time and place, plus something on the right.
@@ -41,18 +36,18 @@ function volunteerEventPopup(e, u){
   const r = myReg(u.id, e.id), upcoming = !eventHasEnded(e) && !["attended","no-show"].includes(r?.status);
   const registered = upcoming && r?.status === "registered";
   const action = registered ? shiftCancellationButton(r,"secondary") : upcoming ? signupControl(e, u) : "";
-  const place = venueOf(e), address = eventHasLocation(e) ? addressOf(e) : "", organizer = posterOf(e);
+  const place = venueOf(e), address = eventHasLocation(e) ? addressOf(e) : "", organizer = posterOf(e), contact = eventEmail(e);
   const origin = searchOrigin();
   return `<div class="spread"><h2>${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>
     <div class="shift-when"><time datetime="${esc(e.date)}">${fmtDate(e.date, {weekday:"long", month:"long", day:"numeric", year:"numeric"})}</time><span>${timeRange(e)}</span></div>
     <div><p class="shift-place">${esc(e.location)}</p>${address ? `<p class="muted">${esc(address)}</p>` : ""}
-      ${origin && eventHasLocation(e) ? `<p class="muted small">${fmtMiles(milesTo(e, origin))} from ${esc(placeName(origin))}</p>` : ""}</div>
+      ${origin && eventHasLocation(e) ? `<p class="muted small">${fmtMiles(milesTo(e, origin))} from ${esc(origin.zip)}</p>` : ""}</div>
     ${e.desc ? `<p class="shift-description">${esc(e.desc)}</p>` : ""}
     ${isVerified(e) ? "" : trustBox(e)}
-    ${e.minAge || e.bring || e.wear ? `<div class="section">${e.minAge ? `<p><b>Minimum age:</b> ${e.minAge}${e.minAge < 18 ? ". Under 18 needs a parent or guardian signature at check-in." : ""}</p>` : ""}${e.bring ? `<p><b>Bring:</b> ${esc(e.bring)}</p>` : ""}${e.wear ? `<p><b>Wear:</b> ${esc(e.wear)}</p>` : ""}</div>` : ""}
+    ${e.minAge || e.bring || e.wear ? `<div class="section">${e.minAge ? `<p><b>Minimum age:</b> ${e.minAge}</p>` : ""}${e.bring ? `<p><b>Bring:</b> ${esc(e.bring)}</p>` : ""}${e.wear ? `<p><b>Wear:</b> ${esc(e.wear)}</p>` : ""}</div>` : ""}
     <details class="disclosure event-details"><summary>Organizer and access details</summary>
       <p>${esc(organizer.name)}${organizer.org ? `, ${esc(organizer.org)}` : ""}${isVerified(e) ? " (verified organizer)" : ""}</p>
-      ${organizer.email ? `<p>${esc(organizer.email)}</p>` : ""}${organizer.phone ? `<p>${esc(organizer.phone)}</p>` : ""}
+      ${contact ? `<p>${emailLink(contact)}</p>` : ""}${organizer.phone ? `<p>${esc(organizer.phone)}</p>` : ""}
       ${place.parking ? `<p><b>Parking:</b> ${esc(place.parking)}</p>` : ""}${place.access ? `<p><b>Accessibility:</b> ${esc(place.access)}</p>` : ""}
       ${e.skills.length ? `<p><b>Helpful skills:</b> ${esc(e.skills.join(", "))}</p>` : ""}
       <button class="linkbtn small" data-act="concern" data-id="${esc(e.id)}">Report a concern</button>
@@ -77,9 +72,8 @@ function concernForm(e){
 }
 
 function vFind(u){
-  const f = ui.find, q = f.q.trim().toLowerCase(), saved = userLocation(u), origin = searchOrigin();
+  const f = ui.find, q = f.q.trim().toLowerCase(), origin = searchOrigin();
   const missing = DB.live ? Sync.outstanding([...requiredFeeds("find"),"organizers"]) : [];
-  const canShow = !!saved || !!q || f.cat !== "all";
   let list = state.events.filter(e => canSignUpFor(e, u)).sort(byDate);
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
   if (q) list = list.filter(e => [e.title, e.category, e.location, e.desc, eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
@@ -95,14 +89,14 @@ function vFind(u){
       <div class="field"><label for="f-cat">Cause</label><select id="f-cat" name="cat"><option value="all">All causes</option>${CATS.map(c => `<option ${f.cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
       <button class="btn" type="submit">Search</button>
     </div>
-    ${saved ? `<details class="disclosure location-filters" id="nearby-filters"><summary>Location filters<span class="muted">${esc(placeName(origin || saved))}${f.radius === "any" ? ", any distance" : `, within ${f.radius} miles`}</span></summary>
-      <div class="grid2">${cityField("f-location", placeName(origin || saved), "Search near")}<div class="field"><label for="f-radius">Distance from city center</label><select id="f-radius" name="radius">${[["5","Within about 5 miles"],["10","Within about 10 miles"],["25","Within about 25 miles"],["50","Within about 50 miles"],["any","Any distance"]].map(([v,l]) => `<option value="${v}" ${f.radius === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-    </details>` : `<p class="muted small">Add a city or town in your <a href="#profile" data-act="nav" data-v="profile">profile</a> to search nearby.</p>`}
+    <details class="disclosure location-filters" id="nearby-filters"><summary>Search near<span class="muted">${origin ? esc(origin.zip) + (f.radius === "any" ? ", any distance" : `, within ${f.radius} miles`) : "All locations"}</span></summary>
+      <div class="grid2">${zipField("f-location",origin?.zip,"Search near ZIP code")}<div class="field"><label for="f-radius">Distance from ZIP code</label><select id="f-radius" name="radius">${[["5","Within about 5 miles"],["10","Within about 10 miles"],["25","Within about 25 miles"],["50","Within about 50 miles"],["any","Any distance"]].map(([v,l]) => `<option value="${v}" ${f.radius === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+    </details>
   </form>
-  ${missing.length ? feedFeedback(missing) : canShow ? `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
+  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
     ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
     ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u))).join("")}</ul>` : `<p class="empty">No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.</p>`}</section>`
-    : `<p class="muted">Search for an event, a place, or choose a cause to see available shifts.</p>`}`;
+  } `;
 }
 
 function vShifts(u){
@@ -119,35 +113,13 @@ function vShifts(u){
       : `<ol id="upcoming-shifts" class="shift-list">${up.map(({r,e}) => shiftRow(e,shiftCancellationButton(r))).join("")}</ol>`}
   </section>
   ${wait.length ? `<section class="section"><h2>Waitlist</h2><ul class="shift-list">${wait.map(({r,e}) => shiftRow(e,shiftCancellationButton(r),`<span class="small muted">${waitlistPosition(r) ? "#" + waitlistPosition(r) + " in line" : "Waiting for a spot"}</span>`)).join("")}</ul></section>` : ""}
-  <section class="section" aria-labelledby="past-shifts-title"><h2 id="past-shifts-title">Past Events</h2>
-    ${past.length ? `<details class="disclosure history-disclosure" id="schedule-history"><summary>View all ${past.length} past ${past.length === 1 ? "shift" : "shifts"}</summary>
-      <ol class="shift-list">${past.map(({r,e}) => shiftRow(e,"",`<span class="small muted">${status[r.status] || ""}</span>`)).join("")}</ol></details>`
+  <section class="section" aria-labelledby="past-shifts-title"><h2 id="past-shifts-title">Recent shifts</h2>
+    ${past.length ? `<ol class="shift-list">${past.slice(0,3).map(({r,e}) => shiftRow(e,"",`<span class="small muted">${status[r.status] || ""}</span>`)).join("")}</ol>`
       : `<p class="muted">No past shifts yet.</p>`}</section>`;
 }
 
-// Verified-hours certificate for one volunteer, shown in a printable pop-up.
-// Approved outside service, shaped like event sign-ups so hours lists and certificates can include it.
 const outsideRows = uid => state.hourLogs.filter(l => l.userId === uid && l.status === "approved")
   .map(l => ({r:{hours:l.hours}, e:{date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
-
-function certificate(u){
-  const rs = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r, e:eventById(r.eventId)})).concat(outsideRows(u.id)).sort((a, b) => byDate(a.e, b.e));
-  const total = sum(rs.map(x => x.r.hours));
-  const byCat = [...CATS, "Outside service"].map(c => ({c, h:sum(rs.filter(x => x.e.category === c).map(x => x.r.hours))})).filter(x => x.h > 0);
-  const range = rs.length ? `${fmtDate(rs[0].e.date, {month:"long", day:"numeric", year:"numeric"})} through ${fmtDate(rs[rs.length - 1].e.date, {month:"long", day:"numeric", year:"numeric"})}` : "";
-  const certNo = `${orgCode()}-${new Date().getFullYear()}-${String(u.id).padStart(4, "0")}`;
-  return `<div class="spread no-print"><h2>Service certificate</h2><div class="row"><button class="btn" data-act="printCert">Print certificate</button><button class="btn secondary" data-act="close">Close</button></div></div>
-  <div class="cert">
-    <div class="cert-top">${LOGO}<span>${esc(state.org.name)}</span></div>
-    <p class="cert-kicker">Certificate of Volunteer Service</p>
-    <p class="cert-presented">This certifies that</p>
-    <p class="cert-name">${esc(u.name)}</p>
-    ${rs.length ? `<p class="cert-body">completed <b>${fmtH(total)} hours</b> of verified volunteer service with ${esc(state.org.name)} across <b>${rs.length} ${rs.length === 1 ? "event" : "events"}</b>, from ${range}.</p>
-    <div class="cert-break">${byCat.map(x => `<span><b>${fmtH(x.h)}</b> hrs ${esc(x.c)}</span>`).join("")}</div>` : `<p class="cert-body">has no verified volunteer hours yet.</p>`}
-    <div class="cert-sign"><div><span class="cert-line"></span>${esc(coordinatorName())}<small>Volunteer Coordinator</small></div><div><span class="cert-line"></span>${fmtDate(TODAY, {month:"long", day:"numeric", year:"numeric"})}<small>Date issued</small></div></div>
-    <p class="cert-no">Certificate no. ${certNo} · Hours verified through check-in records</p>
-  </div>`;
-}
 
 function serviceLedger(rows){
   return `<ol class="service-preview service-ledger">${rows.map(({r,e}) => `<li>
@@ -191,7 +163,7 @@ function vHours(u){
 }
 
 function vProfile(u){
-  return `<div class="head"><div><h1>Profile</h1><p class="muted">Your skills help us suggest shifts. Share a city or town to find opportunities nearby.</p></div></div>
+  return `<div class="head"><div><h1>Profile</h1><p class="muted">Save a ZIP code to see nearby opportunities first.</p></div></div>
   ${u.guest ? guestSaveCard() : (!DB.isVerifiedCoordinator(u) ? `<section class="section"><h2>Organization events</h2>
     ${isOrganizationOrganizer(u) ? '<p class="muted">Your request is awaiting administrator approval.</p>'
     : '<p class="muted">Request administrator approval to publish events outside your clubs.</p><button class="btn secondary" type="button" data-act="requestOrganizer">Request organizer access</button>'}</section>` : "")}
@@ -201,7 +173,7 @@ function vProfile(u){
       <div class="field"><label for="p-email">Email</label><input id="p-email" value="${esc(u.guest ? "None (guest pass)" : u.email)}" disabled><span class="muted small">${u.guest ? "Add an email above to keep your hours on any device." : "Contact a coordinator to change your email."}</span></div>
       <div class="field"><label for="p-phone">Phone</label><input id="p-phone" name="phone" maxlength="30" value="${esc(u.phone)}"><span class="ferr" id="e-phone"></span></div>
       <div class="field"><label for="p-emergency">Emergency contact <span class="muted">(optional)</span></label><input id="p-emergency" name="emergency" maxlength="100" value="${esc(u.emergency || "")}" placeholder="Name and phone, e.g. Ana Chen 555-201-3344"><span class="muted small">Only verified coordinators can see this.</span><span class="ferr" id="e-emergency"></span></div>
-      ${cityField("p-location", placeName(userLocation(u)))}
+      ${zipField("p-location", u.zip || "")}
     </div>
     <div class="field"><span class="lbl">Skills</span><div class="checks">${SKILLS.map(s => `<label class="check"><input type="checkbox" name="skills" value="${s}" ${u.skills.includes(s) ? "checked" : ""}> ${s}</label>`).join("")}</div></div>
     <div class="field"><span class="lbl">Availability</span><div class="checks">${AVAIL.map(s => `<label class="check"><input type="checkbox" name="availability" value="${s}" ${u.availability.includes(s) ? "checked" : ""}> ${s}</label>`).join("")}</div></div>
@@ -209,7 +181,7 @@ function vProfile(u){
   </form>
   <section class="card stack" style="max-width:720px">
     <h2>Privacy and your account</h2>
-    <p class="muted">${u.waiverAt ? `You accepted the <button class="linkbtn" data-act="waiver">volunteer waiver</button> on ${new Date(u.waiverAt).toLocaleDateString("en-US", {month:"long", day:"numeric", year:"numeric"})}. ` : `Read the <button class="linkbtn" data-act="waiver">volunteer waiver</button>. `}Your phone, saved city or town, and emergency contact are only shown to you and verified coordinators.</p>
+    <p class="muted">Your phone, saved ZIP code, and emergency contact are only shown to you and verified coordinators.</p>
     <div class="row">${!isOrganizationOrganizer(u) && !u.admin ? armBtn("delacct:me", u.guest ? "Delete my guest profile" : "Delete my account", "Yes, delete it permanently") : ""}</div>
     <p class="muted small">This cancels your upcoming shifts and removes your profile. Hours you've already served stay in the organization's records.</p>
   </section>`;

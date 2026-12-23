@@ -1,8 +1,8 @@
 /*
  * views/clubs.js
- * "My clubs" for members: join with a code, see progress toward each club's hour
+ * Clubs for members: join with a code, see progress toward each club's hour
  * requirement, and log outside service for approval.
- * "Manage clubs" for advisers, officers, and site admins: approve hours, track every
+ * Admin for advisers, officers, and site admins: approve hours, track every
  * member's progress, run club events, manage officers, and share the join code.
  */
 "use strict";
@@ -24,33 +24,26 @@ function vMyClubs(u){
     <div class="field grow"><label for="jc-code">Club join code</label><input id="jc-code" name="code" maxlength="20" placeholder="e.g. HOSA-7K2PQM" autocomplete="off" aria-describedby="e-code"><span class="ferr" id="e-code"></span></div>
     <button class="btn" type="submit">Join club</button>
   </form>`;
-  const claim = u.guest || Cloud.previewProfile ? "" : `<details class="disclosure" id="claim-coordinator"><summary>Use a coordinator invitation code</summary>
-    <form id="claimCoordinatorForm" class="filters join-club-form" novalidate>
-    <div class="field grow"><label for="claim-coordinator-code">Coordinator invitation code</label>
-    <input id="claim-coordinator-code" name="code" maxlength="48" autocomplete="off" required aria-describedby="coordinator-error-code"><span class="ferr" id="coordinator-error-code"></span></div>
-    <button class="btn" type="submit">Accept invitation</button>
-    </form></details>`;
-  return `<header class="head"><h1>Memberships</h1><div class="row">${mine.length ? '<button class="btn secondary" data-act="logHours">Log outside hours</button>' : ""}${createClubButton(u)}</div></header>
+  return `<header class="head"><h1>Memberships</h1><div class="row">${mine.length ? '<button class="btn secondary" data-act="logHours">Log outside hours</button>' : ""}</div></header>
   ${mine.length ? `<section class="club-grid" aria-label="Your clubs">${mine.map(({m,c}) => {
     const role = {member:"Member",officer:"Officer",adviser:"Adviser"}[m.role];
     return `<article class="club-entry stack">
       <div class="spread"><h2>${esc(c.name)}</h2><span class="small muted">${role}</span></div>
       ${c.about ? `<p class="muted small">${esc(c.about)}</p>` : ""}
       ${clubProgress(clubHours(c.id,u.id),c.req)}
-      ${c.contact ? `<p>Club contact <a href="mailto:${esc(c.contact)}">${esc(c.contact)}</a></p>` : ""}
-      <div class="row"><a class="btn secondary sm" href="#club-hours-${c.id}" data-act="nav" data-v="club-hours-${c.id}">View hours</a>${isClubManager(c.id,u) ? `<button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">Manage club</button>` : ""}
-      ${m.role !== "adviser" ? `<button class="btn secondary sm" data-act="membershipConfirm" data-v="leave" data-id="${esc(m.id)}" aria-haspopup="dialog">Leave club</button>` : ""}</div>
+      ${c.contact ? `<p>Club contact ${emailLink(c.contact)}</p>` : ""}
+      <div class="row"><a class="btn secondary sm" href="#club-hours-${c.id}" data-act="nav" data-v="club-hours-${c.id}">View hours</a>${m.role !== "adviser" ? `<button class="btn secondary sm" data-act="membershipConfirm" data-v="leave" data-id="${esc(m.id)}" aria-haspopup="dialog">Leave club</button>` : ""}</div>
     </article>`;
   }).join("")}</section>
-  <section class="section" aria-labelledby="waiting-hours-title"><h2 id="waiting-hours-title">Hours waiting for approval</h2>
-    ${logs.length ? `<ul class="pending-hour-list">${logs.map(l => `<li>
+  ${logs.length ? `<section class="section" aria-labelledby="waiting-hours-title"><h2 id="waiting-hours-title">Hours waiting for approval</h2>
+    <ul class="pending-hour-list">${logs.map(l => `<li>
       <div><h3>${esc(l.place)}</h3><p class="muted small">${fmtDate(l.date)}${clubById(l.clubId) ? `, ${esc(clubById(l.clubId).short)}` : ""}</p><p>${esc(l.activity)}</p></div>
       <div class="pending-hour-actions"><strong class="num">${fmtH(l.hours)} hrs</strong><button type="button" class="btn secondary sm" data-act="withdrawLog" data-id="${esc(l.id)}" aria-haspopup="dialog">Withdraw</button></div>
-    </li>`).join("")}</ul>` : '<p class="muted">No hours waiting for approval.</p>'}
-  </section>
+    </li>`).join("")}</ul>
+  </section>` : ""}
   <details class="disclosure" id="join-another-club"><summary>Join another club</summary>${join}</details>`
   : `<p class="empty">Ask a club officer for a join code.</p>${join}`}
-  ${claim}`;
+  `;
 }
 
 function vClubHours(u,id){
@@ -106,48 +99,72 @@ function clubReportRows(c, includeAdviser = false){
 function downloadClubCSV(id){
   const c = clubById(id); if (!c || !isClubManager(id)) return;
   const req = c.req;
-  const data = toCSV([[`${c.name}: member hours${req ? ` (${req.label}, ${req.hours} required)` : ""}`],[],["Member","Email","Role","Club event hours","Approved outside hours","Total","Required","Status","Pending hours"],...clubReportRows(c).map(({m,h}) => [memberName(m.userId),m.email,m.role,h.eventHours,h.approved,h.total,h.need || "",progressStatus(h,req).text,h.pending])]);
+  const data = toCSV([[`${c.name}: member hours${req ? ` (${req.label}, ${req.hours} required)` : ""}`],[],["Member","Email","Role","Club event hours","Approved outside hours","Total","Required","Status","Pending hours"],...clubReportRows(c,true).map(({m,h}) => [memberName(m.userId),m.email,m.role,h.eventHours,h.approved,h.total,h.need || "",progressStatus(h,req).text,h.pending])]);
   downloadCSV(`${c.short.toLowerCase()}-member-hours.csv`,data);
 }
-function clubManagerContent(c,u){
-  if (!isClubManager(c.id,u)) return "";
-  const req = c.req, rows = clubReportRows(c,true), code = state.clubCodes[c.id];
+function adminScope(u){
+  const clubs = managedClubs(u);
+  const choices = clubs.map(c => ({id:c.id, label:c.short, name:c.name}));
+  if (DB.isVerifiedCoordinator(u)) choices.push({id:null,label:"Organization",name:"Organization"});
+  if (!choices.some(option => option.id === ui.club)) ui.club = choices[0]?.id;
+  const picker = choices.length > 1 ? `<div class="scope-picker" role="group" aria-label="Choose a club">
+    ${choices.map(option => `<button type="button" data-act="pickClub" data-id="${option.id ?? ""}" aria-pressed="${option.id === ui.club}" title="${esc(option.name)}">${esc(option.label)}</button>`).join("")}
+    </div>` : "";
+  return {club:clubs.find(c => c.id === ui.club),picker};
+}
+
+function clubMembersView(u){
+  const {club:c,picker} = adminScope(u);
+  if (!c) return DB.isVerifiedCoordinator(u) ? picker + cVolunteers() : "";
+  const req = c.req, rows = clubReportRows(c,true);
   const pending = state.hourLogs.filter(l => l.clubId === c.id && l.status === "pending").sort((a,b) => a.date.localeCompare(b.date));
-  const evs = state.events.filter(e => e.clubId === c.id && e.date >= addDays(-30)).sort(byDate);
-  return `<div class="club-management stack">
-    ${!c.archived ? `<div class="spread"><div class="row"><span class="muted small">Join code</span><code class="joincode">${esc(code || "Loading…")}</code>${code ? `<button class="btn secondary sm" data-act="copyCode" data-v="${esc(code)}">Copy code</button>` : ""}${isAdviser(c.id,u) ? `<button type="button" class="btn secondary sm" data-act="rotateClubCode" data-id="${esc(c.id)}" aria-haspopup="dialog">New code</button>` : ""}</div>
-      <div class="row">${isAdviser(c.id,u) ? `<button class="btn secondary sm" data-act="editClub" data-id="${esc(c.id)}">Edit club</button>` : ""}<button class="btn secondary sm" data-act="newClubEvent" data-id="${esc(c.id)}">New club event</button>
-        <details class="overflow-menu club-menu"><summary class="btn secondary sm">Club actions</summary><div class="overflow-panel">
-          <button type="button" data-act="clubGoal" data-id="${c.id}" aria-haspopup="dialog">Set hour goal</button>
-          <button type="button" data-act="clubBroadcast" data-id="${c.id}">Send announcement</button>
-          <button type="button" data-act="coordinatorInvite" data-id="${c.id}" aria-haspopup="dialog">Invite coordinator</button>
-          ${(c.createdBy === u.id || u.admin) ? `<button type="button" data-act="archiveClub" data-id="${c.id}" aria-haspopup="dialog">Archive club</button>` : ""}
-        </div></details>
-      </div></div>` : (c.createdBy === u.id || u.admin) ? `<p><button type="button" class="btn secondary" data-act="archiveClub" data-id="${c.id}">Restore club</button></p>` : ""}
-    <p class="muted small">${req ? `${esc(req.hours)} hours required for ${esc(req.label)} · ${fmtDate(req.start,{month:"short",day:"numeric"})} to ${fmtDate(req.end,{month:"short",day:"numeric"})}` : "No hour requirement set."}</p>
-    ${clubAlertPanel(c,rows.filter(({m}) => m.role !== "adviser"))}
-    <section class="section"><h3>Hours waiting for approval (${pending.length})</h3>
+  return `${picker}<header class="head"><h1>${esc(c.name)}</h1></header>
+    <div class="club-management stack">
+
+    <section class="section"><h2>Hours waiting for approval (${pending.length})</h2>
       ${pending.length ? pending.map(l => `<div class="approval"><div class="stack"><strong>${esc(l.name)} · ${fmtH(l.hours)} hrs · ${fmtDate(l.date,{month:"short",day:"numeric"})}</strong><p>${esc(l.place)}: ${esc(l.activity)}</p><p class="muted small">Supervisor: ${esc(l.supervisor)} · ${esc(l.contact)}</p></div>
         <form class="row approve-actions" data-log="${esc(l.id)}" novalidate>${l.userId === u.id ? `<span class="muted small">Another officer needs to review your own hours.</span>` : `<input name="note" id="note-${esc(l.id)}" placeholder="Reason, if not approving" maxlength="160" aria-label="Reason for ${esc(l.name)}"><button type="button" class="btn secondary sm" data-act="rejectLog" data-id="${esc(l.id)}" aria-haspopup="dialog">Don't approve</button><button type="button" class="btn sm" data-act="approveLog" data-id="${esc(l.id)}" aria-haspopup="dialog">Approve</button>`}</form></div>`).join("") : `<p class="muted">Nothing waiting for review.</p>`}
     </section>
-    <details class="disclosure" id="club-members-${esc(c.id)}"><summary>Members (${rows.length})</summary>
+    <section class="section"><h2>Members (${rows.length})</h2>
       <div class="spread"><p class="muted small">Approved hours within the current club term.</p><button class="btn secondary sm" data-act="clubCsvDownload" data-id="${esc(c.id)}">Download CSV</button></div>
-      <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th>Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${esc(m.email || "")}</span></td><td>${m.role === "adviser" ? "Adviser" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div>${req ? `<small>${esc(progressStatus(h,req).text)}</small>` : ""}</td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${isAdviser(c.id,u) && m.userId !== u.id && m.role !== "adviser" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">${m.role === "officer" ? "Make member" : "Make officer"}</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
+      <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th>Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${emailLink(m.email)}</span></td><td>${m.role === "adviser" ? "Adviser" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div>${req ? `<small>${esc(progressStatus(h,req).text)}</small>` : ""}</td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${isAdviser(c.id,u) && m.userId !== u.id && m.role !== "adviser" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">${m.role === "officer" ? "Make member" : "Make officer"}</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
       ${m.userId !== u.id && m.role !== "adviser" ? `<button type="button" class="btn secondary sm" data-act="membershipConfirm" data-v="remove" data-id="${esc(m.id)}" aria-haspopup="dialog">Remove</button>` : ""}</div></td></tr>`).join("") : `<tr><td colspan="5">No members yet. Share the club's join code.</td></tr>`}</tbody></table></div>
-    </details>
-    <details class="disclosure" id="club-events-${esc(c.id)}"><summary>Club events (${evs.length})</summary>
-      ${evs.length ? evs.map(e => eventMini(e,`<button class="btn secondary sm" data-act="editEvent" data-id="${esc(e.id)}">Edit</button>`)).join("") : `<p class="muted">No recent or upcoming club events.</p>`}
-    </details>
-  </div>`;
+    </section>
+    ${clubAlertPanel(c,rows.filter(({m}) => m.role !== "adviser"))}
+    </div>`;
+}
+
+function adminClubRow(c,u){
+  const code = state.clubCodes[c.id];
+  const adviser = isAdviser(c.id,u);
+  return `<section class="admin-club">
+    <div><h2>${esc(c.name)}</h2><p class="muted small">${c.archived ? "Archived" : c.visibility === "public" ? "Public events" : "Private events"}</p></div>
+    ${c.archived ? "" : `<div class="club-code"><span class="small muted">Join code</span><code>${esc(code || "Loading…")}</code>
+      ${code ? `<button class="linkbtn" data-act="copyCode" data-v="${esc(code)}">Copy code</button>` : ""}</div>`}
+    <div class="row">
+      <button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">Members</button>
+      ${c.archived ? "" : `<button class="btn secondary sm" data-act="clubEvents" data-id="${c.id}">Events</button>`}
+      ${adviser ? `<details class="overflow-menu club-menu"><summary class="btn secondary sm">Club actions</summary><div class="overflow-panel">
+        ${c.archived ? "" : `<button data-act="editClub" data-id="${c.id}">Edit club</button>
+          <button data-act="clubGoal" data-id="${c.id}">Set hour goal</button>
+          <button data-act="rotateClubCode" data-id="${c.id}">New join code</button>
+          <button data-act="coordinatorInvite" data-id="${c.id}">Invite coordinator</button>`}
+        ${c.createdBy === u.id || u.admin ? `<button data-act="archiveClub" data-id="${c.id}">${c.archived ? "Restore" : "Archive"} club</button>` : ""}
+      </div></details>` : ""}
+    </div></section>`;
 }
 function manageClubsView(u){
   const clubs = managedClubs(u);
-  if (!clubs.some(c => c.id === ui.club)) ui.club = (clubs[0] || {}).id;
-  const c = clubById(ui.club);
-  return `<div class="head"><h1>Manage Clubs</h1>${createClubButton(u)}</div>
-    ${clubs.length > 1 ? `<div class="club-picker" role="group" aria-label="Choose a club">${clubs.map(x => `<button class="btn secondary sm" aria-pressed="${x.id === ui.club}" data-act="pickClub" data-id="${esc(x.id)}">${esc(x.name)}${x.archived ? " (archived)" : ""}</button>`).join("")}</div>` : ""}
-    ${c ? `<section class="section"><div class="spread"><h2>${esc(c.name)}</h2><span class="muted small">${c.archived ? "Archived" : c.visibility === "public" ? "Public events" : "Private events"}</span></div>
-    ${c.contact ? `<p>Club contact <a href="mailto:${esc(c.contact)}">${esc(c.contact)}</a></p>` : ""}${c.about ? `<p class="muted">${esc(c.about)}</p>` : ""}${clubManagerContent(c,u)}</section>` : `<div class="empty">You don't manage any clubs yet.</div>`}`;
+  const claim = u.guest || Cloud.previewProfile ? "" : `<details class="disclosure" id="claim-coordinator"><summary>Use a coordinator invitation code</summary>
+    <form id="claimCoordinatorForm" class="filters join-club-form" novalidate>
+    <div class="field grow"><label for="claim-coordinator-code">Coordinator invitation code</label>
+    <input id="claim-coordinator-code" name="code" maxlength="48" autocomplete="off" required aria-describedby="coordinator-error-code"><span class="ferr" id="coordinator-error-code"></span></div>
+    <button class="btn" type="submit">Accept invitation</button>
+    </form></details>`;
+  return `<header class="head"><h1>Clubs you manage</h1>${createClubButton(u)}</header>
+    ${u.admin && openConcerns().length ? `<button class="linkbtn" data-act="concerns">Review reported listings (${openConcerns().length})</button>` : ""}
+    <div>${clubs.map(c => adminClubRow(c,u)).join("") || '<p class="empty">Create your first club or use a coordinator invitation.</p>'}</div>
+    ${claim}`;
 }
 
 function clubForm(c, goalOnly = false){

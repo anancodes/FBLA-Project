@@ -8,22 +8,19 @@
 
 const TOURS = {
   volunteer: [
-    {view:"dashboard", title:"Welcome to VolunteerHub", text:"Home keeps your next shifts and recommendations together, with a quick view of verified service hours."},
-    {view:"find", title:"Opportunities", text:"Search for an event, place, or cause. Add an optional city or town on your profile to unlock nearby results. Click a title for full details."},
-    {view:"shifts", title:"Schedule & Hours", text:"See your upcoming shifts in a list or calendar. Use Past Events for your full history, or cancel a sign-up here if you can't make it."},
-    {view:"hours", title:"Hours", text:"See verified hours and recent service, or choose Download CSV. Each club you belong to has its own tab with that club's requirement and progress."},
-    {view:"news", title:"Discussions", text:"Message club members and event organizers, and read announcements. The number in the menu shows what's new."},
-    {view:"dashboard", title:"Your profile and display", text:"Use the Profile link to update your details. Display settings has text size, light or dark theme, and high contrast. Help lets you replay this tour."},
+    {view:"dashboard",title:"Welcome to VolunteerHub",text:"Check your next shifts, club events and hours awaiting verification."},
+    {view:"find",title:"Opportunities",text:"Search by name or cause. Open Search near to filter by ZIP code and distance."},
+    {view:"shifts",title:"Schedule",text:"Review upcoming commitments and your three most recent shifts. Open a shift to add it to your calendar."},
+    {view:"hours",title:"My hours",text:"See your verified service history or download it as a spreadsheet."},
+    {view:"clubs",title:"Clubs",text:"Join with a code, log outside service and open a club’s tab to track your hours."},
+    {view:"news",title:"Inbox",text:"Read announcements and shift updates. Use the email address on a club or event for individual questions."},
   ],
   coordinator: [
-    {view:"dashboard", title:"Welcome to VolunteerHub", text:"Event management → Overview shows tasks that need attention and the roster for your next events."},
-    {view:"events", title:"Event management", text:"Create, copy, and edit shifts, and see sign-ups and waitlists. Switch to the calendar to see the month."},
-    {view:"checkin", title:"Check-in", text:"On event day, mark each volunteer present or a no-show. Hours are credited automatically, and you can add walk-ins."},
-    {view:"volunteers", title:"People", text:"Find volunteers, see their hours and reliability, and download certificates. Site admins also get an Organizers tab to review new coordinators."},
-    {view:"manage", title:"Clubs", text:"Under Clubs → Manage Clubs, create clubs like HOSA or NHS, share join codes, set hour requirements, approve logged hours, and choose officers."},
-    {view:"reports", title:"Reports", text:"Hours and attendance by volunteer, event, month, or cause. Filter, then download, copy, or print."},
-    {view:"news", title:"Discussions", text:"Post announcements to everyone, or only to the people signed up for one event."},
-    {view:"settings", title:"Settings", text:"Your organization's name, home ZIP code, and volunteer waiver. They show up across the whole site."},
+    {view:"manage",title:"Admin",text:"Create a club or accept a coordinator invitation here. Share the join code with members."},
+    {view:"events",title:"Event management",text:"Choose a club to create a shift. Open its roster to check people in or mark a no-show."},
+    {view:"members",title:"Members",text:"Review requests for credit and download member hours."},
+    {view:"updates",title:"Send updates",text:"Post an announcement for your members."},
+    {view:"settings",title:"Settings",text:"Edit your organization’s name, home ZIP code and description."},
   ],
 };
 

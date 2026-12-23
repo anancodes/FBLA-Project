@@ -34,7 +34,7 @@ test('both existing accounts open the shared workspace with scoped management ac
     assert.equal(await p.evaluate(()=>currentUser().role),role);
     assert.equal(await p.locator('.rail a[data-v="find"]').count(),1);
     assert.equal(await p.locator('.rail a[data-v="clubs"]').count(),1);
-    assert.equal(await p.locator('.rail a[data-v="reports"]').count(),role==='coordinator'?1:0);
+    assert.equal(await p.locator('.rail a[data-v="reports"]').count(),0);
     assert.equal(await p.locator('footer .account-disclaimer').count(),1);
     await p.locator('[data-act="logout"]').click();
     assert.equal(await p.locator('h1').textContent(),'Sign in');
@@ -107,8 +107,8 @@ test('public pages confine the disclaimer to the footer and provide a unified re
   }
   await p.locator('#signupForm [type="submit"]').click();
   assert.equal(await p.locator('#signupForm [name="role"]').count(),0);
-  assert.equal(await p.locator('#su-waiver').isVisible(),true);
-  assert.match(await p.locator('#e-waiver').textContent(),/Accept the volunteer waiver/);
+  assert.equal(await p.locator('#su-waiver').count(),0);
+  assert.match(await p.locator('#password-help').textContent(),/capital letter/);
 });
 
 test('public display settings dismiss outside and keep saved preferences',async t=>{

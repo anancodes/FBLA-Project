@@ -29,6 +29,8 @@ function render(){
   if (confirmation && (confirmation.userId !== u?.id || confirmation.view !== ui.view)) closeConfirmation(false);
   GmailAlerts.observe(u);
   const previousViewKey = ui.renderKey;
+  const csvOption = document.getElementById("csv-organizer-email");
+  const includeContact = csvOption?.checked && csvOption.dataset.scope === String(ui.club ?? "");
   const displayWasOpen = Boolean(activeDisplaySettings());
   if (ui.renderKey) document.querySelectorAll("#app details[id]").forEach(el => {
     const key = `${ui.renderKey}:${el.id}`;
@@ -55,6 +57,8 @@ function render(){
   const openingWorkspace = (DB.live || Cloud.previewProfile) && ui.renderKey?.startsWith("auth:") && !Cloud.loadPhase;
   ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.previewProfile ? `${Cloud.previewProfile.id}:activity` : `auth:${ui.authMode}`;
   if (previousViewKey === ui.renderKey){
+    const option = document.getElementById("csv-organizer-email");
+    if (includeContact && option && option.dataset.scope === csvOption.dataset.scope) option.checked = true;
     for (const id of invalid) document.getElementById(id)?.setAttribute("aria-invalid","true");
     for (const [id,formId,message] of messages){
       const target = id ? document.getElementById(id) : document.getElementById(formId)?.querySelector(".formerr");
@@ -128,8 +132,13 @@ function tabsFor(u, sec){
   if (sec === "shifts") return [["shifts","Schedule"],["hours","My hours"]];
   if (sec === "clubs") return [["clubs","Memberships"],
     ...clubsOf(u.id).map(club => [`club-hours-${club.id}`,club.name,club.short])];
-  if (sec === "manage" && manager) return [["manage","My clubs"],["events","Event management","Events"],["members","Members"]];
-  if (sec === "news" && manager) return [["news","Inbox"],["updates","Send updates"]];
+  if (sec === "manage" && manager){
+    const clubs = managedClubs(u);
+    const tabs = [["manage","My clubs"],["events","Event management","Events"]];
+    if (clubs.length) tabs.push(["members",clubs.every(isOpenClub) ? "Volunteers" : clubs.some(isOpenClub) ? "Members & volunteers" : "Members"]);
+    return tabs;
+  }
+  if (sec === "news" && (DB.isVerifiedCoordinator(u) || managedClubs(u).some(c => !c.archived && !isOpenClub(c) && membershipOf(c.id,u.id)))) return [["news","Inbox"],["updates","Send updates"]];
   if (sec === "settings" && u.admin) return [["settings","Settings"],["organizers","Organizers"]];
   return [];
 }
@@ -180,6 +189,11 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", ev => {
   const el = ev.target;
+  if (el.form?.id === "clubForm" && el.name === "visibility"){
+    const goals = el.form.querySelector(".club-extra");
+    goals.hidden = el.value === "public";
+    goals.querySelectorAll("input").forEach(input => { input.disabled = goals.hidden; });
+  }
   if (el.dataset.filter && (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "date")){
     let v = el.type === "checkbox" ? el.checked : el.value;
     if (el.dataset.filter === "ciEvent") v = asId(v);

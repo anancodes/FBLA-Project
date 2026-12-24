@@ -90,9 +90,10 @@ function workspace(db){
     const contact = email(input.contact);
     const short = text(input.short,2,6,"Use 2–6 letters or numbers for the short name.").toUpperCase();
     requireValue(/^[A-Z0-9]{2,6}$/.test(short), "Use 2–6 letters or numbers for the short name.");
-    requireValue(["private","public"].includes(input.visibility), "Choose who can see club events.");
+    requireValue(["private","public"].includes(input.visibility), "Choose a club type.");
     let req = null;
     if (input.req != null){
+      requireValue(input.visibility === "private", "Only private clubs have member hour requirements.");
       requireValue(typeof input.req === "object" && !Array.isArray(input.req), "Invalid hour settings.");
       const {hours,label,start,end,emailAlerts,alertGap} = input.req;
       requireValue(typeof hours === "number" && hours >= .25 && hours <= 500 &&
@@ -103,7 +104,7 @@ function workspace(db){
     }
     const id = input.id;
     const lock = doc("clubQuotas",actor.id);
-    const code = short + "-" + randomBytes(6).toString("hex").toUpperCase();
+    const code = input.visibility === "private" ? short + "-" + randomBytes(6).toString("hex").toUpperCase() : null;
     await db.runTransaction(async tx => {
       const existing = await tx.get(doc("clubs",id));
       if (existing.exists){
@@ -117,8 +118,10 @@ function workspace(db){
       tx.create(doc("clubs",id),{id,name,about,short,contact,visibility:input.visibility,req,createdBy:actor.id});
       tx.create(doc("memberships",id + "_" + actor.id),
         {id:id + "_" + actor.id,clubId:id,userId:actor.id,role:"adviser",name:actor.name,email:actor.email,joinedAt:day()});
-      tx.create(doc("clubSecrets",id),{code});
-      tx.create(doc("joinCodes",code),{clubId:id});
+      if (code){
+        tx.create(doc("clubSecrets",id),{code});
+        tx.create(doc("joinCodes",code),{clubId:id});
+      }
     },{maxAttempts:8});
     return {id};
   }
@@ -150,7 +153,7 @@ function workspace(db){
     const ref = doc("hourLogs",id);
     return db.runTransaction(async tx => {
       const club = await value(doc("clubs",clubId),tx);
-      requireValue(club && !club.archived && await isManager(club,actor,tx), "Only active club managers can add hours.",403);
+      requireValue(club && club.visibility !== "public" && !club.archived && await isManager(club,actor,tx), "Only active club managers can add hours.",403);
       const recipient = await member(clubId,userId,tx);
       requireValue(recipient, "This person is no longer a member of the club.",404);
       const previous = await value(ref,tx);
@@ -177,7 +180,7 @@ function workspace(db){
       const ref = doc("hourLogs",id), entry = await value(ref,tx);
       requireValue(entry && entry.userId !== actor.id,"Choose someone else’s hour entry.",403);
       const club = await value(doc("clubs",entry.clubId),tx);
-      requireValue(club && !club.archived && await isManager(club,actor,tx),"Only this club’s managers can review hours.",403);
+      requireValue(club && club.visibility !== "public" && !club.archived && await isManager(club,actor,tx),"Only this club’s managers can review hours.",403);
       if (entry.status !== "pending"){
         requireValue(entry.status === status && entry.reviewerId === actor.id && entry.note === reason,"This entry was already reviewed.",409);
         return {ok:true};
@@ -278,6 +281,7 @@ function workspace(db){
     const club = event?.clubId && await value(doc("clubs",event.clubId),tx);
     requireValue(event && !expiredEvent(event) && !club?.archived, "This event is no longer accepting sign-ups.", 404);
     requireValue(!event.clubId || club, "This club is unavailable.",404);
+    requireValue(legacyKind !== "club" || club?.visibility !== "public", "This code is no longer available.",404);
     requireValue(legacyKind !== "organization" || !event.clubId, "This link is for organization events.",404);
     const valid = link.clubId ? event.clubId === link.clubId : await managesEvent(event,await profile(link.createdBy,tx),tx);
     requireValue(valid, "This invitation is unavailable.", 404);
@@ -398,7 +402,8 @@ function workspace(db){
       requireValue(event.date <= day() && hours === earned,"Review the event time before adding this volunteer.",409);
       if (event.clubId){
         const club = await value(doc("clubs",event.clubId),tx);
-        requireValue(!club.archived && await member(club.id,userId,tx),"Choose a member of this active club.",403);
+        requireValue(club && !club.archived && (club.visibility === "public" ? orgManager(actor) : await member(club.id,userId,tx)),
+          "Use the event signup link to add this volunteer.",403);
       }
       const user = await profile(userId,tx);
       requireValue(user,"This account is unavailable.",404);

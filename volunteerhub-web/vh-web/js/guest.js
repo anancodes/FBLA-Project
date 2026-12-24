@@ -18,7 +18,7 @@ function readInviteFromURL(){
   const sample = params.get("sample") === "1";
   if (params.has("shift")){
     const pass = params.get("shift");
-    return {type:"event",sample,code:/^[0-9a-f]{48}$/.test(pass) ? pass : ""};
+    return {type:"event",sample,example:sample ? params.get("example") : null,code:/^[0-9a-f]{48}$/.test(pass) ? pass : ""};
   }
   if (code && Number.isSafeInteger(event) && event > 0){
     return {type:"event",code,legacyKind:CLUB_CODE_PATTERN.test(code) ? "club" : "organization",legacyEventId:event};
@@ -28,9 +28,10 @@ function readInviteFromURL(){
 function workspaceCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(24)),byte => byte.toString(16).padStart(2,"0")).join("");
 }
-function eventSignUpLink(code,sample = false){
+function eventSignUpLink(code,sample = false,example = null){
   const params = new URLSearchParams({shift:code});
   if (sample) params.set("sample","1");
+  if (sample && example) params.set("example",String(example));
   return `${location.origin}${location.pathname}?${params}#join`;
 }
 
@@ -74,7 +75,7 @@ function shareBlock(link, title){
       <div class="field"><label for="share-link">Event sign-up link</label><input id="share-link" class="share-link" value="${esc(link)}" readonly></div>
       <div class="row"><button class="btn" type="button" data-act="copyLink" data-v="${esc(link)}">Copy link</button>
         <button class="btn secondary" type="button" data-act="downloadQR" data-v="${esc(link)}" data-id="${esc(title)}">Download QR code</button></div>
-      <p class="muted small">Print the QR code on a flyer or show it on a screen. People who scan it can sign up without making an account.</p>
+      <p class="muted small">Guests can sign up without an account. This link does not give club membership.</p>
     </div></div>`;
 }
 function openShare(title, intro, link, extra = ""){
@@ -84,10 +85,16 @@ function openShare(title, intro, link, extra = ""){
 
 function shareEvent(id){
   const u = currentUser(), event = eventById(id);
-  if (!event || !canManageEvent(event) || eventHasEnded(event)) return;
+  if (!canEditEvent(event)) return;
+  // A different device can preview built-in examples, never custom records from this browser.
+  const fixture = ui.demo && seed().events.find(e => e.id === id);
+  const preview = fixture && ["title","clubId","date","start","end","location","desc"].every(key => event[key] === fixture[key]);
+  const message = DB.live ? "Scan to sign up for this event only." : preview
+    ? "Demo only. Other devices can preview this shift. Sign-ups stay in this browser."
+    : "Sample link. Only this browser can open it.";
   const renderLink = ({code}) => openShare(event.title,
-    `Share this link to sign up for ${esc(event.title)} on ${fmtDate(event.date)}. It gives access to this event.`,
-    eventSignUpLink(code,ui.demo),
+    `${fmtDate(event.date)} · ${timeRange(event)}. ${message}`,
+    eventSignUpLink(code,ui.demo,preview ? id + "." + event.date : null),
     `<p class="share-revoke"><button class="linkbtn" type="button" data-act="revokeEventLink" data-v="${code}" aria-haspopup="dialog">Turn off this event link</button></p>`);
   if (DB.live) return runPending("share-event:" + id,"Opening the event link…",document.activeElement,
     () => Cloud.workspace("createLink",{eventId:id}),renderLink,error => toast(Cloud.friendly(error),"bad"));
@@ -161,12 +168,16 @@ function localInvitation(invite){
 function inviteInput(invite){
   return {code:invite.code,...(invite.legacyKind ? {legacyKind:invite.legacyKind,legacyEventId:invite.legacyEventId} : {})};
 }
-function localEventInvite(invite){
+function localEventInvite(invite, allowExample = false){
   const data = invite.sample ? demoWorkspace() : state;
   const link = data.workspaceLinks?.[invite.code];
+  if (allowExample && invite.sample && !link && invite.example){
+    const example = seed().events.find(e => e.id + "." + e.date === invite.example);
+    if (example && !eventHasEnded(example)) return {event:example,preview:true};
+  }
   const event = data.events.find(item => item.id === (link?.eventId || invite.legacyEventId));
   const club = event?.clubId && data.clubs.find(item => item.id === event.clubId);
-  const valid = invite.legacyKind === "club" ? data.clubCodes[event?.clubId] === invite.code
+  const valid = invite.legacyKind === "club" ? !isOpenClub(club) && data.clubCodes[event?.clubId] === invite.code
     : invite.legacyKind === "organization" ? data.invites.some(i => i.code === invite.code && i.active && !event?.clubId)
     : link && !link.revoked;
   if (!event || eventHasEnded(event) || club?.archived || !valid) throw {workspaceMessage:"This event link is no longer available."};
@@ -182,9 +193,9 @@ async function loadGuestEvent(){
   const slow = setTimeout(()=>{ entry.slow = true; update(); },SLOW_LOADING_DELAY);
   render();
   try {
-    const result = await (localInvitation(invite) ? localEventInvite(invite) :
+    const result = await (localInvitation(invite) ? localEventInvite(invite,true) :
       Cloud.workspace("eventPreview",inviteInput(invite),{publicAccess:true}));
-    if (ui.invite === invite) ui.eventGuest = {event:result.event};
+    if (ui.invite === invite) ui.eventGuest = {event:result.event,preview:invite.sample && result.preview};
   } catch(error){
     if (ui.invite === invite) ui.eventGuest = {error:Cloud.friendly(error),retryable:error.retryable};
   } finally { clearTimeout(show); clearTimeout(slow); }
@@ -209,6 +220,11 @@ function eventGuestView(){
     ${entry.loading ? `<div aria-busy="true"><p class="load-status load-inline" ${entry.show ? "" : "hidden"}>${entry.slow
       ? "Still checking this event link. Check your connection." : "Checking this event link…"}</p></div>`
       : `<p role="status">${esc(entry.error)}</p>${entry.retryable ? '<button class="btn secondary" data-act="retryGuestEvent">Try again</button>' : ""}`}`);
+  if (entry.preview) return invitePage(`<h1>${esc(event.title)}</h1>
+    <p class="shift-when">${fmtDate(event.date)} · ${timeRange(event)}</p>
+    <p>${esc(event.location)}</p><p>${esc(event.desc)}</p>
+    <p class="muted">Demo preview. To try signing up, open the link in the browser that created it.</p>
+    <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to VolunteerHub</a>`);
   const u = currentUser(), signed = u && !u.guest && !ui.invite.sample && !Cloud.previewProfile;
   return invitePage(`<div><h1>${esc(event.title)}</h1><p class="shift-when">${fmtDate(event.date,{weekday:"long",month:"long",day:"numeric"})} <span>${timeRange(event)}</span></p>
     <p>${esc(event.location)}</p>${event.desc ? `<p class="shift-description">${esc(event.desc)}</p>` : ""}

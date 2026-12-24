@@ -14,9 +14,11 @@
 "use strict";
 
 const clubById = id => state.clubs.find(c => c.id === id);
+// Open clubs have management grants only. Volunteers participate through event registrations.
+const isOpenClub = club => club?.visibility === "public";
 const membershipOf = (clubId, uid) => state.memberships.find(m => m.clubId === clubId && m.userId === uid);
 const membershipsOf = uid => state.memberships.filter(m => m.userId === uid);
-const clubsOf = uid => membershipsOf(uid).map(m => clubById(m.clubId)).filter(Boolean);
+const clubsOf = uid => membershipsOf(uid).map(m => clubById(m.clubId)).filter(c => c && !isOpenClub(c));
 const clubMembers = clubId => state.memberships.filter(m => m.clubId === clubId);
 const MANAGER_ROLES = ["officer", "adviser"];
 const CLUB_LIMIT = 4;
@@ -89,7 +91,7 @@ function joinClub(form){
     const request = async () => {
       const id = await Cloud.findClubByCode(code);
       joined = clubById(id);
-      if (!joined || membershipOf(id, u.id)) throw new Error("Club unavailable or already joined");
+      if (!joined || joined.archived || isOpenClub(joined) || membershipOf(id, u.id)) throw new Error("Club unavailable or already joined");
       const record = newMembership(id);
       await DB.commit("memberships", [{id:record.id, record}]);
     };
@@ -102,7 +104,7 @@ function joinClub(form){
   }
   const hit = Object.entries(state.clubCodes).find(([, c]) => c === code), clubId = hit ? asId(hit[0]) : null;
   const club = clubById(clubId);
-  if (!club || club.archived) return showErrors(form, {code:"We couldn't find a club with that code. Check it with your club officers."});
+  if (!club || isOpenClub(club) || club.archived) return showErrors(form, {code:"We couldn't find a club with that code. Check it with your club officers."});
   if (membershipOf(clubId, u.id)) return showErrors(form, {code:`You're already a member of ${club.name}.`});
   DB.add("memberships", newMembership(clubId));
   save(); render(); toast(`Welcome to ${club.name}!`);
@@ -112,7 +114,7 @@ function saveHourLog(form){
   const fd = new FormData(form), u = currentUser(), d = Object.fromEntries(fd.entries());
   const hours = Number(d.hours), clubId = asId(d.club);
   const errs = {
-    club: !clubById(clubId) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
+    club: !clubById(clubId) || isOpenClub(clubById(clubId)) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
     date: !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "Choose the date you volunteered." : d.date > TODAY ? "You can't log hours for a future date." : d.date < addDays(-365) ? "Hours must be from the past year." : "",
     hours: !(hours >= 0.25 && hours <= 24) ? "Enter between 0.25 and 24 hours." : Math.round(hours * 4) !== hours * 4 ? "Use quarter hours, like 1.5 or 2.25." : "",
     place:V.text(d.place.trim(), "the location", 2, 160),
@@ -177,7 +179,10 @@ function saveClub(form, trigger, draftId){
   if (isNew && (!canCreateClub(u) || clubsCreatedBy(u).length >= CLUB_LIMIT)){
     return confirmationError(trigger,"You can have up to four active clubs you created.");
   }
-  const hours = d.reqHours === "" ? 0 : Number(d.reqHours);
+  if (old) d.visibility = old.visibility || "private";
+  const open = isOpenClub(d);
+  if (open && goalOnly) return;
+  const hours = open || !d.reqHours ? 0 : Number(d.reqHours);
   if (goalOnly){
     if (!old || old.archived || !isClubManager(id,u)) return confirmationError(trigger,"You can set goals for active clubs you manage.");
     Object.assign(d,{name:old.name,about:old.about || "",contact:old.contact || "",short:old.short,visibility:old.visibility || "private"});
@@ -192,11 +197,11 @@ function saveClub(form, trigger, draftId){
   const threshold = customGap ? Number(d.alertGap) : HourPace.defaultGap(hours);
   const errs = {
     alertGap:hours && customGap && !(threshold >= 0.25 && threshold <= hours && Number.isInteger(threshold * 4)) ? "Use quarter hours between 0.25 and the term goal." : "",
-    emailAlerts:d.emailAlerts && !hours ? "Set a term goal before enabling email alerts." : "",
+    emailAlerts:!open && d.emailAlerts && !hours ? "Set a term goal before enabling email alerts." : "",
     name:V.text(d.name.trim(), "the club name", 2, 80),
     about:V.text(d.about.trim(), "the club description", isNew || (d.about.trim() && old.about !== d.about.trim()) ? 20 : 0, 1000, true),
     contact:d.contact || isNew || old.contact ? V.email(d.contact.trim()) : "",
-    visibility:["private","public"].includes(d.visibility) ? "" : "Choose a club visibility.",
+    visibility:["private","public"].includes(d.visibility) ? "" : "Choose a club type.",
     short: !/^[A-Z0-9]{2,6}$/.test(short) ? "Use 2–6 letters or numbers, like HOSA." : "",
     reqHours: !(hours === 0 || (hours >= 0.25 && hours <= 500)) ? "Enter 0 to 500 hours." : "",
     label: hours ? V.text(d.label.trim(), "the term name", 2, 30) : "",
@@ -210,17 +215,12 @@ function saveClub(form, trigger, draftId){
   if (isNew && !trigger){
     const id = DB.newId("clubs");
     return openConfirmation({title:"Create this club?",subject:club.name,key:"create-club",label:"Create club",
-      detail:`${club.visibility === "public" ? "Public events can appear in Opportunities." : "Private events are shared with members and people with the event link."} This uses one of your four active club slots.`,
+      detail:`${club.visibility === "public" ? "Anyone can sign up through Opportunities. Attendance is tracked without club membership." : "Members join with a club code. Guests can use a link for one event."} This uses one of your four active club slots.`,
       opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button,id));
   }
   if (goalOnly && !trigger) return openConfirmation({title:"Update this hour goal?",subject:old.name,key:"edit-club",
     label:"Save hour goal",detail:club.req ? `Members will work toward ${fmtH(club.req.hours)} hours for ${club.req.label}.` : "This removes the current hour goal.",
     opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button));
-  if (old && !trigger && (old.visibility || "private") !== club.visibility){
-    return openConfirmation({title:"Change event visibility?",subject:club.name,key:"edit-club",label:"Change visibility",
-      detail:club.visibility === "public" ? "Open events can appear in Opportunities." : "Open events leave Opportunities for people outside the club. Existing bookings and event links still work.",
-      opener:form.querySelector('[type="submit"]')}, button => saveClub(form,button));
-  }
   const settings = goalOnly ? {req:club.req} : club;
   if (old && DB.live) return runPending("edit-club", "Saving club…", trigger || form.querySelector('[type="submit"]'),
     () => DB.commit("clubs", [{id:old.id, fields:settings}]),
@@ -230,27 +230,28 @@ function saveClub(form, trigger, draftId){
     const clubId = draftId;
     const record = {id:clubId, ...club, createdBy:u.id};
     const adviser = {id:`${clubId}_${u.id}`, clubId, userId:u.id, role:"adviser", name:u.name, email:u.email, joinedAt:TODAY};
-    const code = makeCode(club.short);
-    const done = () => { ui.club = clubId; ui.view = "manage"; toast(`${club.name} was created. Share the join code with your members.`); };
+    const code = open ? null : makeCode(club.short);
+    const done = () => { ui.club = clubId; ui.view = "manage"; toast(open ? `${club.name} was created. Add an event to get started.` : `${club.name} was created. Share the join code with your members.`); };
     if (DB.live) return runPending("create-club", "Creating club…", trigger,
       () => Cloud.createClub(record, adviser, code),
       () => { if (form.isConnected) closeModal(); done(); render(); },
       error => confirmationError(trigger,Cloud.friendly(error)));
     DB.add("clubs", record);
     DB.add("memberships", adviser);
-    setClubCode(record, code);
+    if (code) setClubCode(record, code);
     done();
   }
   save(); closeModal(); render();
 }
 function setClubCode(c, code){
+  if (isOpenClub(c)) return;
   if (DB.live) return Cloud.setClubCode(c.id, code);
   state.clubCodes[c.id] = code;
 }
 
 function confirmClubCode(id,opener){
   const club = clubById(id);
-  if (!club || club.archived || !isAdviser(id)) return;
+  if (!club || isOpenClub(club) || club.archived || !isAdviser(id)) return;
   const key = `rotate-club-code:${id}`;
   openConfirmation({title:"Replace the club join code?",subject:club.name,detail:"The old code will stop accepting new members.",
     label:"Replace code",key,opener,compact:true}, trigger => runPending(key,"Replacing code…",trigger,
@@ -265,9 +266,9 @@ function confirmMembershipChange(mode,id,opener){
   const leaving = mode === "leave";
   if (leaving ? membership.userId !== user.id : membership.userId === user.id || !isClubManager(club.id,user)) return;
   openConfirmation({
-    title:leaving ? "Leave this club?" : "Remove this member?",
+    title:isOpenClub(club) ? "Remove coordinator access?" : leaving ? "Leave this club?" : "Remove this member?",
     subject:leaving ? club.name : membership.name,
-    detail:leaving ? "Club announcements will disappear from your account." : `${membership.name} will lose access to ${club.name}'s club announcements and member-only listings.`,
+    detail:isOpenClub(club) ? "This ends access to event management and volunteer records." : leaving ? "Club announcements will disappear from your account." : `${membership.name} will lose access to ${club.name}'s club announcements and member-only listings.`,
     label:leaving ? "Leave club" : "Remove member", key:`membership:${id}`,opener,compact:true,
   }, trigger => {
     const done = () => {
@@ -305,7 +306,7 @@ function openCoordinatorInvite(clubId){
   if (!club || club.archived || !isAdviser(clubId)) return;
   openModal(`<form id="coordinatorInviteForm" data-club="${clubId}" class="stack" novalidate>
     <div class="spread"><h2>Invite a coordinator</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
-    <p>Give someone access to manage events, members, and announcements for ${esc(club.name)}.</p>
+    <p>Give someone access to manage ${isOpenClub(club) ? "events and attendance" : "events, members, and announcements"} for ${esc(club.name)}.</p>
     <div class="field"><label for="ci-email">Invitee email <span class="muted">(optional)</span></label>
     <input id="ci-email" name="email" type="email" maxlength="254" aria-describedby="ci-email-help e-email">
     <small id="ci-email-help" class="muted">Enter an email to restrict the invitation to that account.</small><span id="e-email" class="ferr"></span></div>
@@ -333,7 +334,7 @@ function saveCoordinatorInvite(form){
 
 function openClubCredit(membershipId){
   const member = state.memberships.find(m => m.id === membershipId), club = member && clubById(member.clubId);
-  if (!club || club.archived || !isClubManager(club.id) || member.userId === currentUser().id) return;
+  if (!club || isOpenClub(club) || club.archived || !isClubManager(club.id) || member.userId === currentUser().id) return;
   openModal(`<form id="clubCreditForm" class="stack" novalidate data-member="${esc(member.id)}">
     <div class="spread"><h2>Add hours for ${esc(member.name)}</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
     <p class="muted">Credit completed service for ${esc(club.name)}. Dates in the current term count toward its goal.</p>
@@ -349,7 +350,7 @@ function openClubCredit(membershipId){
 function saveClubCredit(form){
   const member = state.memberships.find(m => m.id === form.dataset.member), club = member && clubById(member.clubId);
   const actor = currentUser();
-  if (!club || club.archived || !isClubManager(club.id,actor) || member.userId === actor.id) return;
+  if (!club || isOpenClub(club) || club.archived || !isClubManager(club.id,actor) || member.userId === actor.id) return;
   const {date,hours,activity} = Object.fromEntries(new FormData(form)), amount = Number(hours), description = activity.trim();
   if (!showErrors(form,{
     date:!Number.isFinite(HourPace.day(date)) || date > TODAY || date < addDays(-365) ? "Choose a service date within the past year." : "",

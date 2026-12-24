@@ -7,7 +7,7 @@ function localDiscussionRequest(action,input,user){
     .filter(update => membershipOf(update.clubId,user.id)).sort((a,b) => b.at.localeCompare(a.at));
   if (action === "postClubAnnouncement"){
     const {clubId,body,requestId} = input, club = clubById(clubId);
-    if (!club || club.archived || !membershipOf(clubId,user.id) || !isClubManager(clubId,user)){
+    if (!club || isOpenClub(club) || club.archived || !membershipOf(clubId,user.id) || !isClubManager(clubId,user)){
       throw {workspaceMessage:"Only club coordinators can post a club announcement."};
     }
     const updates = state.clubUpdates ||= [], id = user.id + "_" + requestId;
@@ -61,7 +61,7 @@ function discussionsView(user){
 }
 
 function updatesView(user){
-  const clubs = managedClubs(user).filter(c => !c.archived && membershipOf(c.id,user.id));
+  const clubs = managedClubs(user).filter(c => !isOpenClub(c) && !c.archived && membershipOf(c.id,user.id));
   const organizer = DB.isVerifiedCoordinator(user);
   return `<header class="head"><h1>Send updates</h1>
     ${organizer ? '<button id="inbox-compose" type="button" class="btn" data-act="composeAnnouncement" aria-haspopup="dialog">Post organization update</button>' : ""}</header>
@@ -72,7 +72,7 @@ function updatesView(user){
 
 function openClubBroadcast(id){
   const club = clubById(id);
-  if (!club || club.archived || !membershipOf(id,currentUser().id) || !isClubManager(id)) return;
+  if (!club || isOpenClub(club) || club.archived || !membershipOf(id,currentUser().id) || !isClubManager(id)) return;
   openModal(`<div class="spread"><h2>Announcement for ${esc(club.name)}</h2></div>
     <form id="clubBroadcastForm" class="stack" data-scope="${id}" novalidate>
       <div class="field"><label for="broadcast-body">Message to all members</label>

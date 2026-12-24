@@ -7,7 +7,7 @@
 function helpView(u){
   const coord = DB.isVerifiedCoordinator(u) || managedClubs(u).length > 0;
   const steps = coord
-    ? [["Post an event","Open Admin → Event management and choose New event. Set the date, time, and how many volunteers you need."],["Watch sign-ups","Open Admin → Event management to see how many volunteers have signed up for each shift."],["Check people in","On event day, open the roster and mark each volunteer present or a no-show."],["Report results","Choose Admin → Members to download club hours."]]
+    ? [["Post an event","Open Admin → Event management and choose New event. Set the date, time, and how many volunteers you need."],["Watch sign-ups","In Admin → Event management, choose QR code beside an upcoming shift to share its signup link. Choose Roster to see signups."],["Check people in","On event day, open the roster and mark each volunteer present or a no-show."],["Report results","Open a club in Admin and choose Members or Volunteers to download hours."]]
     : [["Set up your profile","Save an optional ZIP code for nearby results."],["Find a shift","Search Opportunities by event, place, or cause."],["Show up","Check in with the coordinator on site. They'll record your hours."],["Track your hours","See your verified hours, and download them for school or club forms."]];
   const faq = coord ? [
     ["Why can't I check people in for a future event?","Check-in opens on the day of the event so no one gets credit for hours they haven't served yet."],

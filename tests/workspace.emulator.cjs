@@ -239,3 +239,28 @@ test("the server computes recipients and commits hour decisions with one notice"
   await ok("postAnnouncement",post,"host");
   assert.deepEqual((await db.doc("announcements/"+post.id).get()).get("recipientIds"),[student]);
 });
+
+test("open clubs track attendance without issuing membership codes or granting access to volunteers",async()=>{
+  const clubId=id+201, eventId=id+202;
+  const data={id:clubId,short:"OC",name:"Open community club",contact:"open@example.org",
+    about:"Community volunteers helping at the food pantry.",visibility:"public"};
+  const goal={hours:10,label:"Fall",start:"2026-09-01",end:"2026-12-01",emailAlerts:false};
+  assert.equal((await call("createClub",{...data,req:goal},"other")).status,400);
+  await ok("createClub",data,"other");
+  assert.equal((await db.doc("clubSecrets/"+clubId).get()).exists,false);
+  assert.equal((await db.collection("joinCodes").where("clubId","==",clubId).get()).empty,true);
+  assert.equal((await db.doc("memberships/"+clubId+"_"+actor.other.uid).get()).get("role"),"adviser");
+  await db.doc("events/"+eventId).set({...event(eventId,actor.other.uid,clubId,4),date:"2099-04-29"});
+  assert.equal((await ok("register",{eventId,comments:""},"classmate")).status,"registered");
+  assert.equal((await db.doc("memberships/"+clubId+"_"+actor.classmate.uid).get()).exists,false);
+  assert.equal((await call("createLink",{eventId},"classmate")).status,403);
+  const {code}=await ok("createLink",{eventId},"other");
+  assert.equal((await ok("eventPreview",{code})).event.id,eventId);
+  assert.equal((await ok("register",{code,name:"Sam Hill",email:"open-guest@example.org",comments:""})).status,"registered");
+  assert.equal((await db.collection("memberships").where("clubId","==",clubId).get()).size,1);
+  const update={clubId,body:"A club message.",requestId:"ea618eb9-340b-409c-a46d-51ebed389178"};
+  assert.equal((await call("postClubAnnouncement",update,"other")).status,403);
+  await db.doc("events/"+eventId).update({date:"2001-01-01"});
+  assert.equal((await call("createLink",{eventId},"other")).status,409);
+  assert.notEqual((await call("eventPreview",{code})).status,200);
+});

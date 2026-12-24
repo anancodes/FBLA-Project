@@ -24,11 +24,11 @@ Time passes even when nobody visits the app. A scheduled Node.js function theref
 
 **Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Schedule & Hours** has two tabs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
+**Schedule & Hours** has two tabs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
 
-**Clubs** is the member workspace. Join with a code, log outside service and see progress for each membership.
+**Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 
-**Admin** shows managed clubs and join codes. Each account can create four active clubs. Helping with another club does not use a slot. Event management groups upcoming and past events by club and opens rosters in a dialog. Members shows service totals and approvals. Managers cannot approve their own claims.
+**Admin** lists the clubs you manage. You can create four active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. Open clubs show checked-in volunteers, guests and their total hours. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
 
 **Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
 

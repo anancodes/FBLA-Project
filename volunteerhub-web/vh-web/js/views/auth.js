@@ -5,7 +5,7 @@ function profileForm(completing){
   const pendingSetup = !completing && Cloud.enabled && Cloud.workspaceURL() &&
     !window.FIREBASE_EMULATOR && !window.FIREBASE_APP_CHECK_SITE_KEY;
   if (pendingSetup) return `<div class="login-card">
-    <p class="auth-intro">New accounts will open once the live service is connected. You can explore the demo now.</p>
+    <p class="auth-intro">New accounts will open once the live service is connected.</p>
     <p class="auth-account-link">Already have an account? <a href="#login" data-act="authmode" data-v="login">Sign in</a></p></div>`;
   const heading = completing ? '<div><h1 class="auth-title">Finish your profile</h1><p class="auth-intro">Add your contact details to finish.</p></div>' : "";
   return `<div class="login-card">${heading}
@@ -63,12 +63,8 @@ function loginView(){
     <header class="public-header auth-masthead"><div class="auth-masthead-inner"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a></div></header>
     <main id="main" class="auth-spread ${signup ? "auth-signup" : "auth-single"}" tabindex="-1">
       ${signup ? `<header class="auth-signup-intro"><h1 class="auth-title">Create an account</h1>
-        <p class="auth-intro">Use one account to volunteer, join a club, or organize events.</p></header>
-        <aside class="auth-demo" aria-labelledby="auth-demo-title">
-          <h2 id="auth-demo-title">Try it first</h2>
-          <p>Explore shift sign-up, check-in, and service hours with sample data.</p>
-          <a class="btn secondary" href="#demo" data-act="startDemo">Open demo</a>
-        </aside>` : ""}
+        <p class="auth-intro">Volunteer, join a club, or organize events with one account.</p>
+        <p class="auth-demo">Want to explore first? <a href="#demo" data-act="startDemo">Open demo</a></p></header>` : ""}
       <div class="auth-form-panel">${loadAccountStatus()}${panel}</div>
     </main>${publicFooter()}</div>`;
 

@@ -114,7 +114,7 @@ function seed(){
   const mp = events.find(e => e.date >= TODAY && e.title === "Mobile Pantry Distribution");
   if (mp) announcements.push({id:3, title:"Parking change for Mobile Pantry", body:`For the ${fmtDate(mp.date)} distribution, please park on Elm Street. The school lot will be full of produce trucks.`, audience:String(mp.id), authorId:1, at:ago(1)});
 
-  const org = {name:"Your Organization", zip:DEFAULT_HOME_ZIP, about:""};   // coordinators change these in Settings
+  const org = {name:"Your Organization", contact:"events@example.org", zip:DEFAULT_HOME_ZIP, about:""};   // coordinators change these in Settings
   // Maya lives near the Eastside Library, so her ZIP search starts there
   const home = lookupZip(org.zip), near = offsetPoint(home, 3.4, 0.6);
   users.find(u => u.id === 2).zip = nearestZip(near.lat, near.lon).zip;
@@ -122,8 +122,8 @@ function seed(){
   // ----- School clubs: a HOSA chapter and an NHS chapter -----
   const termStart = addDays(-80), termEnd = addDays(45);
   const clubs = [
-    {id:1, name:"HOSA – Future Health Professionals", short:"HOSA", about:"Students preparing for careers in health care.", req:{hours:10, label:"Fall term", start:termStart, end:termEnd}, createdBy:1},
-    {id:2, name:"National Honor Society", short:"NHS", about:"Scholarship, service, leadership, and character.", req:{hours:15, label:"Fall term", start:termStart, end:termEnd}, createdBy:1},
+    {id:1, name:"HOSA – Future Health Professionals", short:"HOSA", contact:"hosa@example.org", about:"Students preparing for careers in health care.", req:{hours:10, label:"Fall term", start:termStart, end:termEnd}, createdBy:1},
+    {id:2, name:"National Honor Society", short:"NHS", contact:"nhs@example.org", about:"Scholarship, service, leadership, and character.", req:{hours:15, label:"Fall term", start:termStart, end:termEnd}, createdBy:1},
   ];
   const clubCodes = {1:"HOSA-7K2PQM", 2:"NHS-4RT9XW"};
   const memberships = [], hourLogs = [];

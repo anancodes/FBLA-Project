@@ -187,9 +187,11 @@ function markAllRead(u){
 // Coordinators with no org of their own belong to the organization set in Settings.
 const posterOf = e => { const p = userById(e.postedBy) || {name:"Unknown organizer", org:"(unknown)", verified:false}; return {...p, org:p.org || state.org.name}; };
 // Use a published contact. Live volunteers cannot read an organizer’s private sign-in email.
+function publishedEventEmail(e){
+  return (e.clubId ? clubById(e.clubId)?.contact : state.org.contact) || "";
+}
 function eventEmail(e){
-  const published = e.clubId ? clubById(e.clubId)?.contact : state.org.contact;
-  return published || (!DB.live ? posterOf(e).email : "");
+  return publishedEventEmail(e) || (!DB.live ? posterOf(e).email : "");
 }
 /* ----- Locations ----- */
 const homeZip = () => lookupZip(state.org.zip) || lookupZip(DEFAULT_HOME_ZIP);
@@ -215,7 +217,7 @@ function searchOrigin(){
   return ui.find.location === null ? userLocation(currentUser()) : lookupZip(ui.find.location);
 }
 const milesTo = (e, origin) => distanceMiles(origin, eventPoint(e));
-// Club events are trusted: the database only lets a club's own adviser and officers post them.
+// A club authorizes its own listings. This does not establish individual organizer verification.
 const isVerified = e => !!posterOf(e).verified || (!!e.clubId && !!clubById(e.clubId));
 const openConcerns = () => state.concerns.filter(c => c.status === "open").sort((a, b) => b.at.localeCompare(a.at));
 

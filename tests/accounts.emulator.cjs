@@ -17,11 +17,11 @@ test.before(async () => {
 });
 test.after(helper.stop);
 
-async function connectedPage(t){
+async function connectedPage(t,invite){
   const page = await helper.page(t);
-  const site = page.url();
+  const site = invite || page.url();
   await page.context().grantPermissions(["local-network-access"], {origin:site});
-  await page.route(site, route => route.fulfill({contentType:"text/html", body:html.replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:8875 http://127.0.0.1:9099 http://127.0.0.1:5001")}));
+  await page.route(url => url.origin === new URL(site).origin && url.pathname === "/", route => route.fulfill({contentType:"text/html", body:html.replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:8875 http://127.0.0.1:9099 http://127.0.0.1:5001")}));
   await page.route("**/fixture-sdk/*", route => route.fulfill({path:path.join(sdk,path.basename(new URL(route.request().url()).pathname)),contentType:"application/javascript"}));
   await page.route("**/js/firebase-config.js", route => route.fulfill({contentType:"application/javascript",body:`
     window.FIREBASE_CONFIG = {projectId:"${project}",apiKey:"fixture-api-key",appId:"1:123:web:fixture",authDomain:"localhost"};
@@ -110,6 +110,7 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     assert.equal(await fresh.locator('.rail [data-v="settings"]').count(),0);
     assert.equal(await fresh.evaluate(() => state.events.length),0,"Illustrative shifts stay out of live records");
     await bookLiveShift(fresh,profile.id);
+    await openClubSignUp(t,fresh);
 });
 
 test("an existing sign-in with an interrupted profile can complete setup and recover", async t => {
@@ -170,4 +171,42 @@ async function bookLiveShift(page,uid){
     });
     await env.cleanup();
   }
+}
+
+// A separate phone context has no shared cookies, local sample data, or Firebase session.
+async function openClubSignUp(t,page){
+  await page.locator('.rail a[data-v="manage"]').click();
+  await page.locator('[data-act="newClub"]').click();
+  await page.locator('#clubForm [value="public"]').check();
+  await page.locator("#cl-name").fill("Community Garden");
+  await page.locator("#cl-contact").fill("garden@example.org");
+  await page.locator("#cl-about").fill("Grow produce for local families at the school garden.");
+  await page.locator('#clubForm [type="submit"]').click();
+  await page.locator("#confirm-action").click();
+  await page.locator('[data-act="clubEvents"]').click();
+  await page.locator('[data-act="newClubEvent"]').click();
+  await page.locator("#ef-title").fill("Garden planting");
+  await page.locator("#ef-loc").fill(await page.evaluate(()=>VENUES[0].name));
+  await page.locator("#ef-desc").fill("Help prepare the vegetable beds and plant seeds.");
+  await page.locator('#eventForm [type="submit"]').click();
+  await page.locator("#confirm-action").click();
+  await page.waitForFunction(()=>document.querySelector('.admin-events [data-act="shareEvent"]') || Sync.history.length);
+  assert.deepEqual(await page.evaluate(()=>Sync.history),[],"A new shift must sync before opening its roster or QR");
+  await page.locator('.admin-events [data-act="shareEvent"]').click();
+  const link=await page.locator("#share-link").inputValue();
+  assert.equal(new URL(link).searchParams.has("sample"),false);
+  await page.keyboard.press("Escape");
+  const phone=await connectedPage(t,link);
+  await phone.setViewportSize({width:375,height:812});
+  await phone.getByRole("heading",{name:"Garden planting"}).waitFor();
+  await phone.locator("#eg-name").fill("Robin Park");
+  await phone.locator("#eg-email").fill("robin@example.org");
+  await phone.locator('#eventGuestForm [type="submit"]').click();
+  await phone.getByRole("heading",{name:"You’re signed up"}).waitFor();
+  await page.waitForFunction(()=>state.regs.some(r=>r.guestEmail==="robin@example.org"));
+  await page.locator('.admin-events [data-act="goCheckin"]').click();
+  await page.getByText("Robin Park",{exact:true}).first().waitFor();
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await page.evaluate(()=>Sync.history),[]);
+  assert.deepEqual(await page.evaluate(()=>clubsOf(currentUser().id)),[]);
 }

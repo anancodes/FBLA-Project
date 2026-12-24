@@ -78,9 +78,9 @@ NODE_PATH=/tmp/volunteerhub-rules-tools/node_modules:/tmp/volunteerhub-test-tool
   --only auth,firestore,functions 'node --test --test-concurrency=1 tests/accounts.emulator.cjs tests/workspace.emulator.cjs'
 ```
 
-The browser registers an account, reads the stored profile, signs out and returns from a fresh browser context. A local verification email opens the shared workspace. A separate test completes a profile after interrupted registration.
+The browser registers an account, reads the stored profile, signs out and returns from a fresh browser context. It creates an open club and tests an upcoming shift QR link from a separate guest session. A local verification email opens the shared workspace. A separate test completes a profile after interrupted registration.
 
 
 The workspace function tests use fictional accounts and exercise concurrent club creation, event-only guest links, concurrent registration, waitlist promotion, membership-scoped threads, and duplicate broadcast retries. Build the Functions package before running this suite. For local Functions startup, set dummy `GMAIL_CLIENT_ID` and `VOLUNTEERHUB_URL` values in `functions/.env.demo-volunteerhub` and a dummy `GMAIL_CLIENT_SECRET` in `functions/.secret.local`.
 
-Storage tests use port 9199 with Firestore on 8875 and cross-service rules. The API tests use Auth on 9099 and Functions on 5001. The HTTP guard unit tests use a simulated token verifier. The demo emulator bypass is separate from the production guard. Production IAM, App Check issuance, index readiness and billing require staging verification.
+Storage tests on port 9199 verify that anonymous and authenticated clients cannot read or write files. Firestore tests use port 8875. The API tests use Auth on 9099 and Functions on 5001. The HTTP guard unit tests use a simulated token verifier. The demo emulator bypass is separate from the production guard. Production IAM, App Check issuance, index readiness and billing require staging verification.

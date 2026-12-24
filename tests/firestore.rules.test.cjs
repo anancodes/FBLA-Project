@@ -76,6 +76,9 @@ test.beforeEach(async () => {
       "regs/10_volunteer":{...registration(10,"volunteer"),comments:"Private sign-up note"},
       "regs/11_volunteer":{...registration(11,"volunteer"),comments:"Private club sign-up note"},
       "discussionThreads/thread":{participants:["volunteer","officer"]},
+      "memberships/6_organizer":member(6,"organizer","adviser"),
+      "memberships/6_officer":member(6,"officer","officer"),
+      "clubSecrets/6":{code:"NHS-OLD234DEF567"}, "joinCodes/NHS-OLD234DEF567":{clubId:6},
       "memberships/5_organizer":member(5,"organizer","adviser"),
       "memberships/5_officer":member(5,"officer","officer"),
       "memberships/5_volunteer":member(5,"volunteer","member"),
@@ -340,4 +343,22 @@ test("only managers see membership contact information for another club",async()
   await assertFails(getDoc(ref(org,"memberships/98_other")));
   await assertFails(getDoc(ref(org,"users/other")));
   await assertSucceeds(getDoc(ref(user("other"),"memberships/98_other")));
+});
+
+test("open clubs reject stale codes, ordinary membership, goals and type changes",async()=>{
+  const org=user("organizer"), other=user("other");
+  await assertFails(getDoc(ref(org,"clubSecrets/6")));
+  await assertFails(getDoc(ref(other,"joinCodes/NHS-OLD234DEF567")));
+  await assertFails(setDoc(ref(other,"memberships/6_other"),member(6,"other","member",{code:"NHS-OLD234DEF567"})));
+  await assertFails(updateDoc(ref(org,"memberships/6_officer"),{role:"member"}));
+  await assertFails(updateDoc(ref(org,"clubs/6"),{visibility:"private"}));
+  await assertFails(updateDoc(ref(org,"clubs/5"),{visibility:"public"}));
+  await assertSucceeds(updateDoc(ref(org,"clubs/6"),{name:"Open community team"}));
+  await assertFails(updateDoc(ref(org,"clubs/6"),{req:{hours:10,label:"Fall",start:"2026-08-01",end:"2026-12-30",emailAlerts:false}}));
+  const rotate=writeBatch(org);
+  rotate.set(ref(org,"clubSecrets/6"),{code:"NHS-NEW234DEF567"});
+  rotate.set(ref(org,"joinCodes/NHS-NEW234DEF567"),{clubId:6});
+  await assertFails(rotate.commit());
+  await assertFails(setDoc(ref(org,"hourLogs/86"),{id:86,clubId:6,userId:"organizer",name:profile("organizer").name,date:today,
+    hours:2,place:"Community Garden",activity:"Prepared the garden beds.",supervisor:"Casey Lane",contact:"staff@example.org",status:"pending",at:now}));
 });

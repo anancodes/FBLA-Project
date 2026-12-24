@@ -36,6 +36,7 @@ function volunteerEventPopup(e, u){
   const r = myReg(u.id, e.id), upcoming = !eventHasEnded(e) && !["attended","no-show"].includes(r?.status);
   const registered = upcoming && r?.status === "registered";
   const action = registered ? shiftCancellationButton(r,"secondary") : upcoming ? signupControl(e, u) : "";
+  const club = clubById(e.clubId);
   const place = venueOf(e), address = eventHasLocation(e) ? addressOf(e) : "", organizer = posterOf(e), contact = eventEmail(e);
   const origin = searchOrigin();
   return `<div class="spread"><h2>${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>
@@ -46,8 +47,8 @@ function volunteerEventPopup(e, u){
     ${isVerified(e) ? "" : trustBox(e)}
     ${e.minAge || e.bring || e.wear ? `<div class="section">${e.minAge ? `<p><b>Minimum age:</b> ${e.minAge}</p>` : ""}${e.bring ? `<p><b>Bring:</b> ${esc(e.bring)}</p>` : ""}${e.wear ? `<p><b>Wear:</b> ${esc(e.wear)}</p>` : ""}</div>` : ""}
     <details class="disclosure event-details"><summary>Organizer and access details</summary>
-      <p>${esc(organizer.name)}${organizer.org ? `, ${esc(organizer.org)}` : ""}${isVerified(e) ? " (verified organizer)" : ""}</p>
-      ${contact ? `<p>${emailLink(contact)}</p>` : ""}${organizer.phone ? `<p>${esc(organizer.phone)}</p>` : ""}
+      <p>${club ? esc(club.name) : esc(organizer.name)}${!club && organizer.org ? `, ${esc(organizer.org)}` : ""}${!club && organizer.verified ? " (verified organizer)" : ""}</p>
+      ${contact ? `<p>${emailLink(contact)}</p>` : ""}${!club && organizer.phone ? `<p>${esc(organizer.phone)}</p>` : ""}
       ${place.parking ? `<p><b>Parking:</b> ${esc(place.parking)}</p>` : ""}${place.access ? `<p><b>Accessibility:</b> ${esc(place.access)}</p>` : ""}
       ${e.skills.length ? `<p><b>Helpful skills:</b> ${esc(e.skills.join(", "))}</p>` : ""}
       <button class="linkbtn small" data-act="concern" data-id="${esc(e.id)}">Report a concern</button>
@@ -76,7 +77,7 @@ function vFind(u){
   const missing = DB.live ? Sync.outstanding([...requiredFeeds("find"),"organizers"]) : [];
   let list = state.events.filter(e => canSignUpFor(e, u)).sort(byDate);
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
-  if (q) list = list.filter(e => [e.title, e.category, e.location, e.desc, eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
+  if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.location, e.desc, eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
   if (origin){
     const distances = new Map(list.filter(eventHasLocation).map(e => [e.id, milesTo(e, origin)]));
     if (f.radius !== "any") list = list.filter(e => distances.get(e.id) <= +f.radius);
@@ -95,7 +96,7 @@ function vFind(u){
   </form>
   ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
     ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
-    ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u))).join("")}</ul>` : `<p class="empty">No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.</p>`}</section>`
+    ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u),e.clubId ? `<span class="muted small">${esc(clubById(e.clubId)?.short || "")}</span>` : "")).join("")}</ul>` : `<p class="empty">No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.</p>`}</section>`
   } `;
 }
 
@@ -119,7 +120,7 @@ function vShifts(u){
 }
 
 const outsideRows = uid => state.hourLogs.filter(l => l.userId === uid && l.status === "approved")
-  .map(l => ({r:{hours:l.hours}, e:{date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
+  .map(l => ({r:{hours:l.hours}, e:{clubId:l.clubId, date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
 
 function serviceLedger(rows){
   return `<ol class="service-preview service-ledger">${rows.map(({r,e}) => `<li>
@@ -146,8 +147,12 @@ function vHours(u){
   const attended = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r,e:eventById(r.eventId)})).filter(x => x.e);
   const rs = attended.concat(outsideRows(u.id)).sort((a,b) => byDate(b.e,a.e)), total = sum(rs.map(x => x.r.hours));
   const recent = rs.slice(0,5), older = rs.slice(recent.length);
-  ui.csv = {name:`volunteer-hours-${u.name.toLowerCase().replace(/\s+/g,"-")}.csv`,build:() => toCSV([["Date","Event","Cause","Location","Hours"],...rs.map(({r,e}) => [e.date,e.title,e.category,e.location,r.hours]),["","","","Total",total]])};
-  return `<header class="head"><h1>My hours</h1><button class="btn" data-act="csvDownload">${icon("download")}Download CSV</button></header>
+  ui.csv = {name:`volunteer-hours-${u.name.toLowerCase().replace(/\s+/g,"-")}.csv`,build:() => hoursCSV(
+    ["Date","Event","Cause","Location","Hours"],[
+      ...rs.map(({r,e}) => [[e.date,e.title,e.category,e.location,r.hours],publishedEventEmail(e)]),
+      [["","","","Total",total]]
+    ])};
+  return `<header class="head"><h1>My hours</h1>${hoursExport()}</header>
   <section class="hours-overview" aria-labelledby="verified-hours-title">
     <div><h2 id="verified-hours-title">Verified service</h2><p class="hours-total"><strong class="num">${fmtH(total)}</strong> hours</p>
       <p class="muted small">${fmtH(sum(attended.map(x => x.r.hours)))} from events and ${fmtH(approvedOutsideHours(u.id))} from approved outside service</p></div>

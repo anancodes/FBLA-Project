@@ -54,7 +54,10 @@ function landingView(){
     <a class="pv-skip" href="#main">Skip to content</a>
     <header class="public-header">
       <a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a>
-      <a class="btn nav-login" href="#login" data-act="authmode" data-v="login">Sign in</a>
+      <nav aria-label="Account" class="entry-links">
+        <a href="#login" data-act="authmode" data-v="login">Sign in</a>
+        <a class="btn" href="#signup" data-act="authmode" data-v="signup">Sign up</a>
+      </nav>
     </header>
     <main id="main" tabindex="-1">
       <section id="get-started" class="service-hero" tabindex="-1" aria-labelledby="page-title">

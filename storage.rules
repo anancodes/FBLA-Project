@@ -1,27 +1,9 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Only non-sensitive club branding belongs here. No general-purpose file store.
-    match /clubs/{clubId}/logo.webp {
-      function account() {
-        return request.auth != null && request.auth.token.email_verified == true &&
-          clubId.matches('[1-9][0-9]{0,15}');
-      }
-      function club() {
-        return firestore.get(/databases/(default)/documents/clubs/$(clubId)).data;
-      }
-      function owner() { return club().createdBy == request.auth.uid; }
-      function active() { return !club().get('archived', false); }
-      function member() {
-        let key = clubId + '_' + request.auth.uid;
-        return firestore.exists(/databases/(default)/documents/memberships/$(key));
-      }
-      allow get: if account() && active() && (owner() || club().visibility == 'public' || member());
-      allow create, update: if account() && owner() && active() &&
-        request.resource.size > 0 && request.resource.size <= 262144 &&
-        request.resource.contentType == 'image/webp' &&
-        request.resource.metadata.keys().hasOnly([]);
-      allow delete: if account() && owner();
+    // VolunteerHub has no file uploads or downloads.
+    match /{path=**} {
+      allow read, write: if false;
     }
   }
 }

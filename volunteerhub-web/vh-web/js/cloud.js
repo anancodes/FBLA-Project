@@ -380,7 +380,11 @@ const Cloud = {
       this.clubEvents.set(id, entry);
       const set = docs => { entry.docs = docs; this.apply(); };
       Sync.watch(`clubEvents:${id}`, this.fs.collection("events").where("clubId", "==", id),
-        snapshot => set(snapshot.docs.map(doc => doc.data())), () => set([]));
+        snapshot => {
+          // A roster read checks its event on the server. Wait until the event write is acknowledged.
+          const confirmed = new Map(entry.docs.map(e => [String(e.id),e]));
+          set(snapshot.docs.map(doc => doc.metadata.hasPendingWrites ? confirmed.get(doc.id) : doc.data()).filter(Boolean));
+        }, () => set([]));
     }
     for (const id of this.clubEvents.keys()){
       if (ids.has(id)) continue;
@@ -402,7 +406,9 @@ const Cloud = {
   // When the clubs you manage change, listen to their members, hours, and join code.
   syncClubSubs(){
     if (!this.me) return;
-    const ids = managedClubs(this.me).map(c => c.id).sort((a, b) => a - b), key = ids.join(","), C = this.club;
+    const clubs = managedClubs(this.me).sort((a,b) => a.id - b.id);
+    const ids = clubs.filter(c => !isOpenClub(c)).map(c => c.id);
+    const key = clubs.map(c => c.id + (isOpenClub(c) ? ":open" : "")).join(","), C = this.club;
     if (key === C.key) return;
     this.stopClubSubs(); C.key = key;
     this.data.clubCodes = Object.fromEntries(ids.filter(id => this.data.clubCodes[id]).map(id => [id, this.data.clubCodes[id]]));
@@ -410,7 +416,8 @@ const Cloud = {
     this.collectClubData();
     state.memberships = this.data.memberships;
     state.hourLogs = this.data.hourLogs;
-    ids.forEach(id => {
+    clubs.forEach(club => {
+      const id = club.id;
       const watch = (type, ref, receive, clear) => {
         const key = type + ":" + id;
         C.subs.push(key);
@@ -418,11 +425,13 @@ const Cloud = {
       };
       if (!DB.isVerifiedCoordinator(this.me) || this.workspaceURL()){
         for (const [type, collection, target] of [["clubMembers","memberships",C.m],["clubHours","hourLogs",C.l]]){
+          if (type === "clubHours" && isOpenClub(club)) continue;
           const set = docs => { target[id] = docs; this.mergeClubs(); };
           watch(type, this.fs.collection(collection).where("clubId","==",id),
             snapshot => set(snapshot.docs.map(doc => doc.data())), () => set([]));
         }
       }
+      if (isOpenClub(club)) return;
       const setCode = code => {
         if (code) this.data.clubCodes[id] = code;
         else delete this.data.clubCodes[id];
@@ -579,8 +588,10 @@ const Cloud = {
     const batch = this.fs.batch();
     batch.set(this.fs.collection("clubs").doc(String(club.id)), clean(club));
     batch.set(this.fs.collection("memberships").doc(adviser.id), clean(adviser));
-    batch.set(this.fs.collection("clubSecrets").doc(String(club.id)), {code});
-    batch.set(this.fs.collection("joinCodes").doc(code), {clubId:club.id});
+    if (!isOpenClub(club)){
+      batch.set(this.fs.collection("clubSecrets").doc(String(club.id)), {code});
+      batch.set(this.fs.collection("joinCodes").doc(code), {clubId:club.id});
+    }
     return batch.commit();
   },
   setClubCode(clubId, code){

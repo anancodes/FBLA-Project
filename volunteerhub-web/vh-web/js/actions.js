@@ -329,7 +329,10 @@ function confirmWalkIn(form){
     const latest = eventById(event.id);
     if (!latest || !canManageEvent(latest) || latest.date > TODAY) return confirmationError(trigger, "Check-in is unavailable for this event.");
     if (spotsLeft(latest) <= 0) return confirmationError(trigger, "This event is full. Raise the maximum in Events first.");
-    if (latest.clubId && !membershipOf(latest.clubId,uid)) return confirmationError(trigger, "This volunteer is no longer a member of the club.");
+    if (latest.clubId){
+      const canAdd = isOpenClub(clubById(latest.clubId)) ? DB.isVerifiedCoordinator() : membershipOf(latest.clubId,uid);
+      if (!canAdd) return confirmationError(trigger,"Use the event signup link for this volunteer.");
+    }
     if (duration(latest) !== hours) return confirmationError(trigger, "This event’s duration changed. Cancel to review the roster.");
     const existing = state.regs.find(r => r.userId === uid && r.eventId === latest.id);
     if (existing && HOLDS_SPOT.includes(existing.status)) return confirmationError(trigger, "This volunteer is already on the roster.");
@@ -700,10 +703,10 @@ const handlers = {
   logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),
   clubGoal: (_,id) => {
     const club = clubById(asId(id));
-    if (club && !club.archived && isClubManager(club.id)) openModal(clubForm(club,true),{dismissOnBackdrop:false});
+    if (club && !isOpenClub(club) && !club.archived && isClubManager(club.id)) openModal(clubForm(club,true),{dismissOnBackdrop:false});
   },
   clubCredit: (_,id) => openClubCredit(id),
-  manageClub: (_, id) => { ui.club = asId(id); handlers.nav("members"); },
+  manageClub: (_, id) => { ui.vq = ""; ui.club = asId(id); handlers.nav("members"); },
   clubEvents: (_, id) => { ui.club = asId(id); handlers.nav("events"); },
   pickClub: (_, id) => {
     ui.club = id ? asId(id) : null;
@@ -746,7 +749,7 @@ const handlers = {
   },
   toggleOfficer: (_, id, ev) => {
     const member = state.memberships.find(m => m.id === id);
-    if (!member || !isAdviser(member.clubId) || member.role === "adviser") return;
+    if (!member || isOpenClub(clubById(member.clubId)) || !isAdviser(member.clubId) || member.role === "adviser") return;
     const role = member.role === "officer" ? "member" : "officer";
     const key = `club-officer:${id}`;
     openConfirmation({title:role === "officer" ? "Make this member an officer?" : "Remove officer access?",

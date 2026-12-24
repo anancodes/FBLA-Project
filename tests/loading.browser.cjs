@@ -493,3 +493,24 @@ test("a phone shows the demo before activation and preserves validation on a slo
   assert.equal(await page.locator("#su-pass").getAttribute("aria-invalid"),"true");
   assert.equal(await page.locator("#su-name").inputValue(),"Alex Hill");
 });
+
+test("an open club avoids private feeds and waits for event confirmation before reading its roster",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"volunteer");
+  const result=await page.evaluate(()=>{
+    Cloud.workspaceURL=()=>"/fixture-workspace";
+    Cloud.workspace=async()=>[];
+    const club={id:501,short:"OG",name:"Open Garden",visibility:"public",createdBy:currentUser().id,req:null};
+    const manager={clubId:club.id,role:"adviser",userId:currentUser().id,id:club.id+"_"+currentUser().id};
+    firebaseMock.push("clubs",[club]);
+    firebaseMock.push("memberships",[manager]);
+    const shift={...state.events[0],id:4101,clubId:club.id,postedBy:currentUser().id,title:"Plant trees"};
+    firebaseMock.push("events",[shift],{pending:[shift.id]});
+    const premature=Cloud.rosters.has(shift.id);
+    firebaseMock.push("events",[shift]);
+    const confirmed=Cloud.rosters.has(shift.id);
+    firebaseMock.push("events",[{...shift,title:"Pending title"}],{pending:[shift.id]});
+    return {premature,confirmed,title:eventById(shift.id)?.title,privateFeeds:[...Sync.feeds.keys()].filter(k=>/^(clubHours|clubCodes):501$/.test(k))};
+  });
+  assert.deepEqual(result,{premature:false,confirmed:true,title:"Plant trees",privateFeeds:[]});
+});

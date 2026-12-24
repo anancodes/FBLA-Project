@@ -9,7 +9,6 @@ window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyBGqCDf2qL0o924-JJvmLot0OtS60zWCac",
   authDomain: "volunteerhub-12975.firebaseapp.com",
   projectId: "volunteerhub-12975",
-  storageBucket: "volunteerhub-12975.firebasestorage.app",
   messagingSenderId: "1095597784809",
   appId: "1:1095597784809:web:587e9813ad4381a703ba78",
 };
@@ -17,15 +16,3 @@ window.FIREBASE_CONFIG = {
 // Required for production Functions. Public reCAPTCHA Enterprise site key only.
 // Keep empty until an owner registers the website in Firebase App Check.
 window.FIREBASE_APP_CHECK_SITE_KEY = "";
-
-// Reserved for club branding. A future picker must re-encode images before upload.
-// storage.rules controls reads, ownership, size and declared content type.
-window.VOLUNTEERHUB_STORAGE = Object.freeze({
-  bucket:window.FIREBASE_CONFIG.storageBucket,
-  logoType:"image/webp",
-  logoMaxBytes:256 * 1024,
-  logoPath(clubId){
-    if (!Number.isSafeInteger(clubId) || clubId < 1) throw new TypeError("Invalid club ID");
-    return "clubs/" + clubId + "/logo.webp";
-  },
-});

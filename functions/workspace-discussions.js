@@ -22,7 +22,7 @@ function discussionActions({db,doc,query,list,value,member,isManager,fullAccount
     const ref = doc("clubs",clubId).collection("announcements").doc(id);
     return db.runTransaction(async tx => {
       const club = await value(doc("clubs",clubId),tx);
-      requireValue(club && !club.archived && await isManager(club,actor,tx) && await member(clubId,actor.id,tx),
+      requireValue(club && club.visibility !== "public" && !club.archived && await isManager(club,actor,tx) && await member(clubId,actor.id,tx),
         "Only club coordinators can post a club announcement.",403);
       const previous = await value(ref,tx);
       requireValue(!previous || previous.body === message,"This announcement already exists.",409);

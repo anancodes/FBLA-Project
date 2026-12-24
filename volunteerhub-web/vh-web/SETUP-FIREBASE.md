@@ -34,7 +34,7 @@ Use steps 1–4 only for a separate project, such as a staging environment. Veri
 ## 4. Connect the website
 1. Click the gear icon, then **Project settings**. Under **Your apps**, click the web icon `</>`.
 2. Enter a nickname such as `volunteerhub-web`, leave Hosting unchecked, and click **Register app**.
-3. You'll see a `firebaseConfig` block. Copy each value into `js/firebase-config.js`: `apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, and `appId`.
+3. You'll see a `firebaseConfig` block. Copy each value into `js/firebase-config.js`: `apiKey`, `authDomain`, `projectId`, `messagingSenderId`, and `appId`.
 4. Test the matching rules, API and client together before publishing. Only the web app configuration belongs in the frontend. Keep service-account keys, login tokens and OAuth secrets out of the repository.
 
 ## 5. Set up an authorized site admin
@@ -49,9 +49,10 @@ Use steps 1–4 only for a separate project, such as a staging environment. Veri
 3. When other coordinators sign up, verify them in **Organizers** after checking they're real.
 
 ## 7. Set up your school clubs
-1. Go to **Admin** and choose **Create a Club** for each club, like HOSA and NHS. Set the hour requirement and term dates.
-2. Share each club's join code with its members. Students join from **Clubs → Memberships**.
-3. In **Admin → Members**, next to a student's name, choose **Make officer** so they can approve hours and run club events.
+1. In **Admin → Create a Club**, choose **Private** for membership clubs such as HOSA and NHS. Share the join code with members. In **Members**, choose **Make officer** to let a member review hours and manage events.
+2. Choose **Open** for events anyone can find in Opportunities. Volunteers sign up for events without joining. The administrator sees attendance and hours under **Volunteers**. Both types allow coordinator invitations. The type is fixed after creation.
+3. Enter a public contact email. Volunteers can include this address on their hours CSV. For general events, set the contact in Settings.
+4. Under **Event management**, choose **QR code** next to an upcoming event. Test the link from a second browser and verify the registration appears on that event’s roster. A demo link only saves sample signups in the originating browser. Other devices can preview built-in samples.
 
 ## Connect Gmail for hour alerts
 
@@ -81,8 +82,8 @@ Before email verification, accounts can navigate and interact with the original 
 
 | Area | Firebase access and verification |
 | --- | --- |
-| Home, Opportunities, Schedule & Hours | General shifts use an explicit null club ID. Public-club events and membership-scoped events use separate queries. The server supplies availability counts, and personal bookings remain readable after a club changes visibility. Raw registration records are scoped to the registrant and roster managers. |
-| Hours and Clubs | Volunteers read their own memberships and logs. Club managers also subscribe to their authorized rosters, service records, and join codes. Club creation and code rotation commit related records atomically. Coordinator credits are approved entries in the existing hour ledger and count toward club goals and verified totals. |
+| Home, Opportunities, Schedule & Hours | General shifts use an explicit null club ID. Open-club events and private events use separate queries. The server supplies availability counts, and personal bookings remain readable after a member leaves. Raw registration records are scoped to the registrant and roster managers. |
+| Hours and Clubs | Volunteers read their own memberships and logs. Managers subscribe to authorized rosters. Private club managers also load service records and join codes. Club creation and code rotation commit related records atomically. Coordinator credits are approved entries in the existing hour ledger and count toward club goals and verified totals. |
 | Discussions | Members receive club announcements while they belong to the club. Organizers can also post updates to an event or the organization. Individual contact uses email. |
 | Profiles, settings and concerns | An account can read its own profile before verification. Public organization settings can be absent. Profile edits, reports of concerns, and settings edits show success after server acknowledgement. |
 | Session changes | Sign-out and permission changes dispose old subscriptions and discard protected data. A terminal read error clears the affected records. A fresh authorized subscription is required to restore them. |
@@ -108,7 +109,7 @@ Use Node 22, the locked dependencies and a current Firebase CLI. From the reposi
 
 1. Verify the intended account and project with `firebase login` and `firebase projects:list`. Confirm IAM, existing data, rules, region, enabled APIs, Firebase Authentication settings and spending alerts before linking billing. Inspect current indexes and previously deployed triggers. A browser client and the Admin SDK have separate permissions.
 2. Stage a release using fictional accounts. Register that web app with App Check and reCAPTCHA Enterprise. Configure the web app at `js/firebase-config.js` including the **public** site key. Use the staging project in the CSP Functions origin in `index.html`. Configure `VOLUNTEERHUB_URL` in ignored `functions/.env.PROJECT_ID` to the exact site URL. The default production site is `https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/`. Functions run in `us-central1`. Configure an authorized domain in Auth and an allowed domain in reCAPTCHA. Review other sites on that same origin.
-3. Back up production records and save the previous rules, Functions and client revision. Review retention for profile, hour and roster data. Preview the existing-data migration using authorized application credentials and `node functions/migrate-workspace.js PROJECT_ID`. It reads the existing profiles, clubs, events, registrations and directory. It adds the legacy coordinator marker, backfills the limited directory, defaults clubs to private, adds explicit null club IDs on organization events and recomputes capacity. Existing IDs are preserved. Incomplete or mismatched profiles are skipped for the directory and counted for owner review. Separately check for duplicate bookings and legacy registrations whose IDs differ from `{eventId}_{userId}`. Resolve those before release. Check verified organizer projections. Rotate old codes as needed. Pause writes for the cutover and use `--apply` only after reviewing the dry run. Check the next dry run shows no further updates.
+3. Back up production records and save the previous rules, Functions and client revision. Review retention for profile, hour and roster data. For an empty project, skip migration. For an existing workspace, preview the migration using authorized application credentials and `node functions/migrate-workspace.js PROJECT_ID`. It reads the existing profiles, clubs, events, registrations and directory. It adds the legacy coordinator marker, backfills the limited directory, defaults clubs without a visibility setting to private, adds explicit null club IDs on organization events and recomputes capacity. Existing IDs are preserved. Incomplete or mismatched profiles are skipped for the directory and counted for owner review. Separately check for duplicate bookings and legacy registrations whose IDs differ from `{eventId}_{userId}`. Resolve those before release. Check verified organizer projections. Open clubs use `visibility: "public"` without membership codes or requirements. Review any legacy public clubs with members before a cutover. Rotate old codes as needed. Pause writes for the cutover and use `--apply` only after reviewing the dry run. Check the next dry run shows no further updates.
 4. Run the following scoped deployments against staging, then against the verified production ID when approved. Review any prompt to delete an existing index or function. Wait for indexes to finish building before enabling the workspace. Avoid duplicate triggers if an older staging release used `registrationCapacity` or `eventUpdates`.
 
 ```sh
@@ -121,6 +122,6 @@ firebase deploy --project PROJECT_ID --only functions:volunteerWorkspace,functio
 
 ### Optional services
 
-**Storage** can stay off. When approved, provision the default bucket, check its location and copy its exact name into `FIREBASE_CONFIG.storageBucket`. Deploy `firebase deploy --project PROJECT_ID --only storage` and grant the Firebase Storage rules service access to read Firestore when prompted. Test the rules with a small fictional club logo. The path builder and limits are in `VOLUNTEERHUB_STORAGE`. A file picker and image processing are outside this release.
+**Storage** is unused. Do not provision a bucket for VolunteerHub. The included Storage rules deny client access, including to former club image paths. No files are deleted by the app.
 
 **Gmail** can stay off. The core deployment excludes the connector and scheduler. Follow [Gmail setup](../../docs/GMAIL-ALERTS.md) separately if the organization approves email. Store `GMAIL_CLIENT_SECRET` in Secret Manager. Use only a dedicated sender mailbox and monitor message quotas and the daily check. Never place credentials in a Pages file.

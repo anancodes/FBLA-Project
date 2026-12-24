@@ -247,6 +247,19 @@ function printView(mode){
   window.addEventListener("afterprint", done, {once:true});
   try { window.print(); } catch(e){ done(); }
 }
+// Use the published organizer address only. Never export account or supervisor contacts as organizer addresses.
+function hoursExport(clubId){
+  const action = clubId ? `data-act="clubCsvDownload" data-id="${esc(clubId)}"` : 'data-act="csvDownload"';
+  return `<div class="row no-print hours-export">
+    <label class="toggle-inline"><input type="checkbox" id="csv-organizer-email" data-scope="${esc(ui.club ?? "")}"> Include organizer email</label>
+    <button class="btn" type="button" ${action}>${icon("download")}Download CSV</button></div>`;
+}
+function hoursCSV(header, entries, intro = []){
+  const include = document.getElementById("csv-organizer-email")?.checked;
+  const columns = (row,email) => include ? [...row,email || ""] : row;
+  return toCSV([...intro,columns(header,"Organizer email"),...entries.map(([row,email]) => columns(row,email))]);
+}
+
 // Download / Copy / Print buttons. Screens set ui.csv = {name, build} to supply the data.
 function exportBar(copyEmailsFor){
   return `<div class="row no-print"><button class="btn" data-act="csvDownload">${icon("download")}Download CSV</button>

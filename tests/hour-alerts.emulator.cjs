@@ -43,13 +43,18 @@ test("scheduled worker reads Firestore, uses verified account addresses and re-a
 
 test("admin consent, callback replay, status and disconnect work through the HTTP entry point",async t=>{
   const app=runtime("express")();
+  app.use(runtime("express").json());
   app.use("/gmailConnector",gmailConnector);
+  t.mock.method(runtime("firebase-admin/app-check").getAppCheck(),"verifyToken",async token => {
+    assert.equal(token,"fixture-app");
+    return {appId:"fixture"};
+  });
   const server=await new Promise(resolve=>{const s=app.listen(0,"127.0.0.1",()=>resolve(s));});
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   await db.doc("users/mail-admin").set({admin:true});
   await db.doc("mailPrivate/gmail").delete();
   const url="http://127.0.0.1:"+server.address().port+"/gmailConnector";
-  const post=(path,uid="mail-admin",origin="https://example.org")=>fetch(url+"/"+path,{method:"POST",headers:{origin,authorization:"Bearer "+uid}});
+  const post=(path,uid="mail-admin",origin="https://example.org")=>fetch(url+"/"+path,{method:"POST",headers:{origin,authorization:"Bearer "+uid,"Content-Type":"application/json","X-Firebase-AppCheck":"fixture-app"},body:"{}"});
   t.mock.method(getAuth(),"verifyIdToken",async uid=>({uid,email_verified:true}));
   assert.equal((await post("status","member")).status,403);
   assert.equal((await post("connect","mail-admin","https://other.example.org")).status,403);

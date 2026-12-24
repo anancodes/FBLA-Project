@@ -234,7 +234,6 @@ function userStats(uid){
 
 // Hours from now until an event starts (negative if it already started).
 function hoursUntil(e, time = e.start){
-  const [y, m, d] = e.date.split("-").map(Number), [h, mi] = time.split(":").map(Number);
-  return (new Date(y, m - 1, d, h, mi) - new Date()) / 3600000;
+  return (shiftInstant(e.date,time) - Date.now()) / 3600000;
 }
 const eventHasEnded = e => !e || hoursUntil(e,e.end) <= 0;

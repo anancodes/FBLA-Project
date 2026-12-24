@@ -1,0 +1,54 @@
+"use strict";
+
+const {getAppCheck} = require("firebase-admin/app-check");
+
+// Best effort per warm instance. Reject excess traffic before Auth/Firestore work.
+// Bound memory even when every request comes from a different address.
+function windowLimit(maxKeys = 2048, now = Date.now){
+  const counters = new Map();
+  let minute;
+  return (key, limit) => {
+    const current = Math.floor(now()/60000);
+    if (current !== minute){ counters.clear(); minute = current; }
+    const count = counters.get(key) || 0;
+    if (count >= limit || (!count && counters.size >= maxKeys)) return false;
+    counters.set(key,count+1);
+    return true;
+  };
+}
+
+function guard({local, origin, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
+  return async (req,res) => {
+    res.set({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"});
+    const deny = (status,error) => { res.status(status).json({error}); return false; };
+    const source = req.get("origin");
+    if (source){
+      if (source !== origin() && !(local && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(source))){
+        return deny(403,"Open VolunteerHub on its official website.");
+      }
+      res.set({"Access-Control-Allow-Origin":source,"Access-Control-Allow-Methods":"POST, OPTIONS",
+        "Access-Control-Allow-Headers":"Authorization, Content-Type, X-Firebase-AppCheck",
+        "Access-Control-Max-Age":"600"});
+    }
+    if (req.method === "OPTIONS"){ res.status(204).end(); return false; }
+    if (req.method !== "POST") return deny(405,"Use POST for this request.");
+    if (!req.is("application/json")) return deny(415,"Send a JSON request.");
+    if (req.rawBody?.length > 16384) return deny(413,"This request exceeds 16 KiB.");
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) return deny(400,"Invalid request.");
+    if (local) return true;
+    // Use the platform's address, never a caller-supplied forwarding header.
+    const ip = req.ip || "unknown";
+    const guest = !req.get("authorization") && /^\/+register\/*$/.test(req.path);
+    if (!allow("total",600) || !allow("ip:"+ip,240) || (guest && !allow("guest:"+ip,30))){
+      res.set("Retry-After","60");
+      return deny(429,"Too many requests. Wait one minute and try again.");
+    }
+    const token = req.get("X-Firebase-AppCheck");
+    if (token && token.length <= 4096) {
+      try { await verify(token); return true; } catch { /* do not log tokens or SDK error details */ }
+    }
+    return deny(403,"Couldn’t verify this browser. Refresh VolunteerHub and try again.");
+  };
+}
+
+module.exports = {guard,windowLimit};

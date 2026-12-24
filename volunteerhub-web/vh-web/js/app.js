@@ -38,6 +38,11 @@ function render(){
   // Keep anything typed into a form (live updates from other devices redraw the screen)
   const typed = [...document.querySelectorAll("#app form [id]")].filter(el => !el.dataset.filter && "value" in el && el.form && el.form.id !== ui.justSubmitted)
     .map(el => [el.id, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+  // A late settings snapshot must not erase the reason a submission was rejected.
+  const invalid = [...document.querySelectorAll('#app form [aria-invalid="true"][id]')].map(el => el.id);
+  const messages = [...document.querySelectorAll('#app form[id] .formerr, #app form .ferr[id]')]
+    .filter(el => el.textContent && el.closest("form").id !== ui.justSubmitted)
+    .map(el => [el.id,el.closest("form").id,el.textContent]);
   const revealed = [...document.querySelectorAll('.password-control input[type="text"]')].map(input => input.id);
   const linkPage = !!ui.invite && ui.authMode === "join";
   $("#app").innerHTML = linkPage ? guestView() : u ? shell(u) : loginView();
@@ -49,6 +54,13 @@ function render(){
   document.title = pageTitle ? `${pageTitle.textContent} | VolunteerHub` : "VolunteerHub";
   const openingWorkspace = (DB.live || Cloud.previewProfile) && ui.renderKey?.startsWith("auth:") && !Cloud.loadPhase;
   ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.previewProfile ? `${Cloud.previewProfile.id}:activity` : `auth:${ui.authMode}`;
+  if (previousViewKey === ui.renderKey){
+    for (const id of invalid) document.getElementById(id)?.setAttribute("aria-invalid","true");
+    for (const [id,formId,message] of messages){
+      const target = id ? document.getElementById(id) : document.getElementById(formId)?.querySelector(".formerr");
+      if (target && !target.textContent) target.textContent = message;
+    }
+  }
   const keepDisplayOpen = displayWasOpen && previousViewKey === ui.renderKey;
   document.querySelectorAll("#app details[id]").forEach(el => { if (ui.disclosures.has(`${ui.renderKey}:${el.id}`)) el.open = true; });
   typed.forEach(([id, v]) => {
@@ -255,3 +267,11 @@ else {
 }
 
 if (ui.invite?.type === "event" && ui.invite.code) loadGuestEvent();
+
+// Refresh an open schedule after midnight or returning from a sleeping phone.
+function refreshServiceDay(){
+  const current = serviceTime().slice(0,10);
+  if (current !== TODAY){ TODAY = current; render(); }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshServiceDay(); });
+setInterval(() => { if (!document.hidden) refreshServiceDay(); },60000);

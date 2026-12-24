@@ -1,0 +1,25 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "regs", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath":"eventId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]
+    },
+    {
+      "collectionGroup": "regs", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"eventId","order":"ASCENDING"}]
+    },
+    {
+      "collectionGroup": "regs", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"eventId","order":"ASCENDING"}]
+    },
+    {
+      "collectionGroup": "regs", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]
+    }
+  ],
+  "fieldOverrides": [
+    {"collectionGroup":"users","fieldPath":"reads","indexes":[]},
+    {"collectionGroup":"mailPrivate","fieldPath":"refresh","indexes":[]},
+    {"collectionGroup":"regs","fieldPath":"comments","indexes":[]}
+  ]
+}

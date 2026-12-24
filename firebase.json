@@ -5,9 +5,13 @@
     "ignore": ["node_modules", ".git", ".env*", ".secret.local", "*-debug.log"]
   },
   "firestore": {
-    "rules": "volunteerhub-web/vh-web/firestore.rules"
+    "rules": "volunteerhub-web/vh-web/firestore.rules",
+    "indexes": "firestore.indexes.json"
   },
+  "storage": {"rules": "storage.rules"},
   "emulators": {
+    "storage": { "host": "127.0.0.1", "port": 9199 },
+    "functions": { "host": "127.0.0.1", "port": 5001 },
     "auth": { "host": "127.0.0.1", "port": 9099 },
     "firestore": { "host": "127.0.0.1", "port": 8875 },
     "ui": { "enabled": false },

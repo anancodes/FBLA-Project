@@ -9,11 +9,7 @@ const GmailAlerts = {
     const user = Cloud.auth?.currentUser;
     if (!DB.live || !currentUser()?.admin || !user) throw new Error("Sign in as a site admin.");
     const url = "https://us-central1-" + window.FIREBASE_CONFIG.projectId + ".cloudfunctions.net/gmailConnector/" + action;
-    const token = await user.getIdToken();
-    const response = await fetch(url, {method:"POST", signal:AbortSignal.timeout(15000),
-      headers:{Authorization:"Bearer " + token}});
-    if (!response.ok) throw new Error(response.status === 403 ? "Site admin access is required." : "The Gmail service is unavailable.");
-    return response.json();
+    return Cloud.post(url,{},{read:action === "status"});
   },
 
   observe(user){

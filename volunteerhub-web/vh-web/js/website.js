@@ -168,16 +168,16 @@ function volunteerHome(u){
     ${u.guest ? `<div class="banner guest-banner"><span class="banner-icon">${icon("clock")}</span><div><b>You're using a guest pass</b><span>It's saved in this browser only. <a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add an email</a> to keep your hours on any device.</span></div></div>` : ""}
     <div class="pv-home-grid">
       <section class="pv-schedule" aria-labelledby="next-shifts-heading"><div class="pv-section-head"><h2 id="next-shifts-heading">Your next shifts</h2><a class="linkbtn" href="#shifts" data-act="nav" data-v="shifts">View schedule</a></div>
-        ${schedule.length ? feedFeedback(schedule) : up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(event => agendaShift(event)).join("")}</ol><p class="pv-scheduled-total">${up.length} upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><p class="muted">No upcoming shifts.</p></div>`}
+        ${schedule.length ? feedFeedback(schedule,"your next shifts",2) : up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(event => agendaShift(event)).join("")}</ol><p class="pv-scheduled-total">${up.length} upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><p class="muted">No upcoming shifts.</p></div>`}
       </section>
-      <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2>${hours.length ? feedFeedback(hours) : `<p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${HOUR_GOAL}-hour goal</p>${progressMeter(s.hours,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(s.hours)} of ${HOUR_GOAL} hours`)}`}<a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
+      <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2>${hours.length ? feedFeedback(hours,"your verified hours",1) : `<p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${HOUR_GOAL}-hour goal</p>${progressMeter(s.hours,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(s.hours)} of ${HOUR_GOAL} hours`)}`}<a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
       ${relevant.size ? `<section class="pv-club-section" aria-labelledby="managed-events-heading">
         <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events</h2><a href="#clubs" data-act="nav" data-v="clubs">View clubs</a></div>
-        ${clubFeeds.length ? feedFeedback(clubFeeds) : clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : `<p class="muted">${up.some(event => relevant.has(event.clubId)) ? "You're signed up for every upcoming club event." : "There are no upcoming club events."}</p>`}
+        ${clubFeeds.length ? feedFeedback(clubFeeds,"upcoming club events",2) : clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : `<p class="muted">${up.some(event => relevant.has(event.clubId)) ? "You're signed up for every upcoming club event." : "There are no upcoming club events."}</p>`}
       </section>` : ""}
       ${verificationFeeds.length || reviews.length || ownPending.length ? `<section class="pv-club-section" aria-labelledby="managed-hours-heading">
         <div class="pv-section-head"><h2 id="managed-hours-heading">Hours needing verification</h2></div>
-        ${verificationFeeds.length ? feedFeedback(verificationFeeds) : verificationSummary(state.clubs,reviews,ownPending)}
+        ${verificationFeeds.length ? feedFeedback(verificationFeeds,"hours awaiting review",1) : verificationSummary(state.clubs,reviews,ownPending)}
       </section>` : ""}
     </div>`;
 }

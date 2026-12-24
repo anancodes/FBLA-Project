@@ -13,13 +13,30 @@ const {gmailMailbox} = require("./delivery");
 const {runChecks} = require("./worker");
 const {timeZone} = require("./pace.cjs");
 const {workspace} = require("./workspace");
+const {guard} = require("./guard");
 
 initializeApp();
 const db = getFirestore();
-const clientId = defineString("GMAIL_CLIENT_ID");
+const clientId = defineString("GMAIL_CLIENT_ID",{default:""});
 const clientSecret = defineSecret("GMAIL_CLIENT_SECRET");
 const site = defineString("VOLUNTEERHUB_URL", {default:"https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/"});
 const region = "us-central1";
+const http = {region,minInstances:0,maxInstances:2,concurrency:8,timeoutSeconds:30};
+const protectedRequest = guard({
+  local:process.env.FUNCTIONS_EMULATOR === "true" && process.env.GCLOUD_PROJECT?.startsWith("demo-"),
+  origin:() => new URL(site.value()).origin,
+});
+// Eventarc retries transient failures. Stop poison events well before the default retry window.
+function bounded(handler){
+  return event => {
+    if (Date.now() - Date.parse(event.time) > 10 * 60000){
+      console.error("Expired workspace event. Review reconciliation.", event.id);
+      return;
+    }
+    return handler(event);
+  };
+}
+const trigger = {region,minInstances:0,maxInstances:2,concurrency:4,timeoutSeconds:60,retry:true};
 const gmailScope = "https://www.googleapis.com/auth/gmail.compose";
 const credentials = db.doc("mailPrivate/gmail");
 const attempt = db.doc("mailPrivate/consent");
@@ -74,7 +91,7 @@ async function completeConsent(code, state){
   });
 }
 
-exports.gmailConnector = onRequest({region, secrets:[clientSecret], maxInstances:3}, async (req, res) => {
+exports.gmailConnector = onRequest({...http,secrets:[clientSecret],maxInstances:1}, async (req, res) => {
   res.set({"Cache-Control":"no-store", "Referrer-Policy":"no-referrer", "X-Content-Type-Options":"nosniff"});
   const url = new URL(site.value()), path = req.path.replace(/\/$/, "");
   if (req.method === "GET" && path === "/callback"){
@@ -87,11 +104,8 @@ exports.gmailConnector = onRequest({region, secrets:[clientSecret], maxInstances
     url.hash = "settings";
     return res.redirect(303, url.href);
   }
-  if (req.get("origin") !== url.origin) return res.sendStatus(403);
-  res.set({"Access-Control-Allow-Origin":url.origin, "Vary":"Origin",
-    "Access-Control-Allow-Methods":"POST, OPTIONS", "Access-Control-Allow-Headers":"Authorization, Content-Type"});
-  if (req.method === "OPTIONS") return res.status(204).end();
-  if (req.method !== "POST") return res.sendStatus(405);
+  if (!await protectedRequest(req,res)) return;
+  if (!["/connect","/status","/disconnect"].includes(path)) return res.sendStatus(404);
   try {
     const uid = await adminFromRequest(req);
     if (path === "/connect") return res.json({url:await startConsent(uid)});
@@ -138,23 +152,26 @@ exports.checkServiceHours = onSchedule({region, secrets:[clientSecret], schedule
 });
 
 const volunteerWorkspace = workspace(db);
-exports.volunteerWorkspace = onRequest({region,cors:true,maxInstances:12}, volunteerWorkspace.request);
-exports.eventCapacity = onDocumentWritten({region,document:"events/{id}",retry:true}, event => {
-  const before = event.data.before.data(), after = event.data.after.data();
-  if (after && (!before || before.slots !== after.slots || before.date !== after.date || before.start !== after.start || before.end !== after.end || before.clubId !== after.clubId)){
-    return volunteerWorkspace.reconcile(after.id);
-  }
+exports.volunteerWorkspace = onRequest(http, async (req,res) => {
+  if (await protectedRequest(req,res)) return volunteerWorkspace.request(req,res);
 });
-exports.registrationCapacity = onDocumentWritten({region,document:"regs/{id}",retry:true}, event => {
-  const before = event.data.before.data(), after = event.data.after.data();
-  if (before?.status !== after?.status) return volunteerWorkspace.reconcile((after || before)?.eventId);
-});
-
-exports.eventUpdates = onDocumentWritten({region,document:"events/{id}",retry:true}, change => {
+// Only edits to schedule, venue or capacity require work. Writes to the
+// derived count terminate here. No trigger is needed on every registration.
+exports.eventCapacity = onDocumentWritten({...trigger,document:"events/{id}"}, bounded(change => {
   const before = change.data.before.data(), after = change.data.after.data();
-  if (before && after && ["date","start","end","location","zip"].some(key => before[key] !== after[key])){
-    return volunteerWorkspace.notifyEventChanges(after,change.id);
-  }
-});
-exports.eventDeletionCleanup = onDocumentCreated({region,document:"eventDeletions/{id}",retry:true}, change =>
-  volunteerWorkspace.cleanEvent(Number(change.params.id),change.data.data()));
+  if (!before || !after) return;
+  const changed = key => before[key] !== after[key];
+  const tasks = [];
+  if (["slots","date","start","end"].some(changed)) tasks.push(volunteerWorkspace.reconcile(after.id));
+  if (["date","start","end","location","zip"].some(changed)) tasks.push(volunteerWorkspace.notifyEventChanges(after,change.id));
+  return Promise.all(tasks);
+}));
+exports.eventDeletionCleanup = onDocumentCreated({...trigger,document:"eventDeletions/{id}"}, bounded(change =>
+  volunteerWorkspace.cleanEvent(Number(change.params.id),change.data.data())));
+
+const {projection,refreshDirectory} = require("./directory");
+exports.volunteerDirectory = onDocumentWritten({...trigger,document:"users/{id}"}, bounded(change => {
+  const before = change.data.before.data(), after = change.data.after.data();
+  if (before && after && JSON.stringify(projection(before,change.params.id)) === JSON.stringify(projection(after,change.params.id))) return;
+  return refreshDirectory(db,change.params.id);
+}));

@@ -30,13 +30,23 @@ function clearDiscussionClub(id){
 async function refreshDiscussions(){
   const user = currentUser();
   if (ui.view !== "news" || !user || user.guest || Cloud.previewProfile) return;
+  if (discussionState.pending === user.id || (DB.live && document.hidden)) return;
   const request = discussionState.request = Symbol();
+  discussionState.pending = user.id;
+  const wait = setTimeout(()=>{
+    if (current() && ui.view === "news"){ discussionState.loading = true; render(); }
+  },LOADING_DELAY);
   const current = () => discussionState.request === request && currentUser()?.id === user.id;
   try {
     const updates = await requestDiscussion("clubAnnouncementList");
     if (current()) Object.assign(discussionState,{uid:user.id, clubUpdates:updates, error:""});
   } catch(error){
     if (current()) Object.assign(discussionState,{uid:user.id,clubUpdates:[],error:Cloud.friendly(error)});
+  }
+  clearTimeout(wait);
+  if (discussionState.request === request){
+    discussionState.pending = null;
+    discussionState.loading = false;
   }
   if (current() && ui.view === "news") render();
 }
@@ -45,7 +55,8 @@ function discussionsView(user){
   const feed = discussionState.uid === user.id ? discussionState : null;
   const updates = (feed?.clubUpdates || []).filter(update => membershipOf(update.clubId,user.id));
   return `<header class="head"><h1>Inbox</h1></header>
-    ${feed?.error ? `<p class="formerr" role="alert">Club announcements unavailable. ${esc(feed.error)}</p>` : ""}
+    ${discussionState.pending === user.id && discussionState.loading ? '<p class="load-status load-inline">Checking club announcements…</p>'
+      : feed?.error ? `<p class="formerr" role="alert">Club announcements unavailable. ${esc(feed.error)}</p><button class="btn secondary" data-act="retryInbox">Try again</button>` : ""}
     ${volunteerInbox(user,updates)}`;
 }
 
@@ -78,10 +89,11 @@ function saveDiscussion(form){
   const key = `discussion:${form.sendID}`;
   openConfirmation({title:"Post this announcement?",detail:"Every current club member can read this in Discussions.",
     content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Post announcement",key,opener:form.querySelector('[type="submit"]')},
-    trigger => runPending(key,"Posting…",trigger,
+    trigger => runPending(key,"Posting announcement…",trigger,
       () => requestDiscussion("postClubAnnouncement",{clubId,body,requestId:form.sendID}),
       () => { closeModal(); toast("Club announcement posted."); handlers.nav("news"); },
       error => confirmationError(trigger,Cloud.friendly(error))));
 }
 
-setInterval(refreshDiscussions, 60000);
+// Refresh on entry and return to the tab. Never poll every club in background tabs.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDiscussions(); });

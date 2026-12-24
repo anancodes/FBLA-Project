@@ -43,16 +43,53 @@ const Cloud = {
     return window.VOLUNTEERHUB_WORKSPACE_URL ||
       (project && !window.FIREBASE_EMULATOR ? "https://us-central1-" + project + ".cloudfunctions.net/volunteerWorkspace" : "");
   },
+  // Include attestation even on guest links. A slow SDK must never dispatch a
+  // write after the user was told the request had timed out.
+  async post(url,data,{publicAccess=false,read=false}={}){
+    const controller = new AbortController(), user = this.auth?.currentUser, epoch = this.authEpoch;
+    let timer, sent = false;
+    const unavailable = () => ({retryable:true,workspaceMessage:sent && !read
+      ? "We couldn’t confirm this change. Check your records before trying again."
+      : "Couldn’t reach VolunteerHub. Check your connection and try again."});
+    const perform = async () => {
+      const headers = {"Content-Type":"application/json"};
+      if (!publicAccess){
+        if (!user) throw {workspaceMessage:"Sign in to continue."};
+        headers.Authorization = "Bearer " + await user.getIdToken();
+      }
+      if (!window.FIREBASE_EMULATOR){
+        if (!window.FIREBASE_APP_CHECK_SITE_KEY){
+          throw {workspaceMessage:"Live setup is in progress. You can use the demo on the sign-up page."};
+        }
+        if (!await this.appCheckReady) throw unavailable();
+        headers["X-Firebase-AppCheck"] = (await firebase.appCheck().getToken(false)).token;
+      }
+      if (controller.signal.aborted || (!publicAccess && (epoch !== this.authEpoch || this.auth.currentUser?.uid !== user.uid))){
+        throw unavailable();
+      }
+      sent = true;
+      const response = await fetch(url,{method:"POST",headers,body:JSON.stringify(data),signal:controller.signal,
+        cache:"no-store",redirect:"error",credentials:"omit"});
+      if (response.status === 429) throw {retryable:true,workspaceMessage:"Too many requests. Wait a minute and try again."};
+      if (response.status >= 500) throw unavailable();
+      const result = await response.json();
+      if (!response.ok) throw {workspaceMessage:result.error || "Couldn’t complete this request."};
+      return result;
+    };
+    try {
+      return await Promise.race([perform(),new Promise((_,reject)=>{
+        timer = setTimeout(()=>{ controller.abort(); reject(unavailable()); },read ? 20000 : 35000);
+      })]);
+    } catch(error){
+      if (error?.workspaceMessage || error?.code?.startsWith?.("auth/")) throw error;
+      throw unavailable();
+    } finally { clearTimeout(timer); }
+  },
   async workspace(action, data = {}, {publicAccess = false} = {}){
     const config = this.workspaceURL();
     if (!config) throw {workspaceMessage:"The workspace service is unavailable."};
-    const user = this.auth?.currentUser;
-    const headers = {"Content-Type":"application/json"};
-    if (user && !publicAccess) headers.Authorization = "Bearer " + await user.getIdToken();
-    const response = await fetch(config + "/" + action,{method:"POST",headers,body:JSON.stringify(data)});
-    const result = await response.json();
-    if (!response.ok) throw {workspaceMessage:result.error || "The workspace request could not complete."};
-    return result;
+    const read = ["positions","myEvents","clubAnnouncementList","eventPreview","ready"].includes(action);
+    return this.post(config + "/" + action,data,{publicAccess,read});
   },
 
   /* ----- Start up ----- */
@@ -60,6 +97,7 @@ const Cloud = {
     const cfg = window.FIREBASE_CONFIG;
     this.enabled = true;
     state = this.emptyState();
+    this.appCheckReady = new Promise(resolve => { this.signalAppCheck = resolve; });
     this.startLoad("session");
     if (!cfg?.apiKey){ this.loadFailed(); return; }
     const files = Object.keys(FIREBASE_SCRIPTS);
@@ -84,7 +122,7 @@ const Cloud = {
     window.addEventListener("online", () => { this.online = true; this.showSync(); });
     window.addEventListener("offline", () => {
       this.online = false; this.showSync();
-      if (DB.live && !this.loadPhase) toast("You're offline. Changes will sync when you reconnect.");
+      if (DB.live && !this.loadPhase) toast("You’re offline. Reconnect to confirm any pending changes.");
     });
   },
   startLoad(phase){
@@ -108,6 +146,7 @@ const Cloud = {
     if (!$("#app").firstElementChild || this.auth?.currentUser || ui.authMode !== "landing") render();
   },
   loadFailed(err){
+    if (this.loadPhase === "session") this.signalAppCheck?.(false);
     this.loadTimers.forEach(clearTimeout);
     this.loadStatus = "retry";
     this.loadDenied = err?.code === "permission-denied";
@@ -128,6 +167,7 @@ const Cloud = {
       const provider = new firebase.appCheck.ReCaptchaEnterpriseProvider(window.FIREBASE_APP_CHECK_SITE_KEY);
       firebase.appCheck().activate(provider, true);
     }
+    this.signalAppCheck?.(true);
     this.auth = firebase.auth(); this.fs = firebase.firestore();
     // Long polling also works through school networks that buffer streaming responses.
     if (!window.FIREBASE_EMULATOR && this.fs.settings) this.fs.settings({experimentalForceLongPolling:true});
@@ -280,7 +320,7 @@ const Cloud = {
     watch("regs", scoped ? fs.collection("regs").where("userId","==",me.id) : fs.collection("regs"), docs => {
       this.data.regs = docs;
       this.apply();
-      if (scoped) this.refreshMyBookings();
+      if (scoped) this.queueBookings();
     });
     if (coordLike) watch("announcements", fs.collection("announcements"));
     else {
@@ -309,14 +349,15 @@ const Cloud = {
       });
       watch("hourLogs", fs.collection("hourLogs").where("userId", "==", me.id), docs => { C.myL = docs; this.mergeClubs(); });
     }
-    if (coordLike) watch("users", fs.collection("users"), docs => { this.parts.all = docs; this.mergeUsers(); });
+    if (coordLike) watch("users", fs.collection(me.admin || !scoped ? "users" : "directory"), docs => { this.parts.all = docs; this.mergeUsers(); });
     else this.parts.all = null;
   },
   detach(){
     Sync.workspaceReset();
     this.clubEvents.clear();
     this.rosters = new Map(); this.personalEvents = [];
-    this.bookingRefresh = null;
+    clearTimeout(this.bookingTimer);
+    this.bookingKey = this.rankRequest = null;
     this.stopClubSubs();
     this.announcementParts = {general:[], targeted:[]};
   },
@@ -433,18 +474,47 @@ const Cloud = {
       }, () => receive([]));
     }
   },
-  async refreshMyBookings(){
-    const account = this.me?.id, epoch = this.authEpoch, request = this.bookingRefresh = Symbol();
-    const ids = this.data.regs.filter(r => r.status === "waitlist").map(r => r.eventId).slice(0,50);
-    try {
-      const [events,positions] = await Promise.all([this.workspace("myEvents"), ids.length ? this.workspace("positions",{eventIds:ids}) : {}]);
-      if (this.me?.id !== account || epoch !== this.authEpoch || this.bookingRefresh !== request) return;
-      this.personalEvents = events;
-      this.bookingPositions = positions;
+  queueBookings(){
+    const regs = this.data.regs.filter(r => r.status !== "cancelled");
+    const key = regs.map(r=>r.eventId + ":" + r.status).sort().join(",");
+    if (key === this.bookingKey) return; // Ignore cache metadata and unchanged registrations.
+    this.bookingKey = key;
+    const active = new Set(regs.map(r => r.eventId));
+    this.personalEvents = this.personalEvents.filter(e => active.has(e.id));
+    this.bookingPositions = {};
+    clearTimeout(this.bookingTimer);
+    Sync.remove("bookings");
+    if (!regs.length) return;
+    // Firestore remains the source for visible events. Only fetch the remaining
+    // event details (for instance a private shift joined by link).
+    const epoch = this.authEpoch;
+    Sync.watch("bookings",{onSnapshot:(_,next,error)=>{
+      let cancelled = false;
+      this.bookingTimer = setTimeout(async ()=>{
+        const current = () => !cancelled && this.authEpoch === epoch && key === this.bookingKey;
+        const visible = new Set([...this.data.events,...[...this.clubEvents.values()].flatMap(entry => entry.docs)].map(e=>e.id));
+        const missing = [...active].filter(id => !visible.has(id));
+        const waiting = regs.filter(r => r.status === "waitlist").map(r=>r.eventId);
+        const events = [], positions = {};
+        try {
+          for (let i=0; i<Math.max(missing.length,waiting.length); i+=50){
+            if (!current()) return;
+            const [page,ranks] = await Promise.all([
+              i<missing.length ? this.workspace("myEvents",{eventIds:missing.slice(i,i+50)}) : [],
+              i<waiting.length ? this.workspace("positions",{eventIds:waiting.slice(i,i+50)}) : {},
+            ]);
+            events.push(...page);
+            Object.assign(positions,ranks);
+          }
+          if (current()) next({metadata:{fromCache:false},events,positions});
+        } catch(err){ if (current()) error(err); }
+      },200);
+      return () => { cancelled = true; clearTimeout(this.bookingTimer); };
+    }}, result => {
+      this.personalEvents = result.events;
+      this.bookingPositions = result.positions;
       this.apply();
-    } catch (error){
-      if (this.me?.id === account && epoch === this.authEpoch && this.bookingRefresh === request) Sync.report("read","regs",error);
-    }
+    }, () => { this.personalEvents = []; this.apply(); });
   },
   later(){
     clearTimeout(this.timer);
@@ -534,6 +604,11 @@ const Cloud = {
     return this.auth.signInWithEmailAndPassword(email, password).then(() => { ui.view = "dashboard"; });
   },
   async signup(profile, password){
+    // Avoid orphaned Auth users during the Pages → Functions release window.
+    if (this.workspaceURL()){
+      const ready = await this.workspace("ready",{},{publicAccess:true});
+      if (ready.version !== 1) throw {workspaceMessage:"Account setup is temporarily unavailable. Try the demo on this page."};
+    }
     this.creatingProfile = true;
     let user;
     try {
@@ -704,10 +779,23 @@ const Cloud = {
   showSync(){ this.later(); },
 };
 
-// A different volunteer can move your waitlist position without changing your own record.
-setInterval(() => {
-  if (DB.live && Cloud.workspaceURL() && ui.view === "shifts" && !document.hidden &&
-      Cloud.data.regs.some(record => record.status === "waitlist")){
-    Cloud.refreshMyBookings();
-  }
-},20000);
+// A person ahead of you may leave without changing your own registration.
+// Only refresh visible, current waitlists. Never re-read everyone's event details.
+async function refreshWaitlist(){
+  if (!DB.live || !Cloud.workspaceURL() || ui.view !== "shifts" || document.hidden ||
+      !Cloud.online || Cloud.rankRequest || Sync.outstanding(["bookings","regs"]).length) return;
+  const eventIds = Cloud.data.regs.filter(r=>r.status === "waitlist" && !eventHasEnded(eventById(r.eventId)))
+    .map(r=>r.eventId).slice(0,50);
+  if (!eventIds.length) return;
+  const request = Cloud.rankRequest = Symbol(), key = Cloud.bookingKey;
+  try {
+    const ranks = await Cloud.workspace("positions",{eventIds});
+    if (request !== Cloud.rankRequest || key !== Cloud.bookingKey) return;
+    if (eventIds.some(id=>Cloud.bookingPositions[id] !== ranks[id])){
+      Object.assign(Cloud.bookingPositions,ranks);
+      Cloud.later();
+    }
+  } catch(error){ Sync.report("read","bookings",error); }
+  finally { if (Cloud.rankRequest === request) Cloud.rankRequest = null; }
+}
+setInterval(refreshWaitlist,60000);

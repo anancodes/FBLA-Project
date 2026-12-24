@@ -177,7 +177,7 @@ function confirmShiftCancellation(id, opener){
         : moved.length ? "Your shift was cancelled. The next person on the waitlist got your spot." : "Your shift was cancelled.");
     };
     const fields = {status:"cancelled"};
-    if (DB.live && Cloud.workspaceURL()) return runPending(`shift:${shift.id}`, "Cancelling…", trigger,
+    if (DB.live && Cloud.workspaceURL()) return runPending(`shift:${shift.id}`, "Cancelling shift…", trigger,
       () => Cloud.workspace("cancel",{eventId:shift.id}), done, error => confirmationError(trigger,Cloud.friendly(error)));
     if (DB.live) return saveLiveRecords(`shift:${shift.id}`, wasWaiting ? "Leaving waitlist…" : "Cancelling shift…", trigger,
       "regs", [{id, fields}], done);
@@ -210,7 +210,7 @@ function saveEventForm(form, confirmButton){
   if (id && !canEditEvent(old)) return confirmationError(confirmButton, "This event can no longer be edited.");
   const d = {title:fd.get("title").trim(), category:fd.get("category"), location:fd.get("location").trim(), zip:fd.get("zip").trim(), date:fd.get("date"), start:fd.get("start"), end:fd.get("end"), slots:fd.get("slots"), skills:fd.getAll("skills"), desc:fd.get("desc").trim(),
              bring:fd.get("bring").trim(), wear:fd.get("wear").trim(), minAge:fd.get("minAge").trim()};
-  const repeat = Number(fd.get("repeat") || 0), clubId = fd.get("club") ? asId(fd.get("club")) : null;
+  const repeat = Number(fd.get("repeat") || 0), clubId = old ? old.clubId ?? null : fd.get("club") ? asId(fd.get("club")) : null;
   const n = Number(d.slots), signed = old ? activeRegs(old.id).length : 0, age = d.minAge === "" ? null : Number(d.minAge);
   // A custom address can supply its own ZIP. Saved venues already have a known position.
   const known = venueOf({location:d.location}).east !== undefined;
@@ -336,6 +336,9 @@ function confirmWalkIn(form){
     const fields = {status:"attended", hours};
     const record = {id:DB.registrationId(latest.id,uid), userId:uid, eventId:latest.id, ...fields};
     const done = () => toast(`${name} was added and marked present.`);
+    if (DB.live && Cloud.workspaceURL()) return runPending(key,"Adding walk-in…",trigger,
+      ()=>Cloud.workspace("walkIn",{eventId:latest.id,userId:uid,hours}),done,
+      error=>confirmationError(trigger,Cloud.friendly(error)));
     if (DB.live) return saveLiveRecords(key, "Adding walk-in…", trigger, "regs",
       [existing ? {id:existing.id, fields} : {id:record.id, record}], done);
     if (existing) DB.update("regs",existing,fields);
@@ -366,6 +369,8 @@ function postAnnouncement(form, trigger, draftId = DB.newId("announcements")){
     const count = reach(record);
     toast(`Posted. It reaches ${count} ${count === 1 ? "volunteer" : "volunteers"}.`);
   };
+  if (DB.live && Cloud.workspaceURL()) return runPending("post-announcement","Posting announcement…",trigger,
+    ()=>Cloud.workspace("postAnnouncement",{id:draftId,title,body,audience}),done,error=>confirmationError(trigger,Cloud.friendly(error)));
   if (DB.live) return saveLiveRecords("post-announcement","Posting announcement…",trigger,"announcements",[{id:record.id,record}],done);
   DB.add("announcements",record);
   done();
@@ -537,6 +542,8 @@ const handlers = {
   resendVerification: (_, __, ev) => runPending("verify-email", "Sending verification email…", ev.target.closest("button"),
     () => Cloud.sendVerification(), () => toast("Check your email for the verification link."), err => toast(Cloud.friendly(err), "bad")),
   retryLoad: () => Cloud.retryLoad(),
+  retryGuestEvent: () => loadGuestEvent(),
+  retryInbox: () => refreshDiscussions(),
   retryFeeds: types => Sync.retry(types.split(",")),
   retryAllFeeds: () => { closeModal(); Sync.retry(); },
   syncDetails: () => openModal(syncDetails()),
@@ -603,7 +610,10 @@ const handlers = {
       }
       const fields = {status:"cancelled",hours:0};
       const done = () => toast("Volunteer removed from this shift.");
-      if (DB.live) return saveLiveRecords(key,"Removing…",trigger,"regs",[{id:current.id,fields}],done);
+      if (DB.live && Cloud.workspaceURL()) return runPending(key,"Removing volunteer…",trigger,
+        ()=>Cloud.workspace("cancel",{eventId:event.id,userId:current.userId}),done,
+        error=>confirmationError(trigger,Cloud.friendly(error)));
+      if (DB.live) return saveLiveRecords(key,"Removing volunteer…",trigger,"regs",[{id:current.id,fields}],done);
       DB.update("regs", current, fields);
       if (!eventHasEnded(event)) fillFromWaitlist(event);
       save(); render(); done();
@@ -620,7 +630,7 @@ const handlers = {
   allPresent: (_, id, ev) => {
     const event = eventById(asId(id));
     if (!event || !canManageEvent(event) || event.date > TODAY) return;
-    const ids = activeRegs(event.id).filter(r => r.status === "registered").map(r => r.id);
+    const ids = activeRegs(event.id).filter(r => r.status === "registered" && r.userId !== currentUser().id).map(r => r.id);
     if (!ids.length) return;
     const hours = duration(event), key = `attendance:${event.id}`;
     const people = `${ids.length} ${ids.length === 1 ? "volunteer" : "volunteers"}`;
@@ -631,7 +641,7 @@ const handlers = {
     }, trigger => {
       const latest = eventById(event.id);
       if (!latest || !canManageEvent(latest) || latest.date > TODAY) return confirmationError(trigger, "Check-in is unavailable for this event.");
-      const regs = activeRegs(latest.id).filter(r => r.status === "registered");
+      const regs = activeRegs(latest.id).filter(r => r.status === "registered" && r.userId !== currentUser().id);
       if (hours !== duration(latest) || regs.length !== ids.length || regs.some(r => !ids.includes(r.id))){
         return confirmationError(trigger, "The roster changed. Cancel to review who still needs check-in.");
       }

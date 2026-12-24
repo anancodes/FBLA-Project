@@ -175,14 +175,19 @@ function localEventInvite(invite){
 async function loadGuestEvent(){
   const invite = ui.invite;
   if (invite?.type !== "event" || !invite.code) return;
-  ui.eventGuest = {loading:true}; render();
+  if (ui.eventGuest?.loading) return;
+  const entry = ui.eventGuest = {loading:true};
+  const update = () => { if (ui.invite === invite && ui.eventGuest === entry) render(); };
+  const show = setTimeout(()=>{ entry.show = true; update(); },LOADING_DELAY);
+  const slow = setTimeout(()=>{ entry.slow = true; update(); },SLOW_LOADING_DELAY);
+  render();
   try {
     const result = await (localInvitation(invite) ? localEventInvite(invite) :
       Cloud.workspace("eventPreview",inviteInput(invite),{publicAccess:true}));
     if (ui.invite === invite) ui.eventGuest = {event:result.event};
   } catch(error){
-    if (ui.invite === invite) ui.eventGuest = {error:Cloud.friendly(error)};
-  }
+    if (ui.invite === invite) ui.eventGuest = {error:Cloud.friendly(error),retryable:error.retryable};
+  } finally { clearTimeout(show); clearTimeout(slow); }
   if (ui.invite === invite) render();
 }
 function invitePage(content){
@@ -200,7 +205,10 @@ function eventGuestView(){
       <p>${esc(entry.event.location)}</p><div><a href="#home" class="btn secondary" data-act="exitWorkspaceInvite">Return to VolunteerHub</a></div>`);
   }
   const event = entry.event;
-  if (!event) return invitePage(`<h1>Event sign-up</h1><p role="status">${entry.loading ? "Loading the event…" : esc(entry.error)}</p>`);
+  if (!event) return invitePage(`<h1>Event sign-up</h1>
+    ${entry.loading ? `<div aria-busy="true"><p class="load-status load-inline" ${entry.show ? "" : "hidden"}>${entry.slow
+      ? "Still checking this event link. Check your connection." : "Checking this event link…"}</p></div>`
+      : `<p role="status">${esc(entry.error)}</p>${entry.retryable ? '<button class="btn secondary" data-act="retryGuestEvent">Try again</button>' : ""}`}`);
   const u = currentUser(), signed = u && !u.guest && !ui.invite.sample && !Cloud.previewProfile;
   return invitePage(`<div><h1>${esc(event.title)}</h1><p class="shift-when">${fmtDate(event.date,{weekday:"long",month:"long",day:"numeric"})} <span>${timeRange(event)}</span></p>
     <p>${esc(event.location)}</p>${event.desc ? `<p class="shift-description">${esc(event.desc)}</p>` : ""}

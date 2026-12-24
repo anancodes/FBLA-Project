@@ -16,6 +16,7 @@ function operationKey(button){
   if (button.type === "submit" && button.form){
     const {id, dataset} = button.form;
     if (["loginForm", "signupForm", "resetForm", "completeProfileForm", "guestForm"].includes(id)) return "auth";
+    if (id === "eventGuestForm") return "event-guest";
     if (id === "guestUpgradeForm") return "guest-upgrade";
     if (id === "joinForm") return "join-club";
     if (id === "clubForm") return dataset.id ? "edit-club" : "create-club";
@@ -62,6 +63,7 @@ function syncPendingControls(){
         originalButtons.set(button, {html:button.innerHTML, label:button.getAttribute("aria-label")});
         button.textContent = pending.label;
         button.removeAttribute("aria-label");
+        button.setAttribute("aria-busy","true");
         button.classList.add("action-pending");
       }
     } else {
@@ -69,6 +71,7 @@ function syncPendingControls(){
       if (original){
         button.innerHTML = original.html;
         if (original.label !== null) button.setAttribute("aria-label", original.label);
+        button.removeAttribute("aria-busy");
         button.classList.remove("action-pending");
         originalButtons.delete(button);
       }
@@ -94,10 +97,14 @@ async function runPending(key, label, trigger, request, succeeded, failed){
   }, LOADING_DELAY);
   const slow = setTimeout(() => {
     if (!stillHere()) return;
+    const message = !Cloud.online ? "You’re offline. Reconnect to check whether this went through."
+      : key === "event-guest" || key.startsWith("shift:") ? "Your shift change hasn’t been confirmed yet. Keep this page open."
+      : key.startsWith("attendance:") ? "Waiting for the roster to update. Keep this page open."
+      : label + " This is taking longer than usual. Keep this page open.";
     if (confirmationStatus){
       confirmationStatus.classList.remove("sr-only");
-      confirmationStatus.textContent = "Still waiting for the server.";
-    } else toast(`${label} Still waiting for confirmation.`);
+      confirmationStatus.textContent = message;
+    } else toast(message);
   }, SLOW_LOADING_DELAY);
   let result;
   try {
@@ -146,7 +153,7 @@ function loadAccountStatus(){
       ? profile ? "Your profile is taking longer to open. Check your connection." : "Connecting to sign-in is taking longer than usual."
       : profile ? "Opening your VolunteerHub profile…" : "Connecting to VolunteerHub sign-in…";
   return `<div class="load-account">
-    <p class="load-status" ${Cloud.loadStatus === "starting" ? "hidden" : ""}>${message}</p>
+    <p class="load-status${failed ? "" : " load-inline"}" ${Cloud.loadStatus === "starting" ? "hidden" : ""}>${message}</p>
     ${failed ? `<div class="row">${retryLoadButton()}<button class="linkbtn" data-act="syncDetails">View sync details</button>` +
       (profile ? '<button class="linkbtn" data-act="cloudSignOut">Sign out</button>' : "") + '</div>' : ""}
   </div>`;
@@ -156,16 +163,19 @@ function workspaceLoading(u, title, missing){
   return `<section class="workspace-load"><h1>${esc(title)}</h1>${feedFeedback(missing)}</section>`;
 }
 
-function feedFeedback(missing){
+function feedFeedback(missing, subject = "", rows = 3){
   const types = [...new Set(missing.map(feed => Sync.type(feed.key)))].join(",");
   const failed = missing.filter(feed => Sync.failed(feed));
-  const labels = [...new Set((failed.length ? failed : missing).map(f => feedLabels[Sync.type(f.key)]))].join(", ");
+  const labels = subject || [...new Set((failed.length ? failed : missing).map(f => feedLabels[Sync.type(f.key)]))].join(", ");
   const slow = missing.some(feed => feed.status === "slow");
   const message = failed.length ? `Couldn’t load ${labels}. You can keep using other pages.`
-    : `${slow ? "Still loading" : "Loading"} ${labels}…`;
-  return `<div class="record-feedback"><p class="load-status">${esc(message)}</p>
+    : slow ? `Still loading ${labels}. Check your connection.` : `Loading ${labels}…`;
+  if (!failed.length && !missing.some(feed => feed.show)){
+    return '<div class="record-buffer" aria-busy="true"></div>';
+  }
+  return `<div class="record-feedback" aria-busy="${!failed.length}"><p class="load-status">${esc(message)}</p>
     ${failed.length ? `<div class="row"><button class="btn secondary" data-act="retryFeeds" data-v="${esc(types)}">Try again</button><button class="linkbtn" data-act="syncDetails">View sync details</button></div>` : `<div class="load-skeleton" aria-hidden="true">
-      ${Array.from({length:3}, () => '<div class="load-skeleton-row"><span></span><div><span></span><span></span></div></div>').join("")}</div>`}
+      ${Array.from({length:rows}, () => '<div class="load-skeleton-row"><span></span><div><span></span><span></span></div></div>').join("")}</div>`}
   </div>`;
 }
 

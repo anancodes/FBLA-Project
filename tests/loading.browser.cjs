@@ -405,3 +405,91 @@ test("a refused profile save keeps the draft and confirms only a successful retr
   await page.waitForFunction(() => currentUser().name === "River Morgan");
   assert.match(await page.locator("#toast").textContent(),/Profile saved/);
 });
+
+test("slow guest links identify the action and retry only on request across narrow screens", async t=>{
+  const page=await livePage(t,{viewport:{width:320,height:740},reducedMotion:"reduce"});
+  await page.evaluate(()=>{
+    firebaseMock.signedOut();
+    ui.authMode="join";
+    ui.invite={type:"event",code:"a".repeat(48)};
+    window.requests=0;
+    Cloud.workspace=()=>{window.requests++;return new Promise((resolve,reject)=>{window.failRead=reject;});};
+    loadGuestEvent();
+  });
+  await page.clock.fastForward(350);
+  const label=page.locator("main .load-inline");
+  assert.match(await label.textContent(),/Checking this event link/);
+  assert.equal(await label.evaluate(el=>getComputedStyle(el,"::before").animationName),"none");
+  await page.clock.fastForward(8100);
+  assert.match(await label.textContent(),/Still checking this event link/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.evaluate(()=>window.failRead({workspaceMessage:"Couldn’t reach VolunteerHub.",retryable:true}));
+  await page.getByRole("button",{name:"Try again"}).click();
+  assert.equal(await page.evaluate(()=>window.requests),2);
+});
+
+test("production requests include App Check, preserve guest privacy and never retry an uncertain write",async t=>{
+  const page=await livePage(t);
+  const result=await page.evaluate(async()=>{
+    window.FIREBASE_APP_CHECK_SITE_KEY="fixture";
+    Cloud.appCheckReady=Promise.resolve(true);
+    firebase.appCheck=()=>({getToken:async()=>({token:"app-token"})});
+    Cloud.auth.currentUser={uid:"student",getIdToken:async()=>"identity-token"};
+    const calls=[];
+    window.fetch=async(_,options)=>{
+      calls.push(options.headers);
+      if(calls.length===3) throw new Error("network offline");
+      return {ok:true,status:200,json:async()=>({})};
+    };
+    await Cloud.post("/fixture",{},{publicAccess:true,read:true});
+    await Cloud.post("/fixture",{},{read:true});
+    const failure=await Cloud.post("/fixture",{}).catch(error=>error.workspaceMessage);
+    return {calls,failure};
+  });
+  assert.equal(result.calls.length,3);
+  assert.equal(result.calls[0]["X-Firebase-AppCheck"],"app-token");
+  assert.equal(result.calls[0].Authorization,undefined);
+  assert.equal(result.calls[1].Authorization,"Bearer identity-token");
+  assert.match(result.failure,/couldn’t confirm/i);
+});
+
+test("a late token cannot dispatch a timed out write, and a missing site key prevents orphan signups",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(async()=>{
+    window.FIREBASE_CONFIG.projectId="demo-volunteerhub";
+    window.created=0;
+    Cloud.auth.createUserWithEmailAndPassword=async()=>{window.created++;};
+    await Cloud.signup({email:"fixture@example.org"},"Fixture1").catch(e=>window.setup=e.workspaceMessage);
+    window.FIREBASE_APP_CHECK_SITE_KEY="fixture";
+    window.writes=0;
+    window.fetch=async()=>{window.writes++;};
+    Cloud.auth.currentUser={uid:"student",getIdToken:()=>new Promise(resolve=>window.releaseToken=resolve)};
+    window.result=Cloud.post("/fixture",{}).catch(e=>e.workspaceMessage);
+  });
+  assert.equal(await page.evaluate(()=>window.created),0);
+  assert.match(await page.evaluate(()=>window.setup),/demo/);
+  await page.clock.fastForward(36000);
+  assert.match(await page.evaluate(()=>window.result),/connection/);
+  await page.evaluate(()=>{firebase.appCheck=()=>({getToken:async()=>({token:"fixture"})}); window.releaseToken("late");});
+  assert.equal(await page.evaluate(()=>window.writes),0);
+});
+
+test("a phone shows the demo before activation and preserves validation on a slow settings response",async t=>{
+  const page=await livePage(t,{viewport:{width:360,height:790}});
+  await page.evaluate(()=>{ firebaseMock.signedOut(); window.FIREBASE_CONFIG.projectId="demo-volunteerhub"; });
+  await page.locator('.landing-actions a[href="#signup"]').click();
+  await page.getByText(/New accounts will open/).waitFor();
+  assert.equal(await page.locator('#su-pass').count(),0);
+  assert.equal(await page.getByRole('link',{name:'Open demo'}).count(),1);
+  await page.evaluate(()=>{ window.FIREBASE_APP_CHECK_SITE_KEY="fixture"; render(); });
+  await page.locator("#su-name").fill("Alex Hill");
+  await page.locator("#su-email").fill("alex@example.org");
+  await page.locator("#su-pass").fill("short");
+  await page.locator("#su-pass2").fill("short");
+  await page.locator('#signupForm [type="submit"]').click();
+  await page.evaluate(()=>firebaseMock.doc("settings/org",null));
+  await page.clock.runFor(250);
+  assert.match(await page.locator("#e-password").textContent(),/8/);
+  assert.equal(await page.locator("#su-pass").getAttribute("aria-invalid"),"true");
+  assert.equal(await page.locator("#su-name").inputValue(),"Alex Hill");
+});

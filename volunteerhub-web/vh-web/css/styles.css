@@ -500,17 +500,31 @@ main.login{padding:0}
 .load-status{color:var(--muted);font-size:.9375rem;margin-block:8px 16px}
 .load-account:empty,.load-account:has(.load-status[hidden]){display:none}
 .workspace-load{max-width:44rem}
-.load-skeleton{margin-top:24px}
+.record-buffer{min-block-size:5rem}
+.load-skeleton{margin-top:12px}
+.record-feedback,.load-status{min-width:0;overflow-wrap:anywhere}
+.load-inline:not([hidden]){display:flex;align-items:baseline;gap:.65rem}
 .load-skeleton-row{display:grid;grid-template-columns:2.75rem minmax(0,1fr);align-items:center;gap:1.5rem;min-height:5.5rem;border-top:1px solid var(--line)}
 .load-skeleton-row:last-child{border-bottom:1px solid var(--line)}
-.load-skeleton-row span{display:block;background:var(--line-strong);border-radius:var(--radius);opacity:.55;animation:load-pulse 1.8s ease-in-out 3}
+.load-skeleton-row span{display:block;background:var(--line-strong);border-radius:var(--radius);opacity:.5}
 .load-skeleton-row>span{height:2rem}
 .load-skeleton-row>div>span{height:.75rem;width:min(14rem,85%)}
 .load-skeleton-row>div>span+span{margin-top:.625rem;width:min(10rem,60%)}
 button[aria-disabled="true"]{cursor:default}
 .btn[aria-disabled="true"]:not(.action-pending){opacity:.65}
-.action-pending::before{content:"";inline-size:.8em;block-size:.8em;flex:none;border:1px solid currentColor;border-radius:50%;background:currentColor;animation:load-pulse 1.8s ease-in-out 3}
-@keyframes load-pulse{50%{opacity:.27}}
+/* Two ledger lines echo the date and text placeholders. The label remains
+   sufficient with animation disabled, including during a long connection. */
+.action-pending::before,.load-inline:not([hidden])::before{
+  content:"";display:inline-block;inline-size:1em;block-size:.62em;flex:none;
+  border-block:2px solid currentColor;transform-origin:left center
+}
+.load-inline::before{color:var(--accent)}
+@media (prefers-reduced-motion:no-preference){
+  .action-pending::before,.load-inline:not([hidden])::before{animation:load-lines 1.2s ease-in-out 4}
+  .load-skeleton-row>div>span{animation:load-pulse 1.6s ease-in-out 3}
+}
+@keyframes load-lines{50%{transform:scaleX(.45);opacity:.65}}
+@keyframes load-pulse{50%{opacity:.26}}
 @media (max-width:480px){.load-skeleton-row{gap:1rem;min-height:4.5rem}}
 
 /* Guest links and QR codes (guest.js) */

@@ -35,7 +35,7 @@ The website checks also cover browser Back/Forward/refresh, new tabs, direct URL
 
 The public landing checks cover account links and history/new tabs, both account roles and permissions, keyboard sign-in/error recovery, connection/reset behavior, responsive themes, enlarged text and missing-image recovery. See [the public landing guide](../docs/PUBLIC_LANDING.md).
 
-The loading checks simulate Firebase cache snapshots, slow startup, rate-limit errors, and unconfirmed or failed sign-up, attendance, and event writes.
+The loading checks simulate Firebase cache snapshots, slow startup, rate-limit errors, and unconfirmed or failed sign-up, attendance, and event writes. They cover small screens, reduced motion, delayed guest links, missing App Check configuration, stale tokens and ambiguous responses. Run `node --test tests/loading.browser.cjs` with the same browser environment as the suite above.
 
 ## Firestore rules
 
@@ -58,19 +58,19 @@ The browser fixtures use fictional accounts. The Functions integration tests run
 ```sh
 npm --prefix functions ci
 npm --prefix functions run build
-node --test tests/hour-alerts.test.cjs
+node --test tests/backend.test.cjs tests/hour-alerts.test.cjs
 NODE_PATH=/tmp/volunteerhub-test-tools/node_modules BROWSER_PATH=/usr/bin/chromium \
   node --test tests/hour-alerts.browser.cjs
 NODE_PATH=/tmp/volunteerhub-rules-tools/node_modules \
   /tmp/volunteerhub-rules-tools/node_modules/.bin/firebase emulators:exec --project demo-volunteerhub \
-  --only firestore 'node --test --test-concurrency=1 tests/firestore.rules.test.cjs tests/hour-alerts.emulator.cjs'
+  --only firestore,storage 'node --test --test-concurrency=1 tests/firestore.rules.test.cjs tests/storage.rules.test.cjs tests/hour-alerts.emulator.cjs'
 ```
 
 The worker checks both recipient identities, repeated runs, recovery and draft retries. The HTTP test exercises admin access, Google consent state, callback replay protection, status and disconnect. The browser test covers previews, validation, persistence, status recovery, monthly totals and report exports. [Real mailbox activation and staging verification](../docs/GMAIL-ALERTS.md)
 
 ## Persistent account and workspace checks
 
-With the Firebase CLI, Firebase browser SDK and Playwright installed in the test tools path, run the account suite against local Auth, Firestore and Functions.
+Start from the root after `npm --prefix functions ci` and `npm --prefix functions run build`. For this isolated demo only, place `GMAIL_CLIENT_SECRET=fixture` in ignored `functions/.secret.local` and `GMAIL_CLIENT_ID=fixture.invalid` in ignored `functions/.env.demo-volunteerhub`. Never use live credentials. With the Firebase CLI, Firebase browser SDK and Playwright installed in the test tools path, run the account suite against local Auth, Firestore and Functions.
 
 ```sh
 NODE_PATH=/tmp/volunteerhub-rules-tools/node_modules:/tmp/volunteerhub-test-tools/node_modules \
@@ -82,3 +82,5 @@ The browser registers an account, reads the stored profile, signs out and return
 
 
 The workspace function tests use fictional accounts and exercise concurrent club creation, event-only guest links, concurrent registration, waitlist promotion, membership-scoped threads, and duplicate broadcast retries. Build the Functions package before running this suite. For local Functions startup, set dummy `GMAIL_CLIENT_ID` and `VOLUNTEERHUB_URL` values in `functions/.env.demo-volunteerhub` and a dummy `GMAIL_CLIENT_SECRET` in `functions/.secret.local`.
+
+Storage tests use port 9199 with Firestore on 8875 and cross-service rules. The API tests use Auth on 9099 and Functions on 5001. The HTTP guard unit tests use a simulated token verifier. The demo emulator bypass is separate from the production guard. Production IAM, App Check issuance, index readiness and billing require staging verification.

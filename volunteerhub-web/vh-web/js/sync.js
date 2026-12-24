@@ -2,7 +2,7 @@
 "use strict";
 
 const feedLabels = {
-  events:"opportunities", regs:"shift registrations", rosters:"event rosters", clubs:"clubs", memberships:"your club memberships",
+  bookings:"your booked shifts", events:"opportunities", regs:"shift registrations", rosters:"event rosters", clubs:"clubs", memberships:"your club memberships",
   hourLogs:"service hours", notices:"personal updates", announcements:"announcements",
   targetedAnnouncements:"event announcements", concerns:"reported concerns", organizers:"organizer verification",
   users:"member directory", clubEvents:"club shifts", clubMembers:"club rosters", clubHours:"club hours",
@@ -24,6 +24,13 @@ const Sync = {
     feed.stop?.();
     clearTimeout(feed.timer);
     feed.status = "loading";
+    feed.show = false;
+    clearTimeout(feed.buffer);
+    feed.buffer = setTimeout(() => {
+      if (feed.attempt !== attempt || feed.status === "ready") return;
+      feed.show = true;
+      Cloud.later();
+    },LOADING_DELAY);
     feed.timer = setTimeout(() => {
       if (feed.attempt !== attempt) return;
       feed.status = "slow";
@@ -62,6 +69,7 @@ const Sync = {
     const feed = this.feeds.get(key);
     if (!feed) return;
     feed.attempt = null;
+    clearTimeout(feed.buffer);
     clearTimeout(feed.timer);
     feed.stop?.();
     this.feeds.delete(key);
@@ -112,7 +120,7 @@ const Sync = {
 // These screens make decisions from counts, attendance, membership or capacity.
 // Other subscriptions can fail or remain pending without hiding the screen.
 function requiredFeeds(view, role){
-  const schedule = ["events","regs","memberships","clubEvents"];
+  const schedule = ["events","regs","memberships","clubEvents","bookings"];
   const service = [...schedule,"hourLogs","clubs"];
   const directory = ["users","clubMembers","memberships","clubs"];
   if (clubHoursRoute(view)) return service;

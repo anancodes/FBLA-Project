@@ -15,3 +15,13 @@
 firebase-debug*.log
 firestore-debug*.log
 /VolunteerHub-demo.html
+
+# Local tooling, Firebase credentials and caches
+**/__pycache__/
+.env*
+.secret.local
+**/node_modules/
+.firebase/
+*service-account*.json
+*firebase-adminsdk*.json
+storage-debug*.log

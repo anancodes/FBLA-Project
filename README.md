@@ -4,7 +4,9 @@ VolunteerHub helps nonprofits and school clubs recruit volunteers, schedule shif
 
 GitHub Pages publishes the website from `main`. [Open VolunteerHub](https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/)
 
-Create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. A site administrator approves requests to publish organization events outside clubs.
+During backend setup, choose **Create an account → Open demo**. [Owner release steps](volunteerhub-web/vh-web/SETUP-FIREBASE.md#release-the-shared-workspace) · [Security and cost controls](docs/SECURITY.md)
+
+After activation, create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. A site administrator approves requests to publish organization events outside clubs.
 
 ## How to run
 

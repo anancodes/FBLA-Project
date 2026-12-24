@@ -146,9 +146,11 @@ function reviewLog(id, status, note = "", trigger){
   if (l.status !== "pending") return confirmationError(trigger,"These hours have already been reviewed.");
   const fields = {status,reviewedBy:u.name,reviewedAt:TODAY,note};
   const done = () => {
-    notify(l.userId, status === "approved" ? `${clubById(l.clubId).name} approved your ${fmtH(l.hours)} hours at ${l.place}.` : `${clubById(l.clubId).name} didn't approve your ${fmtH(l.hours)} hours at ${l.place}${note ? `: ${note}` : "."}`, `log-${l.id}-${status}`, l.clubId);
+    if (!DB.live || !Cloud.workspaceURL()) notify(l.userId, status === "approved" ? `${clubById(l.clubId).name} approved your ${fmtH(l.hours)} hours at ${l.place}.` : `${clubById(l.clubId).name} didn't approve your ${fmtH(l.hours)} hours at ${l.place}${note ? `: ${note}` : "."}`, `log-${l.id}-${status}`, l.clubId);
     save(); toast(status === "approved" ? `Approved ${fmtH(l.hours)} hours for ${l.name}.` : `Hours not approved. ${l.name} was told why.`);
   };
+  if (DB.live && Cloud.workspaceURL()) return runPending(`review-hours:${id}`,"Saving review…",trigger,
+    ()=>Cloud.workspace("reviewHours",{id,status,note}),done,error=>confirmationError(trigger,Cloud.friendly(error)));
   if (DB.live) return saveLiveRecords(`review-hours:${id}`,"Saving review…",trigger,"hourLogs",[{id,fields}],done);
   DB.update("hourLogs",l,fields); done(); render();
 }
@@ -300,7 +302,7 @@ function confirmArchiveClub(id,opener){
 
 function openCoordinatorInvite(clubId){
   const club = clubById(clubId);
-  if (!club || club.archived || !isClubManager(clubId)) return;
+  if (!club || club.archived || !isAdviser(clubId)) return;
   openModal(`<form id="coordinatorInviteForm" data-club="${clubId}" class="stack" novalidate>
     <div class="spread"><h2>Invite a coordinator</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
     <p>Give someone access to manage events, members, and announcements for ${esc(club.name)}.</p>
@@ -313,7 +315,7 @@ function openCoordinatorInvite(clubId){
 function saveCoordinatorInvite(form){
   const clubId = asId(form.dataset.club), club = clubById(clubId), user = currentUser();
   const address = String(new FormData(form).get("email")).trim().toLowerCase();
-  if (!club || club.archived || !isClubManager(clubId)) return;
+  if (!club || club.archived || !isAdviser(clubId)) return;
   if (!showErrors(form,{email:address ? V.email(address) : ""})) return;
   const done = ({code}) => {
     const mail = address ? `<a class="btn secondary" href="mailto:${esc(address)}?subject=${encodeURIComponent("VolunteerHub club invitation")}&amp;body=${encodeURIComponent("In VolunteerHub, open Clubs and enter this coordinator invitation code for " + club.name + ": " + code)}">Open email draft</a>` : "";
@@ -387,12 +389,12 @@ function claimCoordinatorInvite(form){
     const current = document.getElementById("claimCoordinatorForm");
     if (current) showErrors(current,{code:Cloud.friendly(error)},"coordinator-error-");
   };
-  if (DB.live) return runPending("accept-coordinator","Accepting…",form.querySelector('[type="submit"]'),
+  if (DB.live) return runPending("accept-coordinator","Accepting invitation…",form.querySelector('[type="submit"]'),
     () => Cloud.workspace("acceptCoordinator",{code}),done,failure);
   const invite = state.workspaceLinks?.[code], club = invite && clubById(invite.clubId);
   const creator = invite && state.users.find(account => account.id === invite.createdBy);
-  if (!club || club.archived || !isClubManager(club.id,creator) || invite.expiresAt <= Date.now() ||
-      (invite.usedBy && invite.usedBy !== user.id) || (invite.address && invite.address !== user.email)){
+  if (!club || club.archived || (!creator || !isAdviser(club.id,creator)) || invite.expiresAt <= Date.now() ||
+      (invite.usedBy && (invite.usedBy !== user.id || !isClubManager(club.id,user))) || (invite.address && invite.address !== user.email)){
     return failure({workspaceMessage:"This invitation is unavailable for this account."});
   }
   const existing = membershipOf(club.id,user.id);

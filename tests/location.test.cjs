@@ -22,3 +22,9 @@ test('distance uses ZIP centers', () => {
   assert.equal(run("distanceMiles(lookupZip('20018'),lookupZip('20018'))"),0);
   assert.ok(run("distanceMiles(lookupZip('02108'),lookupZip('20018'))") > 0);
 });
+
+test('Chicago service dates and calendar instants match across devices and daylight saving',()=>{
+  assert.equal(run('serviceTime(Date.parse("2027-01-01T02:30:00Z"))'),"2026-12-31T20:30");
+  assert.equal(run('shiftInstant("2026-07-02","09:00")'),Date.parse("2026-07-02T14:00:00Z"));
+  assert.equal(run('shiftInstant("2026-12-02","09:00")'),Date.parse("2026-12-02T15:00:00Z"));
+});

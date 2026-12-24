@@ -139,7 +139,7 @@ function adminClubRow(c,u){
   const adviser = isAdviser(c.id,u);
   return `<section class="admin-club">
     <div><h2>${esc(c.name)}</h2><p class="muted small">${c.archived ? "Archived" : c.visibility === "public" ? "Public events" : "Private events"}</p></div>
-    ${c.archived ? "" : `<div class="club-code"><span class="small muted">Join code</span><code>${esc(code || "Loading…")}</code>
+    ${c.archived ? "" : `<div class="club-code"><span class="small muted">Join code</span><code>${esc(code || "Fetching join code…")}</code>
       ${code ? `<button class="linkbtn" data-act="copyCode" data-v="${esc(code)}">Copy code</button>` : ""}</div>`}
     <div class="row">
       <button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">Members</button>

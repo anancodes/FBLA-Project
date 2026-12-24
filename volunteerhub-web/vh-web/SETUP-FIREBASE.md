@@ -58,9 +58,9 @@ Use steps 1–4 only for a separate project, such as a staging environment. Veri
 A billing-enabled Firebase project can run daily checks when the website is closed. Deploy the functions, connect the organization mailbox from Settings, then enable an alert threshold for each participating club. [Gmail setup and verification](../../docs/GMAIL-ALERTS.md)
 
 ## When rules change
-For this release, coordinate the workspace function, rules and client rollout. Older deployed code may require acceptance fields that new profiles and event bookings omit. Test account creation and guest links in staging before publishing from main. Confirm the password policy in Firebase Authentication separately.
+For this release, coordinate the workspace function, rules and client rollout. Older deployed code may require acceptance fields that new profiles and event bookings omit. Test account creation and guest links in staging before enabling production registration. Confirm the password policy in Firebase Authentication separately.
 
-If an update to the site includes a new `firestore.rules`, paste it into **Firestore Database → Rules** again and click **Publish**.
+Use the reviewed rules and index files in Git for a coordinated release. Compare deployed rules before publishing to preserve any changes made in the console.
 
 ## Guest links and QR codes
 Organizers can share a link and download its QR code from the event details. A guest enters a name and contact email and can add comments. The email is used for event contact. The booking goes on that event’s roster.
@@ -98,16 +98,29 @@ The Gmail connector and scheduled hour checks run in Firebase Functions. The emu
 
 ## Release the shared workspace
 
-Run `npm --prefix functions ci` and `npm --prefix functions run build`. Test on a Firebase project or emulator before switching the published site. The usual deployment serves Functions from `us-central1` and allows that project’s Functions origin in the page’s content security policy. For a different Functions endpoint, set `window.VOLUNTEERHUB_WORKSPACE_URL` in the Firebase configuration and allow its origin in the page’s `connect-src` policy.
+**Publishing GitHub Pages does not deploy Firebase.** During the handoff the public site offers the demo from Sign up. Live registrations and operations that require the new API wait for App Check and the deployed backend. Existing sign-in uses the existing Firebase project. Keep the current project ID to preserve accounts. [Review costs and security first](../../docs/SECURITY.md).
 
-Sign in with the authorized Google account using `firebase login` and check `firebase projects:list`. Confirm the target project ID, current rules, password policy and billing status before deployment. On Spark, use the [local emulators](../../tests/README.md) to test the workspace. A GitHub Pages push cannot deploy Firebase rules or functions.
+### Prepare locally
 
-For an existing Firestore database, use authorized Firebase application credentials to preview the data migration with `node functions/migrate-workspace.js PROJECT_ID`. It adds organizer capability to legacy coordinators, defaults existing club visibility to private, and reconstructs event registration counts from existing records. It preserves user and record IDs. Take a backup, pause registration writes for the cutover, and run the same command with `--apply`. The migration reads a snapshot of bookings, so concurrent writes during the backfill can produce stale counts.
+Use Node 22, the locked dependencies and a current Firebase CLI. From the repository root run `npm --prefix functions ci`, `npm --prefix functions run build` and [the local suites](../../tests/README.md). The build copies the shared service-hour policy into the Functions package. The lockfile pins the Firebase database compatibility dependency to a release that supports Node 22. No service account or live keys are required for emulator tests.
 
-For an authorized release to a billing-enabled Firebase project, replace `PROJECT_ID` with the verified target. This command scopes deployment to the workspace API, its four triggers and the rules. Gmail delivery and hosting are separate.
+### Authorized owner release
+
+1. Verify the intended account and project with `firebase login` and `firebase projects:list`. Confirm IAM, existing data, rules, region, enabled APIs, Firebase Authentication settings and spending alerts before linking billing. Inspect current indexes and previously deployed triggers. A browser client and the Admin SDK have separate permissions.
+2. Stage a release using fictional accounts. Register that web app with App Check and reCAPTCHA Enterprise. Configure the web app at `js/firebase-config.js` including the **public** site key. Use the staging project in the CSP Functions origin in `index.html`. Configure `VOLUNTEERHUB_URL` in ignored `functions/.env.PROJECT_ID` to the exact site URL. The default production site is `https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/`. Functions run in `us-central1`. Configure an authorized domain in Auth and an allowed domain in reCAPTCHA. Review other sites on that same origin.
+3. Back up production records and save the previous rules, Functions and client revision. Review retention for profile, hour and roster data. Preview the existing-data migration using authorized application credentials and `node functions/migrate-workspace.js PROJECT_ID`. It reads the existing profiles, clubs, events, registrations and directory. It adds the legacy coordinator marker, backfills the limited directory, defaults clubs to private, adds explicit null club IDs on organization events and recomputes capacity. Existing IDs are preserved. Incomplete or mismatched profiles are skipped for the directory and counted for owner review. Separately check for duplicate bookings and legacy registrations whose IDs differ from `{eventId}_{userId}`. Resolve those before release. Check verified organizer projections. Rotate old codes as needed. Pause writes for the cutover and use `--apply` only after reviewing the dry run. Check the next dry run shows no further updates.
+4. Run the following scoped deployments against staging, then against the verified production ID when approved. Review any prompt to delete an existing index or function. Wait for indexes to finish building before enabling the workspace. Avoid duplicate triggers if an older staging release used `registrationCapacity` or `eventUpdates`.
 
 ```sh
-firebase deploy --project PROJECT_ID --only functions:volunteerWorkspace,functions:eventCapacity,functions:registrationCapacity,functions:eventUpdates,functions:eventDeletionCleanup,firestore:rules
+firebase deploy --project PROJECT_ID --only firestore:indexes
+firebase deploy --project PROJECT_ID --only functions:volunteerWorkspace,functions:eventCapacity,functions:eventDeletionCleanup,functions:volunteerDirectory,firestore:rules
 ```
 
-Confirm a new profile can be saved without a waiver timestamp and a guest can book from a valid link with the matching build before publishing from `main`. During cutover, keep the previous rules, functions and client revision available for rollback together. Check event visibility, booking, roster access, waitlist promotion after cancellation, and hour approval from a second account before reopening registration.
+5. Enable the matching web configuration and App Check public site key on Pages after the backend is ready. The production API rejects missing or invalid App Check tokens immediately. Confirm attestation traffic from legitimate browsers, then enable enforcement on Firestore and other applicable Firebase products. Confirm the required password policy independently in Auth. Verify new accounts, recovery, guest links, registrations from two devices, cancellations, roster privacy, announcements and hour review. Verify club advisers cannot grant themselves hours. Confirm the demo stays local. Review logs for denied legitimate queries and index errors before reopening registration.
+6. If tests fail, pause new writes, restore compatible versions together and reconcile any affected records from the backup. Do not loosen rules to make an older client work.
+
+### Optional services
+
+**Storage** can stay off. When approved, provision the default bucket, check its location and copy its exact name into `FIREBASE_CONFIG.storageBucket`. Deploy `firebase deploy --project PROJECT_ID --only storage` and grant the Firebase Storage rules service access to read Firestore when prompted. Test the rules with a small fictional club logo. The path builder and limits are in `VOLUNTEERHUB_STORAGE`. A file picker and image processing are outside this release.
+
+**Gmail** can stay off. The core deployment excludes the connector and scheduler. Follow [Gmail setup](../../docs/GMAIL-ALERTS.md) separately if the organization approves email. Store `GMAIL_CLIENT_SECRET` in Secret Manager. Use only a dedicated sender mailbox and monitor message quotas and the daily check. Never place credentials in a Pages file.

@@ -15,12 +15,26 @@ const fmtH = h => String(Math.round(h * 100) / 100);
 const initials = n => n.split(/\s+/).map(p => p[0]).slice(0, 2).join("").toUpperCase();
 
 function iso(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
-const TODAY = iso(new Date());
-function addDays(n){ const d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
+// One organization clock for phones, laptops, calendar files and Functions.
+const serviceZone = "America/Chicago";
+const serviceClock = new Intl.DateTimeFormat("en-US",{timeZone:serviceZone,year:"numeric",month:"2-digit",
+  day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+function serviceTime(at = Date.now()){
+  const parts = Object.fromEntries(serviceClock.formatToParts(at).map(({type,value})=>[type,value]));
+  return parts.year+"-"+parts.month+"-"+parts.day+"T"+parts.hour+":"+parts.minute;
+}
+let TODAY = serviceTime().slice(0,10);
+function addDays(n){ const d = parseDate(TODAY); d.setDate(d.getDate() + n); return iso(d); }
+function shiftInstant(date,time){
+  // Chicago is UTC-5 or UTC-6. Prefer the earlier instance of a repeated fall hour.
+  const civil = date + "T" + time;
+  const early = Date.parse(civil + ":00-05:00");
+  return serviceTime(early) === civil ? early : early + 3600000;
+}
 function parseDate(s){ const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); }
 function fmtDate(s, opts = {weekday:"short", month:"short", day:"numeric"}){ return parseDate(s).toLocaleDateString("en-US", opts); }
 function fmtTime(t){ let [h,m] = t.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${h}:${String(m).padStart(2,"0")} ${ap}`; }
-const timeRange = e => `${fmtTime(e.start)}–${fmtTime(e.end)}`;
+const timeRange = e => `${fmtTime(e.start)}–${fmtTime(e.end)} CT`;
 function duration(e){ const [a,b] = e.start.split(":").map(Number), [c,d] = e.end.split(":").map(Number); return ((c*60+d) - (a*60+b)) / 60; }
 const byDate = (a, b) => (a.date + a.start).localeCompare(b.date + b.start);
 function monthKey(s){ return s.slice(0, 7); }

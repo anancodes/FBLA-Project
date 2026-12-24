@@ -187,7 +187,7 @@ function downloadFile(name, text, type){
 // Saves an event as a calendar file (.ics) that Google Calendar, Outlook, and Apple Calendar can open.
 function downloadICS(e){
   const icsText = s => String(s).replace(/\\/g, "\\\\").replace(/[,;]/g, m => "\\" + m).replace(/\r\n?|\n/g, "\\n");
-  const stamp = (d, t) => d.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+  const stamp = (d, t) => new Date(shiftInstant(d,t)).toISOString().replace(/[-:]/g,"").slice(0,15) + "Z";
   const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VolunteerHub//EN", "BEGIN:VEVENT",
     `UID:volunteerhub-event-${icsText(e.id)}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
     `DTSTART:${stamp(e.date, e.start)}`, `DTEND:${stamp(e.date, e.end)}`,

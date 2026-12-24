@@ -1,6 +1,7 @@
 "use strict";
 
 const {initializeApp} = require("firebase-admin/app");
+const {projection} = require("./directory");
 const {getFirestore} = require("firebase-admin/firestore");
 
 const [projectId, mode] = process.argv.slice(2);
@@ -19,7 +20,18 @@ async function migrate(){
     const event = reg.get("eventId");
     counts.set(event, (counts.get(event) || 0) + 1);
   }
-  const updates = new Map();
+  const directory = new Map(), updates = new Map();
+  const entries = await db.collection("directory").get();
+  const existing = new Map(entries.docs.map(d => [d.id,d.data()]));
+  let incomplete = 0;
+  for (const user of users.docs){
+    const data = projection(user.data(),user.id), old = existing.get(user.id);
+    if (!data){ incomplete++; continue; }
+    if (!old || Object.keys(old).length !== Object.keys(data).length || Object.keys(data).some(k=>old[k]!==data[k])){
+      directory.set(db.doc("directory/"+user.id),data);
+    }
+  }
+  if (incomplete) console.warn("Incomplete profiles skipped for the directory:",incomplete);
   function record(snapshot,fields){
     const changed = Object.fromEntries(Object.entries(fields).filter(([key,value])=>snapshot.get(key)!==value));
     if (Object.keys(changed).length) updates.set(snapshot.ref,changed);
@@ -27,10 +39,11 @@ async function migrate(){
   for (const user of users.docs) if (user.get("role")==="coordinator") record(user,{organizer:true});
   for (const club of clubs.docs) if (club.get("visibility")===undefined) record(club,{visibility:"private"});
   for (const event of events.docs) record(event,{clubId:event.get("clubId") ?? null,registeredCount:counts.get(event.get("id")) || 0});
-  console.log(`${projectId}: ${mode ? "applying" : "dry run for"} ${updates.size} profile, club, and event updates.`);
+  console.log(`${projectId}: ${mode ? "applying" : "dry run for"} ${updates.size} profile, club, and event updates, ${directory.size} directory entries.`);
   if (mode){
     const writer = db.bulkWriter();
     const writes = [...updates].map(([ref,fields]) => writer.update(ref,fields));
+    for (const [ref,fields] of directory) writes.push(writer.set(ref,fields));
     await Promise.all([...writes,writer.close()]);
   }
 }

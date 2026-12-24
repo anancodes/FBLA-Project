@@ -2,6 +2,11 @@
 "use strict";
 
 function profileForm(completing){
+  const pendingSetup = !completing && Cloud.enabled && Cloud.workspaceURL() &&
+    !window.FIREBASE_EMULATOR && !window.FIREBASE_APP_CHECK_SITE_KEY;
+  if (pendingSetup) return `<div class="login-card">
+    <p class="auth-intro">New accounts will open once the live service is connected. You can explore the demo now.</p>
+    <p class="auth-account-link">Already have an account? <a href="#login" data-act="authmode" data-v="login">Sign in</a></p></div>`;
   const heading = completing ? '<div><h1 class="auth-title">Finish your profile</h1><p class="auth-intro">Add your contact details to finish.</p></div>' : "";
   return `<div class="login-card">${heading}
     <form id="${completing ? "completeProfileForm" : "signupForm"}" class="stack" novalidate>

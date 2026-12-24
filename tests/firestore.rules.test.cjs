@@ -13,7 +13,7 @@ const endpoint = /^(127[.]0[.]0[.]1|localhost):([0-9]+)$/.exec(emulator);
 if (!endpoint) throw Error("Rules tests require a loopback emulator.");
 
 const now = new Date().toISOString();
-const today = now.slice(0, 10);
+const today = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago"}).format(new Date());
 const future = "2099-05-10";
 let env;
 const profile = (id, role = "volunteer", extra = {}) => ({
@@ -105,7 +105,11 @@ test("verified accounts can read their own record and the public directory, with
   await assertFails(getDoc(ref(vol,"users/organizer")));
   const publicProfile = await assertSucceeds(getDoc(ref(vol,"organizers/organizer")));
   assert.deepEqual(Object.keys(publicProfile.data()).sort(), ["id","name","org","verified"]);
-  await assertSucceeds(getDocs(collection(user("organizer"),"users")));
+  await assertFails(getDocs(collection(user("organizer"),"users")));
+  await assertSucceeds(getDocs(collection(user("admin"),"users")));
+  await assertSucceeds(getDocs(collection(user("organizer"),"directory")));
+  await assertFails(getDocs(collection(vol,"directory")));
+  await assertFails(setDoc(ref(vol,"directory/volunteer"),profile("volunteer")));
   await assertFails(getDocs(collection(user("pending"),"users")));
 });
 
@@ -172,8 +176,13 @@ test("registrations are private, self-service writes use the function, and manag
   await assertFails(updateDoc(ref(vol,"regs/10_volunteer"),{status:"cancelled"}));
   await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{userId:"other"}));
   await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{status:"attended",hours:2}));
-  await assertSucceeds(updateDoc(ref(org,"regs/10_volunteer"),{status:"cancelled",hours:0}));
-  await assertSucceeds(setDoc(ref(org,"regs/12_volunteer"),registration(12,"volunteer","attended",2)));
+  await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{status:"cancelled",hours:0}));
+  await assertFails(updateDoc(ref(org,"regs/10_volunteer"),{status:"registered"}));
+  await assertFails(deleteDoc(ref(org,"regs/10_volunteer")));
+  await assertFails(setDoc(ref(org,"regs/12_organizer"),registration(12,"organizer","attended",2)));
+  await assertFails(setDoc(ref(org,"regs/12_volunteer"),registration(12,"volunteer","attended",2)));
+  await env.withSecurityRulesDisabled(ctx=>setDoc(ref(ctx.firestore(),"regs/12_volunteer"),registration(12,"volunteer")));
+  await assertSucceeds(updateDoc(ref(org,"regs/12_volunteer"),{status:"attended",hours:2}));
   await assertFails(updateDoc(ref(org,"regs/12_volunteer"),{hours:25}));
   await assertSucceeds(updateDoc(ref(org,"regs/12_volunteer"),{hours:1.5}));
 });
@@ -182,7 +191,9 @@ test("targeted announcements and concerning reports use their intended audiences
   const org = user("organizer"), vol = user("volunteer"), other = user("other");
   const post = {id:21,title:"Parking information",body:"Please enter by the east gate.",audience:"10",
     authorId:"organizer",at:now,recipientIds:["volunteer"]};
-  await assertSucceeds(setDoc(ref(org,"announcements/21"),post));
+  await assertFails(setDoc(ref(org,"announcements/21"),post));
+  await env.withSecurityRulesDisabled(ctx=>setDoc(ref(ctx.firestore(),"announcements/21"),post));
+  await assertFails(setDoc(ref(org,"notices/21"),{id:21,userId:"volunteer",text:"Custom notice",at:now,read:false,clubId:null}));
   await assertSucceeds(getDocs(query(collection(vol,"announcements"),where("recipientIds","array-contains","volunteer"))));
   await assertSucceeds(getDocs(query(collection(vol,"announcements"),where("audience","==","all"))));
   await assertFails(getDoc(ref(other,"announcements/21")));
@@ -218,7 +229,7 @@ test("club code changes are atomic and club roles and hour reviews are scoped", 
     activity:"Prepared the garden beds.",supervisor:"Casey Lane",contact:"staff@example.org",status:"pending",at:now};
   await assertSucceeds(setDoc(ref(vol,"hourLogs/80"),log));
   await assertFails(updateDoc(ref(vol,"hourLogs/80"),{status:"approved",reviewedBy:profile("volunteer").name,reviewedAt:today,note:""}));
-  await assertSucceeds(updateDoc(ref(officer,"hourLogs/80"),{status:"approved",reviewedBy:profile("officer").name,reviewedAt:today,note:""}));
+  await assertFails(updateDoc(ref(officer,"hourLogs/80"),{status:"approved",reviewedBy:profile("officer").name,reviewedAt:today,note:""}));
 });
 
 test("clients cannot bypass the club quota and create their own adviser grant", async () => {
@@ -306,4 +317,27 @@ test("a guest who links and verifies an email moves the profile to that email an
   await assertFails(updateDoc(ref(linked(true),"users/linked"),{guest:false,email:"riley@example.org",role:"coordinator"}));
   await assertSucceeds(updateDoc(ref(linked(true),"users/linked"),{guest:false,email:"riley@example.org"}));
   await assertFails(updateDoc(ref(linked(true),"users/linked"),{guest:true,email:""}));
+});
+
+test("an event keeps its roster scope and a deleted ID cannot be recreated during cleanup",async()=>{
+  const org=user("organizer"), staff=user("officer");
+  await assertFails(updateDoc(ref(org,"events/10"),{clubId:5}));
+  await env.withSecurityRulesDisabled(ctx=>setDoc(ref(ctx.firestore(),"eventDeletions/98"),{removedBy:"organizer"}));
+  await assertFails(setDoc(ref(org,"events/98"),venue(98)));
+  await assertSucceeds(setDoc(ref(staff,"events/99"),venue(99,{postedBy:"officer",clubId:5,minAge:16,zip:"01234",bring:"Water",wear:"Boots"})));
+  await assertSucceeds(updateDoc(ref(staff,"events/99"),{zip:"02108",location:"South entrance",slots:12}));
+  await assertFails(updateDoc(ref(staff,"events/99"),{registeredCount:99}));
+  await assertFails(updateDoc(ref(staff,"events/99"),{date:"2027-02-29"}));
+});
+
+test("only managers see membership contact information for another club",async()=>{
+  const org=user("organizer");
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore();
+    await setDoc(ref(db,"clubs/98"),club(98,"other"));
+    await setDoc(ref(db,"memberships/98_other"),member(98,"other","adviser"));
+  });
+  await assertFails(getDoc(ref(org,"memberships/98_other")));
+  await assertFails(getDoc(ref(org,"users/other")));
+  await assertSucceeds(getDoc(ref(user("other"),"memberships/98_other")));
 });

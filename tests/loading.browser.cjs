@@ -133,6 +133,22 @@ function initialRecords(role){
   }
 }
 
+test("a first visit can start, skip, and replay the tour while records sync",async t=>{
+  const page=await livePage(t,{viewport:{width:390,height:840}});
+  await page.evaluate(()=>{
+    const me={...seed().users.find(u=>u.role==="volunteer"),id:"first-visit",toured:false};
+    firebaseMock.doc("settings/org",null);
+    firebaseMock.user(me.id);
+    firebaseMock.doc("users/"+me.id,me);
+  });
+  await page.getByRole("button",{name:"Skip tour"}).waitFor();
+  assert.ok(await page.evaluate(()=>Sync.outstanding().length>0));
+  await page.getByRole("button",{name:"Skip tour"}).click();
+  await page.locator("#tour-card").waitFor({state:"detached"});
+  await page.getByRole("button",{name:"Take the tour"}).click();
+  await page.locator("#tour-card").waitFor();
+});
+
 test('account startup and workspace hold empty cache results and recover without extra requests', async t => {
   const page = await livePage(t, {reducedMotion:'reduce', viewport:{width:390,height:840}});
   assert.match(await page.locator('h1').textContent(), /Find a shift. Make it count/);

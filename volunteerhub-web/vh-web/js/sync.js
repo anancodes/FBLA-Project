@@ -78,7 +78,7 @@ const Sync = {
     for (const key of this.feeds.keys()) if (key !== "settings") this.remove(key);
   },
   outstanding(types){
-    return [...this.feeds.values()].filter(f => f.status !== "ready" && (!types || types.includes(this.type(f.key))));
+    return [...this.feeds.values()].filter(f => f.status !== "ready" && (!types || types.includes(this.type(f.key)) || types.includes(f.key)));
   },
   failed(feed){ return feed.status === "error" || feed.status === "timeout"; },
   retry(types){
@@ -122,15 +122,14 @@ const Sync = {
 function requiredFeeds(view, role){
   const schedule = ["events","regs","memberships","clubEvents","bookings"];
   const service = [...schedule,"hourLogs","clubs"];
-  const directory = ["users","clubMembers","memberships","clubs"];
   if (clubHoursRoute(view)) return service;
   switch (view){
     case "dashboard": return [...service,"clubHours"];
     case "find": case "shifts": return schedule;
-    case "events": return [...schedule,"clubs","clubMembers","rosters"];
+    case "events": return ["events","clubs","memberships","clubEvents"];
     case "hours": return service;
     case "hour-alerts":
-    case "members": return [...service,...directory,"clubHours","rosters"];
+    case "members": return ["clubs","memberships"];
     case "clubs": return service;
     case "manage": return ["clubs","memberships","clubMembers","concerns"];
     case "organizers": return ["users"];

@@ -49,15 +49,20 @@ function render(){
   const revealed = [...document.querySelectorAll('.password-control input[type="text"]')].map(input => input.id);
   if (ui.qrSigningIn && u && !Cloud.previewProfile){
     ui.qrSigningIn = false;
+    ui.eventRegistrationMode = "account";
     ui.authMode = "join";
     setPageURL("join",true);
   }
   const linkPage = !!ui.invite && ui.authMode === "join";
+  // Once shown, keep the guest form stable when Firebase restores a session.
+  if (linkPage && ui.eventGuest?.event && !ui.eventRegistrationMode){
+    ui.eventRegistrationMode = eventAccountSelected() ? "account" : "guest";
+  }
   $("#app").innerHTML = linkPage ? guestView() : u ? shell(u) : loginView();
   revealed.forEach(id => handlers.togglePassword(id));
   document.body.classList.add("open-agenda");
   document.body.classList.toggle("public-view",!u || linkPage);
-  if (u && !linkPage && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
+  if (u && !linkPage && !ui.qrSigningIn && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
   const pageTitle = $("#main h1"); if (pageTitle){ pageTitle.id = "page-title"; pageTitle.tabIndex = -1; }
   document.title = pageTitle ? `${pageTitle.textContent} | VolunteerHub` : "VolunteerHub";
   const openingWorkspace = (DB.live || Cloud.previewProfile) && ui.renderKey?.startsWith("auth:") && !Cloud.loadPhase;
@@ -94,6 +99,15 @@ function render(){
       }
     }
   }
+  if (m && ui.modalClub){
+    if (!u || !clubsOf(u.id).some(club => club.id === ui.modalClub)) closeModal();
+    else {
+      const hadFocus = m.contains(a);
+      m.innerHTML = vClubHours(u,ui.modalClub,true);
+      m.querySelector("h2").id = "modal-title";
+      if (hadFocus) (replacementControl(a,m) || modalControls()[0] || m).focus({preventScroll:true});
+    }
+  }
   if (m && ui.modalEvent && !eventById(ui.modalEvent)) closeModal(false);
   if (m && ui.modalEvent && eventById(ui.modalEvent) && u){
     const hadFocus = m.contains(a);
@@ -105,13 +119,12 @@ function render(){
   }
   if (ui.tour) placeTourCard();
   if (u && ui.view === "news" && previousViewKey !== ui.renderKey) refreshDiscussions();
-  if (DB.live && u && !u.toured && !ui.tour && !ui.invite && !ui.requestedRoute && !Sync.outstanding(requiredFeeds("dashboard")).length){
+  if (DB.live && u && !u.toured && !ui.tour && !ui.invite && !ui.requestedRoute && !Cloud.loadPhase){
     queueMicrotask(maybeStartTour);
   }
   if (keepDisplayOpen) openDisplaySettings();
   syncPendingControls();
-  const connection = $(".load-status:not([hidden])")?.textContent || "";
-  if ($("#connection-status").textContent !== connection) $("#connection-status").textContent = connection;
+  announceReadStatus();
   if (openingWorkspace && pageTitle && !keepDisplayOpen) pageTitle.focus({preventScroll:true});
   else if (fid){ const el = document.getElementById(fid); if (el){ el.focus(); try { if (sel) el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
   else if (hadAppFocus){
@@ -211,11 +224,7 @@ document.addEventListener("change", ev => {
     setFilter(el.dataset.filter, v);
     render();
   }
-  if (el.dataset.hours){
-    const r = state.regs.find(x => x.id === asId(el.dataset.hours)), h = Number(el.value);
-    if (!(h >= 0.25 && h <= 12)){ toast("Hours must be between 0.25 and 12.", "bad"); el.value = r.hours; return; }
-    DB.update("regs", r, {hours:Math.round(h * 4) / 4}); save(); toast(`Hours updated for ${userById(r.userId).name}.`);
-  }
+  if (el.dataset.hours && !el.readOnly) saveAttendanceHours(el);
 });
 
 document.addEventListener("submit", ev => {
@@ -275,8 +284,12 @@ document.addEventListener("beforetoggle", ev => {
 window.addEventListener("resize", positionDisplaySettings);
 window.addEventListener("scroll", positionDisplaySettings, {capture:true, passive:true});
 
-ui.invite = readInviteFromURL();          // a guest link or QR code (see guest.js)
-if (ui.invite) setPageURL("join", true);
+const freshInvite = readInviteFromURL();
+const entryRoute = pageFromURL();
+const retainedInvite = ["join","login","signup","reset"].includes(entryRoute) ? history.state?.eventInvite : null;
+enterEventLink(freshInvite || retainedInvite || null);
+if (freshInvite) setPageURL("join",true);
+if (!freshInvite && retainedInvite) ui.qrSigningIn = entryRoute !== "join";
 const initialRoute = pageFromURL();
 ui.authMode = publicModeFromURL(initialRoute);
 ui.requestedRoute = isPublicRoute(initialRoute) ? null : initialRoute;

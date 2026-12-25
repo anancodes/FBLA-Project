@@ -19,7 +19,14 @@ function eventQRButton(e){
   return canEditEvent(e) ? `<button type="button" class="btn secondary sm" data-act="shareEvent" data-id="${esc(e.id)}" aria-label="QR code for ${esc(e.title)}" aria-haspopup="dialog">QR code</button>` : "";
 }
 
+function rosterOutstanding(eventId){
+  return DB.live ? Sync.outstanding([`rosters:${eventId}`]) : [];
+}
+
 function staffingText(e){
+  if (rosterOutstanding(e.id).length){
+    return `<span class="staffing-text small muted">${Number.isInteger(e.registeredCount) ? `${e.registeredCount} of ${esc(e.slots)} signed up` : "Roster count unavailable"}</span>`;
+  }
   const waiting = waitlistFor(e.id).length;
   return `<span class="staffing-text small muted">${activeRegs(e.id).length} of ${esc(e.slots)} signed up${waiting ? `, ${waiting} waiting` : ""}</span>`;
 }
@@ -97,6 +104,13 @@ function rosterPerson(record){
 }
 
 function rosterContent(e){
+  const title = `<div class="spread"><h2>Roster · ${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>`;
+  const shift = `<div class="shift-when"><time datetime="${esc(e.date)}">${fmtDate(e.date, {weekday:"long", month:"long", day:"numeric"})}</time><span>${timeRange(e)}</span></div><p class="shift-place">${esc(e.location)}</p>`;
+  const missing = rosterOutstanding(e.id);
+  if (missing.length){
+    ui.csv = null;
+    return title + shift + feedFeedback(missing,"this event’s roster",3,"roster");
+  }
   const roster = activeRegs(e.id).map(r => ({r, u:rosterPerson(r)})).sort((a,b) => a.u.name.localeCompare(b.u.name));
   const locked = e.date > TODAY;
   const present = roster.filter(x => x.r.status === "attended").length, absent = roster.filter(x => x.r.status === "no-show").length;
@@ -107,9 +121,10 @@ function rosterContent(e){
     : DB.isVerifiedCoordinator() ? state.users : [];
   const others = people.filter(p => p.id !== currentUser().id && !roster.some(x => x.u.id === p.id)).sort((a,b) => a.name.localeCompare(b.name));
   ui.csv = {name:`roster-${e.date}-${e.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, build:() => toCSV([[e.title, fmtDate(e.date), timeRange(e), e.location], [], ["Volunteer","Phone","Email","Status","Hours","Signature"], ...roster.map(({r, u}) => [u.name, u.phone, u.email, r.status, r.status === "attended" ? r.hours : "", ""])])};
-  return `<div class="spread"><h2>Roster · ${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>
+  return `${title}
   <div class="stack">
-    <div class="shift-when"><time datetime="${esc(e.date)}">${fmtDate(e.date, {weekday:"long", month:"long", day:"numeric"})}</time><span>${timeRange(e)}</span></div><p class="shift-place">${esc(e.location)}</p>
+    ${shift}
+    ${progressRegion(`attendance:${e.id}`,{showAfterDelay:true})}
     <p class="report-recap"><strong>${roster.length} of ${esc(e.slots)} signed up</strong><span>${present} present</span><span>${absent} missed</span><span>${roster.length - present - absent} to check in</span></p>
     ${locked ? `<p class="formerr" style="background:var(--warn-soft);color:var(--warn)">Check-in opens on the day of the event (${fmtDate(e.date)}). </p>` : ""}
   </div>
@@ -117,7 +132,7 @@ function rosterContent(e){
   <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
   ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${u.email ? emailLink(u.email) : esc(u.phone || "")}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
     <td>${statusPill(r.status)}</td>
-    <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
+    <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" id="attendance-hours-${esc(r.id)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
     <td><div class="actions">${locked || r.userId === currentUser().id ? "" : r.status === "registered"
       ? `<button class="btn sm" data-act="mark" data-v="attended" data-id="${esc(r.id)}">Check in</button><button class="btn danger sm" data-act="mark" data-v="no-show" data-id="${esc(r.id)}">No-show</button>`
       : `<button class="btn secondary sm" data-act="mark" data-v="registered" data-id="${esc(r.id)}">Undo</button>`}${r.status === "registered" ? removalButton(r) : ""}</div></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Nobody has signed up yet.</td></tr>`}

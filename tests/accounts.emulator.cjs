@@ -229,7 +229,15 @@ async function openClubSignUp(t,page){
   await page.waitForFunction(email=>state.regs.some(r=>r.guestEmail===email && r.guestName==="Robin Park"),account.email);
   const member = await connectedPage(t,link);
   await member.getByRole("link",{name:"Sign up with my VolunteerHub account"}).click();
+  await member.reload();
+  assert.equal(new URL(member.url()).searchParams.has("shift"),false);
+  await member.getByRole("link",{name:"Back to event sign-up"}).waitFor();
   await signIn(member,account.email,password);
+  await member.getByText(/Signing up as/).waitFor();
+  await member.getByRole("button",{name:"Use guest sign-up"}).click();
+  await member.locator("#eg-email").waitFor();
+  assert.equal(await member.locator("#eg-email").inputValue(),"");
+  await member.getByRole("button",{name:"Sign up with my VolunteerHub account"}).click();
   await member.getByText(/Signing up as/).waitFor();
   await member.locator('#eventGuestForm [type="submit"]').click();
   await member.getByRole("heading",{name:"You’re signed up"}).waitFor();

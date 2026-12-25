@@ -48,7 +48,7 @@ const Cloud = {
   async post(url,data,{publicAccess=false,read=false}={}){
     const controller = new AbortController(), user = this.auth?.currentUser, epoch = this.authEpoch;
     let timer, sent = false;
-    const unavailable = () => ({retryable:true,workspaceMessage:sent && !read
+    const unavailable = () => ({retryable:true,unconfirmed:sent && !read,workspaceMessage:sent && !read
       ? "We couldn’t confirm this change. Check your records before trying again."
       : "Couldn’t reach VolunteerHub. Check your connection and try again."});
     const perform = async () => {
@@ -607,7 +607,7 @@ const Cloud = {
   },
   findClubByCode(code){
     return this.fs.collection("joinCodes").doc(code).get({source:"server"}).then(d => {
-      if (!d.exists) throw new Error("not found");
+      if (!d.exists) throw {code:"not-found"};
       return d.data().clubId;
     });
   },

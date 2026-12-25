@@ -35,7 +35,7 @@ First complete the [workspace release](../volunteerhub-web/vh-web/SETUP-FIREBASE
 
 The volunteer receives the email. The club owner receives a blind copy in the same message. The job resolves both addresses from verified, enabled Firebase Authentication accounts and confirms the owner’s membership. If either recipient is unavailable, the job records a missing recipient and checks again on the next run. The person listed on an individual outside-service log supervises that activity only.
 
-The threshold defaults to **2 hours**, capped at the term goal for small requirements. Advisers can enter a custom threshold in quarter-hour increments. Only attended club shifts and approved outside hours within the term count. Personal lifetime goals have no deadline and do not trigger these alerts.
+The threshold defaults to **2 hours**, capped at the term goal for small requirements. Club managers can enter a custom threshold in quarter-hour increments. Only attended club shifts and approved outside hours within the term count. Personal lifetime goals have no deadline and do not trigger these alerts.
 
 For example, halfway through a 20-hour term, the expected total is 10 hours. A member with 8 approved hours reaches a 2-hour threshold. A member with 8.25 approved hours stays above it. The calculation uses calendar days on the scheduled timezone, starts at zero on the first day and reaches the full goal on the last. A check before or after the term sends nothing.
 

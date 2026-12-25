@@ -30,7 +30,7 @@ From the repository root, run `python -m http.server 4173 --directory volunteerh
 
 **Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
 
-Advisers can set a term threshold in **Admin → My clubs** and preview alerts under **Admin → Members**. Site administrators connect the sending mailbox in **Settings**.
+Set a term goal in **Admin → My clubs**. Club managers configure and preview alerts in **Discussions → Low-hours alerts**, where site administrators can also connect the sending mailbox.
 
 ## Project structure
 
@@ -58,7 +58,7 @@ Advisers can set a term threshold in **Admin → My clubs** and preview alerts u
 | `js/views/help.js` | Help screen |
 | `js/views/settings.js` | Organization settings (name, home ZIP, description) |
 | `js/clubs.js` | Club logic: join codes, hour requirements and progress, logging and approving hours |
-| `js/views/clubs.js` | My clubs (members) and Manage clubs (advisers and officers) |
+| `js/views/clubs.js` | My clubs (members) and Manage clubs (owners and officers) |
 | `js/guest.js` | Guest links and QR codes: the welcome screen, invites, sharing, and adding an email later |
 | `js/vendor/qrcode.js` | QR code generator by Kazuhiko Arase (MIT License), served from this site |
 | `js/views/organizers.js` | Site admin screen for verifying organizers |

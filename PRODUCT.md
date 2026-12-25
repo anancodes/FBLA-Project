@@ -13,7 +13,7 @@ Schools and nonprofits are equally important audiences. Neither should be treate
 - Volunteers and students find appropriate service opportunities, manage commitments, and keep an accurate record of approved hours.
 - Nonprofit coordinators recruit volunteers, manage event capacity and attendance, communicate changes, and report service activity.
 - School-club members track service against a club's term requirements, including service completed outside club events.
-- Club officers and advisers manage membership, review outside service, and monitor members' progress.
+- Club owners and officers manage membership, review outside service, and monitor members' progress.
 - Site administrators verify organizer accounts and manage administrative access.
 
 These are related responsibilities, not necessarily separate people: a student can be a volunteer and a club officer.
@@ -46,7 +46,7 @@ VolunteerHub connects nonprofit opportunity discovery and event attendance with 
 - `js/db.js` centralizes data changes. `js/cloud.js` handles the optional Firebase connection; `firestore.rules` contains server-side access rules. UI refinements must preserve backend behavior and permission boundaries.
 - Opportunity search uses text, cause, and optional nearby filters. Results include open shifts from verified organizers and exclude existing sign-ups, waitlist entries, and known schedule conflicts.
 - Service records include attended event hours and approved outside-service logs. Club progress uses the club's hour requirement and term dates; pending logs are displayed separately.
-- Verified coordinators, site administrators, club advisers, officers, and ordinary members have different responsibilities and access. Preserve those distinctions when changing navigation or flows.
+- Verified coordinators, site administrators, club owners, officers, and ordinary members have different responsibilities and access. Preserve those distinctions when changing navigation or flows.
 - Records can be exported or printed, including rosters, verified service and member hour totals. On-screen totals and exported records should communicate the same underlying service activity.
 
 ### Confirmed requirements and open decisions

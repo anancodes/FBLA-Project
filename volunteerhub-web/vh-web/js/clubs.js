@@ -64,6 +64,11 @@ function memberTotals(club, entry = {eventHours:0, approved:0, pending:0}){
   const total = entry.eventHours + entry.approved, need = club.req?.hours || 0;
   return {...entry, total, need, pct:need ? Math.min(100, Math.round(total / need * 100)) : 0};
 }
+function clubReportOutstanding(club){
+  if (!DB.live) return [];
+  return Sync.outstanding(["events","regs",`clubEvents:${club.id}`,`clubMembers:${club.id}`,`clubHours:${club.id}`,
+    ...state.events.filter(e => e.clubId === club.id).map(e => `rosters:${e.id}`)]);
+}
 function clubTotalHours(club){
   const totals = HourPace.totals(club,state.events,state.regs,state.hourLogs);
   return sum([...totals.values()].map(entry => entry.eventHours + entry.approved));
@@ -99,15 +104,19 @@ function joinClub(form){
     const request = async () => {
       const id = await Cloud.findClubByCode(code);
       joined = clubById(id);
-      if (!joined || joined.archived || isOpenClub(joined) || membershipOf(id, u.id)) throw new Error("Club unavailable or already joined");
+      if (currentUser()?.id !== u.id) throw {workspaceMessage:"Sign in again before joining a club."};
+      if (!joined || joined.archived || isOpenClub(joined)) throw {workspaceMessage:"This join code is no longer available."};
+      if (membershipOf(id,u.id)) throw {workspaceMessage:`You already belong to ${joined.name}.`};
       const record = newMembership(id);
       await DB.commit("memberships", [{id:record.id, record}]);
     };
     return runPending("join-club", "Joining club…", form.querySelector('[type="submit"]'), request,
       () => { render(); toast(`Welcome to ${joined.name}!`); },
-      () => {
+      error => {
         const current = document.getElementById("joinForm");
-        if (current) showErrors(current, {code:"Check your join code or look under Memberships."});
+        if (!current) return;
+        const codeError = error?.code === "permission-denied" || error?.code === "not-found";
+        showErrors(current,{code:codeError ? "This join code is unavailable. Check it with your club." : Cloud.friendly(error)});
       });
   }
   const hit = Object.entries(state.clubCodes).find(([, c]) => c === code), clubId = hit ? asId(hit[0]) : null;
@@ -250,11 +259,27 @@ function saveClub(form, trigger, draftId){
     const record = {id:clubId, ...club, createdBy:u.id};
     const owner = {id:`${clubId}_${u.id}`, clubId, userId:u.id, role:"owner", name:u.name, email:u.email, joinedAt:TODAY};
     const code = open ? null : makeCode(club.short);
-    const done = () => { ui.clubDraft = null; ui.club = clubId; ui.view = "manage"; toast(open ? `${club.name} was created. Add an event to get started.` : `${club.name} was created. Share the join code with your members.`); };
+    const draft = ui.clubDraft;
+    const done = () => {
+      if (ui.clubDraft === draft){
+        ui.clubDraft = null;
+        ui.club = clubId;
+        ui.view = "manage";
+      }
+      toast(open ? `${club.name} was created. Add an event to get started.` : `${club.name} was created. Share the join code with your members.`);
+    };
     if (DB.live) return runPending("create-club", "Creating club…", trigger,
       () => Cloud.createClub(record, owner, code),
-      () => { done(); render(); $("#page-title")?.focus(); },
-      error => { const message = document.getElementById("club-setup-error"); if (message) message.textContent = Cloud.friendly(error); });
+      () => {
+        const setupIsOpen = ui.clubDraft === draft;
+        done(); render();
+        if (setupIsOpen) $("#page-title")?.focus();
+      },
+      error => {
+        const message = ui.clubDraft === draft && $("#club-setup-error");
+        if (message) message.textContent = Cloud.friendly(error);
+        else toast(Cloud.friendly(error),"bad");
+      });
     DB.add("clubs", record);
     DB.add("memberships", owner);
     if (code) setClubCode(record, code);
@@ -343,6 +368,7 @@ function openAddOfficer(clubId){
     <div class="field"><label for="ci-email">VolunteerHub account email</label>
       <input id="ci-email" name="email" type="email" maxlength="254" required aria-describedby="e-email">
       <span id="e-email" class="ferr"></span></div>
+    ${progressRegion(`add-officer:${clubId}`)}
     <div class="row"><button type="button" class="btn secondary" data-act="close">Cancel</button>
       <button type="submit" class="btn">Add officer</button></div></form>`,{dismissOnBackdrop:false});
 }
@@ -352,8 +378,12 @@ function addOfficer(form){
   const address = form.elements.email.value.trim().toLowerCase();
   if (!club || club.archived || !canManageOwnership(clubId)) return;
   if (!showErrors(form,{email:V.email(address)})) return;
-  const done = ({name}) => { closeModal(); render(); toast(`${name} now has officer access.`); };
-  if (DB.live) return runPending("add-officer","Adding officer…",form.querySelector('[type="submit"]'),
+  const done = ({name}) => {
+    if (form.isConnected) closeModal();
+    render();
+    toast(`${name} now has officer access.`);
+  };
+  if (DB.live) return runPending(`add-officer:${clubId}`,"Adding officer…",form.querySelector('[type="submit"]'),
     () => Cloud.workspace("addOfficer",{clubId,address}),done,
     error => { if (form.isConnected) showErrors(form,{email:Cloud.friendly(error)}); });
   const account = state.users.find(user => !user.guest && user.email.toLowerCase() === address);

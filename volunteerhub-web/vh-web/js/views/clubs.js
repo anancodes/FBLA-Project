@@ -23,6 +23,7 @@ function vMyClubs(u){
   const join = `<form id="joinForm" class="filters join-club-form" novalidate>
     <div class="field grow"><label for="jc-code">Club join code</label><input id="jc-code" name="code" maxlength="20" placeholder="e.g. HOSA-7K2PQM" autocomplete="off" aria-describedby="e-code"><span class="ferr" id="e-code"></span></div>
     <button class="btn" type="submit">Join club</button>
+    ${progressRegion("join-club")}
   </form>`;
   return `<header class="head"><h1>Memberships</h1><div class="row">${mine.length ? '<button class="btn secondary" data-act="logHours">Log outside hours</button>' : ""}</div></header>
   ${mine.length ? `<section class="club-grid" aria-label="Your clubs">${mine.map(({m,c}) => {
@@ -49,6 +50,11 @@ function vMyClubs(u){
 function vClubHours(u,id,dialog = false){
   const club = clubById(id);
   if (!club || isOpenClub(club) || !membershipOf(id,u.id)) return '<h1>Club hours</h1><p class="empty">Hours are available for clubs you belong to.</p>';
+  const header = dialog
+    ? `<div class="spread"><h2>${esc(club.name)} hours</h2><button class="btn secondary sm" data-act="close">Close</button></div>`
+    : `<header class="head"><h1>${esc(club.name)} hours</h1><button class="btn" data-act="logHours" data-id="${club.id}" aria-haspopup="dialog">Log outside hours</button></header>`;
+  const missing = DB.live ? Sync.outstanding(["regs","hourLogs","bookings",`clubEvents:${id}`]) : [];
+  if (missing.length) return header + feedFeedback(missing,"your club service record",2);
   const events = state.regs.filter(reg => reg.userId === u.id && reg.status === "attended")
     .map(reg => ({reg,event:eventById(reg.eventId)})).filter(row => row.event?.clubId === id)
     .map(({reg,event}) => ({date:event.date,title:event.title,hours:reg.hours,status:"Confirmed",tone:"good",source:"Club shift"}));
@@ -63,8 +69,7 @@ function vClubHours(u,id,dialog = false){
   const req = club.req;
   const termPeriod = req?.start && req?.end ? `${fmtDate(req.start, {month:"short",day:"numeric",year:"numeric"})} to ${fmtDate(req.end, {month:"short",day:"numeric",year:"numeric"})}` : "";
   const outsideTerm = row => req && (row.date < req.start || row.date > req.end);
-  return `${dialog ? `<div class="spread"><h2>${esc(club.name)} hours</h2><button class="btn secondary sm" data-act="close">Close</button></div>`
-    : `<header class="head"><h1>${esc(club.name)} hours</h1><button class="btn" data-act="logHours" data-id="${club.id}" aria-haspopup="dialog">Log outside hours</button></header>`}
+  return `${header}
     <section class="section"><h2>Club progress</h2>${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}</section>
     <section class="section"><h2>Service record</h2>
       ${rows.length ? `<ul class="club-service-record" role="list">
@@ -83,7 +88,7 @@ function logForm(u, selected){
   const mine = clubsOf(u.id);
   return `<form id="logForm" class="stack" novalidate>
     <div class="spread"><h2>Log outside hours</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
-    <p class="muted small">For service you did on your own, outside club events. An officer or your owner will confirm with your supervisor before approving.</p>
+    <p class="muted small">For service you did on your own, outside club events. A club officer or owner will confirm with your supervisor before approving.</p>
     <div class="grid3">
       <div class="field"><label for="lg-club">Club</label><select id="lg-club" name="club">${mine.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><span class="ferr" id="e-club"></span></div>
       <div class="field"><label for="lg-date">Date</label><input id="lg-date" name="date" type="date" max="${TODAY}" value="${TODAY}"><span class="ferr" id="e-date"></span></div>
@@ -126,6 +131,9 @@ function adminScope(u, events = false){
 function clubMembersView(u){
   const {club:c,picker} = adminScope(u);
   if (!c) return '<h1>Members</h1><p class="empty">Choose a club you manage to see its volunteers.</p>';
+  const missing = clubReportOutstanding(c);
+  if (missing.length) return `${picker}<header class="head"><h1>${esc(c.name)}</h1></header>
+    ${feedFeedback(missing,"service and attendance for " + c.name,2,"roster")}`;
   if (isOpenClub(c)) return picker + openVolunteers(c,u);
   const req = c.req, rows = clubReportRows(c,true);
   const pending = state.hourLogs.filter(l => l.clubId === c.id && l.status === "pending").sort((a,b) => a.date.localeCompare(b.date));
@@ -147,11 +155,17 @@ function clubMembersView(u){
 
 function adminClubRow(c,u){
   const code = state.clubCodes[c.id];
+  const key = `clubCodes:${c.id}`;
+  const feed = DB.live ? Sync.outstanding([key])[0] : null;
+  const failed = feed && Sync.failed(feed);
+  const codeValue = code ? `<code>${esc(code)}</code><button class="linkbtn" data-act="copyCode" data-v="${esc(code)}">Copy code</button>`
+    : failed ? `<span class="small load-status">Join code unavailable.</span><button class="linkbtn" data-act="retryFeeds" data-v="${esc(key)}">Try again</button>`
+      : feed ? `<span class="small load-status load-inline" ${feed.show ? "" : "hidden"}>Loading join code…</span>`
+        : '<span class="small muted">No active code</span>';
   const owner = canManageOwnership(c.id,u);
   return `<section class="admin-club">
     <div><h2>${esc(c.name)}</h2><p class="muted small">${c.archived ? "Archived" : isOpenClub(c) ? "Open club" : "Private club"}</p></div>
-    ${c.archived || isOpenClub(c) ? "" : `<div class="club-code"><span class="small muted">Join code</span><code>${esc(code || "Fetching join code…")}</code>
-      ${code ? `<button class="linkbtn" data-act="copyCode" data-v="${esc(code)}">Copy code</button>` : ""}</div>`}
+    ${c.archived || isOpenClub(c) ? "" : `<div class="club-code"><span class="small muted">Join code</span>${codeValue}</div>`}
     <div class="row">
       <button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">${isOpenClub(c) ? "Volunteers" : "Members"}</button>
       ${c.archived ? "" : `<button class="btn secondary sm" data-act="clubEvents" data-id="${c.id}">Events</button>`}
@@ -186,9 +200,9 @@ function clubForm(c, goalOnly = false){
   return `<form id="${goalOnly ? "clubGoalForm" : "clubForm"}" class="stack ${isNew ? "club-setup" : ""}" novalidate data-id="${isNew ? "" : c.id}">
     ${title}
     ${step === 1 ? `<fieldset class="club-types"><legend>Club type</legend>
-      <label><input type="radio" name="visibility" value="private" ${c.visibility === "private" ? "checked" : ""}>
+      <label><input type="radio" id="club-type-private" name="visibility" value="private" ${c.visibility === "private" ? "checked" : ""}>
         <span><strong>Private</strong><small>Members join with a code, like HOSA or NHS. Guests can sign up with an event link.</small></span></label>
-      <label><input type="radio" name="visibility" value="public" ${c.visibility === "public" ? "checked" : ""}>
+      <label><input type="radio" id="club-type-open" name="visibility" value="public" ${c.visibility === "public" ? "checked" : ""}>
         <span><strong>Open</strong><small>Anyone can sign up in Opportunities. Track who volunteered without a member list.</small></span></label>
       <p class="small muted">You can’t change the club type later.</p><span class="ferr" id="e-visibility"></span>
     </fieldset>` : ""}
@@ -212,6 +226,7 @@ function clubForm(c, goalOnly = false){
       <div class="field"><label for="cl-end">Term ends</label><input id="cl-end" name="end" type="date" value="${esc(r.end)}"><span class="ferr" id="e-end"></span></div>
     </div>
     <p class="muted small">Only hours earned during the term count toward this goal.</p></div>` : ""}
+    ${step === 3 ? progressRegion("create-club") : ""}
     <p class="formerr" id="club-setup-error" role="alert"></p>
     <div class="row club-setup-actions">
       <button type="button" class="btn secondary" data-act="${isNew ? "cancelClubSetup" : "close"}">Cancel</button>

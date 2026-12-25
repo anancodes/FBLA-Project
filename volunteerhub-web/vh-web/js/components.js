@@ -76,19 +76,21 @@ function modalControls(){
 }
 function openModal(html, {dismissOnBackdrop = true} = {}){
   if (!$("#modal").firstElementChild) modalOpener = document.activeElement;
-  ui.ciEvent = null; ui.modalEvent = null;
+  ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null;
   $("#modal").innerHTML = `<div class="overlay" ${dismissOnBackdrop ? 'data-act="overlay"' : ''}><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   const dialog = $("#modal .modal"), title = dialog.querySelector("h2");
   if (title){ title.id = "modal-title"; dialog.setAttribute("aria-labelledby",title.id); }
   else dialog.setAttribute("aria-label","VolunteerHub dialog");
   $("#app").inert = true;
   syncPendingControls();
+  announceReadStatus();
   (modalControls()[0] || dialog).focus();
 }
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
   const opener = modalOpener;
-  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; modalOpener = null; $("#app").inert = false;
+  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null; modalOpener = null; $("#app").inert = false;
+  announceReadStatus();
   if (restore) queueMicrotask(() => { const target = replacementControl(opener,$("#app")) || $("#page-title") || $("#main"); if (target) target.focus(); });
 }
 function trapModalTab(ev){

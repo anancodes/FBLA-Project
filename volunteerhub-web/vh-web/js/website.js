@@ -6,13 +6,33 @@ function pageFromURL(){
   catch(e){ return null; }
 }
 function setPageURL(view, replace = false){
-  if (location.hash !== `#${view}`) history[replace ? "replaceState" : "pushState"]({view, demo:!!ui.demo && !isPublicRoute(view)},"",`#${view}`);
+  const next = {view,demo:!!ui.demo && !isPublicRoute(view)};
+  // Keep the bearer link with this history entry, out of the address bar and referrer.
+  if (ui.invite && (view === "join" || ui.qrSigningIn && ["login","signup","reset"].includes(view))){
+    next.eventInvite = ui.invite;
+  }
+  const sameRoute = location.hash === `#${view}`;
+  if (!sameRoute || replace && (next.eventInvite || history.state?.eventInvite)){
+    history[replace ? "replaceState" : "pushState"](next,"",`#${view}`);
+  }
 }
 function clearPageURL(){ history.replaceState(null,"",location.pathname + location.search); ui.requestedRoute = null; }
 function followPageURL(){
   if (location.hash === "#main" || location.hash === "#page-title") return;
-  if (!currentUser()) return followPublicURL();
   const route = pageFromURL();
+  const invite = history.state?.eventInvite;
+  if (invite && ["join","login","signup","reset"].includes(route)){
+    const refresh = !ui.invite || ui.invite.code !== invite.code || ui.invite.legacyEventId !== invite.legacyEventId;
+    if (refresh) enterEventLink(invite);
+    ui.qrSigningIn = route !== "join";
+    ui.authMode = route;
+    render();
+    if (refresh) loadGuestEvent();
+    focusPublicPage();
+    return;
+  }
+  if (ui.invite && ui.authMode === "join") clearEventLink();
+  if (!currentUser()) return followPublicURL();
   if (ui.demo && ["landing","signup","login","reset"].includes(publicModeFromURL(route)) && isPublicRoute(route)){
     ui.authMode = publicModeFromURL(route);
     return Cloud.exitDemo();

@@ -315,6 +315,32 @@ function confirmEventDeletion(id, opener){
   });
 }
 
+function saveAttendanceHours(input){
+  const record = state.regs.find(r => r.id === asId(input.dataset.hours));
+  const event = eventById(record?.eventId);
+  const user = currentUser();
+  if (!record || !user || !event || !canManageEvent(event) || record.userId === user.id ||
+      record.status !== "attended" || event.date > TODAY || clubById(event.clubId)?.archived) return render();
+  const hours = Number(input.value);
+  if (!(hours >= 0.25 && hours <= 12)){
+    input.value = record.hours;
+    toast("Hours must be between 0.25 and 12.","bad");
+    return;
+  }
+  const fields = {hours:Math.round(hours * 4) / 4};
+  if (record.hours === fields.hours){
+    input.value = record.hours;
+    return;
+  }
+  const message = () => toast(`Hours updated for ${rosterPerson(record).name}.`);
+  if (DB.live) return runPending(`attendance:${event.id}`,"Saving attendance hours…",input,
+    () => DB.commit("regs",[{id:record.id,fields}]),
+    () => { render(); message(); },
+    error => { render(); toast("Couldn’t save attendance hours. " + Cloud.friendly(error),"bad"); });
+  DB.update("regs",record,fields);
+  save(); render(); message();
+}
+
 function confirmWalkIn(form){
   const uid = asId(new FormData(form).get("user")), event = eventById(ui.ciEvent);
   if (!uid) return toast("Choose a volunteer first.", "bad");
@@ -533,7 +559,7 @@ const handlers = {
   authmode: (v) => navigatePublic(v),
   copyLink: (v) => copyText(v, "the link"),
   downloadQR: (v, title) => downloadQR(v, title),
-  shareEvent: (_, id) => shareEvent(asId(id)),
+  shareEvent: (_, id, ev) => shareEvent(asId(id),ev.target.closest("button")),
   startDemo: () => startDemo(),
   resetDemo: () => { try { localStorage.removeItem(DEMO_KEY); } catch(e){} startDemo({replace:true}); toast("Sample data was reset."); },
   togglePassword: (id = "li-pass") => {
@@ -708,7 +734,9 @@ const handlers = {
   logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),
   clubService: (_,id) => {
     const user = currentUser(), clubId = asId(id);
-    if (user && clubsOf(user.id).some(club => club.id === clubId)) openModal(vClubHours(user,clubId,true));
+    if (!user || !clubsOf(user.id).some(club => club.id === clubId)) return;
+    openModal(vClubHours(user,clubId,true));
+    ui.modalClub = clubId;
   },
   clubGoal: (_,id) => {
     const club = clubById(asId(id));
@@ -745,9 +773,19 @@ const handlers = {
   revokeEventLink: (code,_,ev) => revokeEventLink(code,ev.target.closest("button")),
   addOfficer: (_,id) => openAddOfficer(asId(id)),
   qrAccount: () => { ui.qrSigningIn = true; navigatePublic("login"); },
+  eventRegistrationGuest: () => {
+    ui.eventRegistrationMode = "guest";
+    render();
+    $("#eg-name")?.focus();
+  },
+  eventRegistrationAccount: () => {
+    ui.eventRegistrationMode = "account";
+    render();
+    $("#event-account")?.focus();
+  },
   returnQR: () => { ui.qrSigningIn = false; navigatePublic("join"); },
   exitWorkspaceInvite: () => {
-    ui.invite = null; ui.eventGuest = null; ui.qrSigningIn = false;
+    clearEventLink();
     if (currentUser()) handlers.nav("dashboard");
     else navigatePublic("landing");
   },

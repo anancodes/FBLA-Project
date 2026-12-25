@@ -20,12 +20,17 @@ function operationKey(button){
     if (id === "guestUpgradeForm") return "guest-upgrade";
     if (id === "joinForm") return "join-club";
     if (id === "clubForm") return dataset.id ? "edit-club" : "create-club";
+    if (id === "addOfficerForm") return `add-officer:${dataset.club}`;
+    if (id === "hourAlertsForm") return `club-alerts:${dataset.club}`;
     if (["profileForm","annForm","concernForm","logForm","orgForm"].includes(id)) return id;
     if (id === "deleteAccountForm") return "delete-account";
     if (id === "eventForm") return `event:${dataset.id || "new"}`;
     if (id === "walkinForm") return `attendance:${ui.ciEvent}`;
   }
   const {act, id} = button.dataset;
+  if (act === "shareEvent") return `share-event:${id}`;
+  if (act === "clubSetupBack" || act === "cancelClubSetup") return "create-club";
+  if (act === "eventRegistrationGuest" || act === "eventRegistrationAccount" || act === "qrAccount") return "event-guest";
   if (act === "checkVerification" || act === "resendVerification") return "verify-email";
   if (act === "mark" || act === "removeRegistration" || act === "allPresent") return `attendance:${ui.ciEvent}`;
   if (act === "signup" || act === "waitlist") return `shift:${id}`;
@@ -48,7 +53,7 @@ function actionBlocked(button){
 }
 
 function syncPendingControls(){
-  for (const button of document.querySelectorAll("#app button, #modal button, #action-confirmation button")){
+  for (const button of document.querySelectorAll("#app button, #app [data-act=qrAccount], #modal button, #action-confirmation button")){
     const key = operationKey(button);
     const original = originalButtons.get(button);
     if (!key && !original) continue;
@@ -77,6 +82,19 @@ function syncPendingControls(){
       }
     }
   }
+  updateProgressRegions();
+}
+function updateProgressRegions(){
+  for (const region of document.querySelectorAll("[data-progress-for]")){
+    const pending = pendingActions.get(sessionActionKey(region.dataset.progressFor));
+    const message = pending?.slowMessage || (pending?.visible && region.hasAttribute("data-show-immediately") ? pending.label : "");
+    if (region.textContent !== message) region.textContent = message;
+  }
+  const awaiting = pendingActions.has(sessionActionKey(`attendance:${ui.ciEvent}`));
+  for (const input of document.querySelectorAll("#modal [data-hours]")) input.readOnly = awaiting;
+}
+function progressRegion(key, {showAfterDelay = false} = {}){
+  return `<p class="operation-note" role="status" data-progress-for="${esc(key)}" ${showAfterDelay ? "data-show-immediately" : ""}></p>`;
 }
 
 async function runPending(key, label, trigger, request, succeeded, failed){
@@ -84,7 +102,7 @@ async function runPending(key, label, trigger, request, succeeded, failed){
   if (pendingActions.has(actionKey)) return false;
   const session = state.session.userId;
   const stillHere = () => (key === "auth" || session === state.session.userId);
-  const pending = {label, trigger, visible:false};
+  const pending = {label, trigger, visible:false, slowMessage:""};
   const confirmationStatus = trigger?.id === "confirm-action" ? $("#confirmation-status") : null;
   const status = confirmationStatus || $("#operation-status");
   pendingActions.set(actionKey, pending);
@@ -93,18 +111,25 @@ async function runPending(key, label, trigger, request, succeeded, failed){
     pending.visible = true;
     if (!stillHere()) return;
     syncPendingControls();
-    status.textContent = label;
+    // Announce the action in one place, even when a form owns a visible live region.
+    const inline = [...document.querySelectorAll("[data-show-immediately]")].some(region => region.dataset.progressFor === key);
+    if (!inline) status.textContent = label;
   }, LOADING_DELAY);
   const slow = setTimeout(() => {
     if (!stillHere()) return;
     const message = !Cloud.online ? "You’re offline. Reconnect to check whether this went through."
       : key === "event-guest" || key.startsWith("shift:") ? "Your shift change hasn’t been confirmed yet. Keep this page open."
       : key.startsWith("attendance:") ? "Waiting for the roster to update. Keep this page open."
-      : label + " This is taking longer than usual. Keep this page open.";
-    if (confirmationStatus){
+      : "Waiting for confirmation from VolunteerHub. Keep this page open.";
+    pending.slowMessage = message;
+    if (confirmationStatus?.isConnected){
       confirmationStatus.classList.remove("sr-only");
       confirmationStatus.textContent = message;
-    } else toast(message);
+    } else if ([...document.querySelectorAll("[data-progress-for]")].some(region => region.dataset.progressFor === key)){
+      updateProgressRegions();
+    } else if (!trigger || trigger.isConnected || [...document.querySelectorAll("button")].some(button => operationKey(button) === key)){
+      toast(message);
+    }
   }, SLOW_LOADING_DELAY);
   let result;
   try {
@@ -115,7 +140,7 @@ async function runPending(key, label, trigger, request, succeeded, failed){
       setTimeout(syncPendingControls, AUTH_RETRY_DELAY);
     }
     if (Cloud.enabled && err?.code && !["auth/email-not-verified","auth/verification-cooldown"].includes(err.code)) Sync.report(key === "auth" || key === "verify-email" ? "auth" : "write", key === "auth" || key === "verify-email" ? "profile" : "service", err);
-    if (stillHere()) failed(err);
+    if (stillHere()) failed?.(err);
     return false;
   } finally {
     clearTimeout(show);
@@ -159,24 +184,38 @@ function loadAccountStatus(){
   </div>`;
 }
 
+function announceReadStatus(){
+  const surface = $("#modal .modal") || $("#app");
+  const message = surface.querySelector(".load-status:not([hidden])")?.textContent || "";
+  const status = $("#connection-status");
+  if (status.textContent !== message) status.textContent = message;
+}
+
 function workspaceLoading(u, title, missing){
   return `<section class="workspace-load"><h1>${esc(title)}</h1>${feedFeedback(missing)}</section>`;
 }
 
-function feedFeedback(missing, subject = "", rows = 3){
-  const types = [...new Set(missing.map(feed => Sync.type(feed.key)))].join(",");
+function feedFeedback(missing, subject = "", rows = 3, layout = "list"){
+  const keys = missing.filter(feed => Sync.failed(feed)).map(feed => feed.key).join(",");
   const failed = missing.filter(feed => Sync.failed(feed));
   const labels = subject || [...new Set((failed.length ? failed : missing).map(f => feedLabels[Sync.type(f.key)]))].join(", ");
   const slow = missing.some(feed => feed.status === "slow");
-  const message = failed.length ? `Couldn’t load ${labels}. You can keep using other pages.`
+  const message = failed.length ? `Couldn’t load ${labels}. Try again when your connection is available.`
     : slow ? `Still loading ${labels}. Check your connection.` : `Loading ${labels}…`;
   if (!failed.length && !missing.some(feed => feed.show)){
     return '<div class="record-buffer" aria-busy="true"></div>';
   }
   return `<div class="record-feedback" aria-busy="${!failed.length}"><p class="load-status">${esc(message)}</p>
-    ${failed.length ? `<div class="row"><button class="btn secondary" data-act="retryFeeds" data-v="${esc(types)}">Try again</button><button class="linkbtn" data-act="syncDetails">View sync details</button></div>` : `<div class="load-skeleton" aria-hidden="true">
-      ${Array.from({length:rows}, () => '<div class="load-skeleton-row"><span></span><div><span></span><span></span></div></div>').join("")}</div>`}
+    ${failed.length ? `<div class="row"><button class="btn secondary" data-act="retryFeeds" data-v="${esc(keys)}">Try again</button><button class="linkbtn" data-act="syncDetails">View sync details</button></div>` : recordSkeleton(layout,rows)}
   </div>`;
+}
+
+function recordSkeleton(layout, rows){
+  const row = layout === "roster"
+    ? '<span></span><span></span><span></span>'
+    : '<span></span><div><span></span><span></span></div>';
+  return `<div class="load-skeleton load-skeleton-${layout}" aria-hidden="true">
+    ${Array.from({length:rows}, () => `<div class="load-skeleton-row">${row}</div>`).join("")}</div>`;
 }
 
 function syncDetails(){

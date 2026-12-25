@@ -514,3 +514,108 @@ test("an open club avoids private feeds and waits for event confirmation before 
   });
   assert.deepEqual(result,{premature:false,confirmed:true,title:"Plant trees",privateFeeds:[]});
 });
+
+test("a private club code read can fail and retry without leaving Admin",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"volunteer");
+  await page.evaluate(()=>{
+    const owner=currentUser().id;
+    const club={id:501,short:"RG",name:"River Garden",visibility:"private",createdBy:owner,req:null};
+    firebaseMock.push("clubs",[club]);
+    firebaseMock.push("memberships",[{id:club.id+"_"+owner,clubId:club.id,userId:owner,role:"owner"}]);
+    handlers.nav("manage");
+  });
+  const card=page.locator(".admin-club").filter({hasText:"River Garden"});
+  await page.clock.fastForward(500);
+  await card.getByText("Loading join code…").waitFor();
+  await page.evaluate(()=>firebaseMock.fail("clubSecrets/501","unavailable"));
+  await page.clock.fastForward(300);
+  await card.getByText("Join code unavailable.").waitFor();
+  await card.getByRole("button",{name:"Try again"}).click();
+  assert.equal(await page.evaluate(()=>firebaseMock.listens("clubSecrets/501")),2);
+  await page.evaluate(()=>firebaseMock.doc("clubSecrets/501",{code:"RIVER5"}));
+  await page.clock.fastForward(300);
+  await card.getByText("RIVER5",{exact:true}).waitFor();
+});
+
+test("one slow roster keeps the Events list usable and retries only that roster",async t=>{
+  const page=await livePage(t,{viewport:{width:375,height:810},reducedMotion:"no-preference"});
+  await page.evaluate(initialRecords,"coordinator");
+  await page.evaluate(()=>{
+    window.rosterReads={901:0,902:0};
+    for(const id of [901,902]) Sync.watch("rosters:"+id,{
+      onSnapshot(_,next,error){
+        rosterReads[id]++;
+        window["receiveRoster"+id]=next;
+        window["failRoster"+id]=error;
+        return ()=>{};
+      }
+    },()=>{},()=>{});
+    handlers.nav("events");
+    handlers.goCheckin(null,"901");
+    window.flashedSkeleton=!!document.querySelector("#modal .load-skeleton");
+  });
+  const upcoming=page.locator('.admin-events [data-act="goCheckin"][data-id="901"]');
+  assert.equal(await page.evaluate(()=>flashedSkeleton),false);
+  await page.clock.fastForward(300);
+  const skeleton=page.locator("#modal .load-skeleton-roster span").first();
+  assert.equal(await skeleton.evaluate(el=>getComputedStyle(el).animationName),"load-pulse");
+  assert.equal(await page.getByText("Nobody has signed up yet.").count(),0);
+  await page.evaluate(()=>failRoster901({code:"unavailable"}));
+  await page.clock.fastForward(300);
+  await page.locator("#modal").getByRole("button",{name:"Try again"}).click();
+  assert.deepEqual(await page.evaluate(()=>rosterReads),{901:2,902:1});
+  await page.evaluate(()=>receiveRoster901({metadata:{fromCache:false},docs:[]}));
+  await page.clock.fastForward(350);
+  await page.getByText("Nobody has signed up yet.").waitFor();
+  await page.getByRole("button",{name:"Close",exact:true}).click();
+  await upcoming.waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test("manual attendance hours show pending feedback and revert a refused edit",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"coordinator");
+  await page.evaluate(()=>{
+    state.regs.find(r=>r.id===801).status="attended";
+    state.regs.find(r=>r.id===801).hours=2;
+    handlers.nav("events");
+    ui.ev.tab=eventHasEnded(eventById(902))?"past":"upcoming";
+    render();
+  });
+  await page.locator('[data-act=goCheckin][data-id="902"]').click();
+  const hours=page.locator('[data-hours="801"]');
+  await hours.fill("3.5");
+  await hours.press("Tab");
+  await page.clock.fastForward(300);
+  assert.match(await page.locator("#modal [data-progress-for]").textContent(),/Saving attendance hours/);
+  assert.equal(await hours.evaluate(input=>input.readOnly),true);
+  assert.equal(await page.evaluate(()=>state.regs.find(r=>r.id===801).hours),2);
+  await page.evaluate(()=>firebaseMock.batches[0].reject({code:"permission-denied"}));
+  await page.waitForFunction(()=>document.querySelector('[data-hours="801"]').value==="2");
+  assert.match(await page.locator("#toast").textContent(),/Couldn’t save attendance hours/);
+  await hours.fill("3.5");
+  await hours.press("Tab");
+  await page.evaluate(()=>firebaseMock.batches[1].resolve());
+  await page.waitForFunction(()=>state.regs.find(r=>r.id===801).hours===3.5);
+  assert.match(await page.locator("#toast").textContent(),/Hours updated/);
+});
+
+test("preparing a QR link disables repeat requests and does not open a dialog on a different page",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"coordinator");
+  await page.evaluate(()=>{
+    window.qrRequests=0;
+    Cloud.workspace=()=>{qrRequests++;return new Promise(resolve=>window.receiveQR=resolve);};
+    handlers.nav("events");
+  });
+  const button=page.locator('[data-act="shareEvent"][data-id="901"]');
+  await button.click();
+  await page.clock.fastForward(300);
+  assert.equal(await button.textContent(),"Preparing QR code…");
+  assert.equal(await button.isDisabled(),true);
+  assert.equal(await page.evaluate(()=>qrRequests),1);
+  await page.locator('.rail [data-v="dashboard"]').click();
+  await page.evaluate(()=>receiveQR({code:"a".repeat(48)}));
+  assert.equal(await page.locator("#modal .qr-code").count(),0);
+});

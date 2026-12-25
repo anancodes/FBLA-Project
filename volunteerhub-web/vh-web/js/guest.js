@@ -25,6 +25,26 @@ function readInviteFromURL(){
   }
   return {type:"retired"};
 }
+function enterEventLink(invite){
+  ui.invite = invite;
+  ui.eventGuest = null;
+  ui.qrSigningIn = false;
+  ui.eventRegistrationMode = null;
+}
+
+function clearEventLink(){
+  enterEventLink(null);
+  if (history.state?.eventInvite){
+    const {eventInvite,...rest} = history.state;
+    history.replaceState(rest,"",location.href);
+  }
+}
+
+function eventAccountSelected(){
+  const user = currentUser();
+  return Boolean(user && !user.guest && !ui.invite?.sample && !Cloud.previewProfile && ui.eventRegistrationMode !== "guest");
+}
+
 function workspaceCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(24)),byte => byte.toString(16).padStart(2,"0")).join("");
 }
@@ -32,7 +52,10 @@ function eventSignUpLink(code,sample = false,example = null){
   const params = new URLSearchParams({shift:code});
   if (sample) params.set("sample","1");
   if (sample && example) params.set("example",String(example));
-  return `${location.origin}${location.pathname}?${params}#join`;
+  const link = new URL(location.href);
+  link.search = params.toString();
+  link.hash = "join";
+  return link.href;
 }
 
 /* ----- QR codes (drawn locally with the bundled qrcode-generator library; nothing is sent anywhere) ----- */
@@ -83,7 +106,7 @@ function openShare(title, intro, link, extra = ""){
     <p class="muted">${intro}</p>${shareBlock(link, title)}${extra}`);
 }
 
-function shareEvent(id){
+function shareEvent(id, trigger){
   const u = currentUser(), event = eventById(id);
   if (!canEditEvent(event)) return;
   // A different device can preview built-in examples, never custom records from this browser.
@@ -96,8 +119,15 @@ function shareEvent(id){
     `${fmtDate(event.date)} · ${timeRange(event)}. ${message}`,
     eventSignUpLink(code,ui.demo,preview ? id + "." + event.date : null),
     `<p class="share-revoke"><button class="linkbtn" type="button" data-act="revokeEventLink" data-v="${code}" aria-haspopup="dialog">Turn off this event link</button></p>`);
-  if (DB.live) return runPending("share-event:" + id,"Opening the event link…",document.activeElement,
-    () => Cloud.workspace("createLink",{eventId:id}),renderLink,error => toast(Cloud.friendly(error),"bad"));
+  if (DB.live){
+    const view = ui.view;
+    const dialog = $("#modal").firstElementChild;
+    return runPending("share-event:" + id,"Preparing QR code…",trigger,
+      () => Cloud.workspace("createLink",{eventId:id}),
+      result => {
+        if (ui.view === view && $("#modal").firstElementChild === dialog && canEditEvent(eventById(id))) renderLink(result);
+      }, error => toast(Cloud.friendly(error),"bad"));
+  }
   const links = state.workspaceLinks ||= {};
   let code = Object.keys(links).find(key => links[key].eventId === id && !links[key].revoked);
   if (!code){
@@ -217,29 +247,38 @@ function eventGuestView(){
   }
   const event = entry.event;
   if (!event) return invitePage(`<h1>Event sign-up</h1>
-    ${entry.loading ? `<div aria-busy="true"><p class="load-status load-inline" ${entry.show ? "" : "hidden"}>${entry.slow
-      ? "Still checking this event link. Check your connection." : "Checking this event link…"}</p></div>`
-      : `<p role="status">${esc(entry.error)}</p>${entry.retryable ? '<button class="btn secondary" data-act="retryGuestEvent">Try again</button>' : ""}`}`);
+    ${entry.loading ? `<div class="event-link-loading" aria-busy="true">
+      <p class="load-status load-inline" ${entry.show ? "" : "hidden"}>${entry.slow
+        ? "Still checking this event link. Check your connection." : "Checking this event link…"}</p>
+      ${entry.show ? recordSkeleton("event",1) : ""}</div>`
+      : `<p role="status">${esc(entry.error)}</p><div class="row">
+        ${entry.retryable ? '<button class="btn secondary" data-act="retryGuestEvent">Try again</button>' : ""}
+        <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to VolunteerHub</a></div>`}`);
   if (entry.preview) return invitePage(`<h1>${esc(event.title)}</h1>
     <p class="shift-when">${fmtDate(event.date)} · ${timeRange(event)}</p>
     <p>${esc(event.location)}</p><p>${esc(event.desc)}</p>
     <p class="muted">Demo preview. To try signing up, open the link in the browser that created it.</p>
     <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to VolunteerHub</a>`);
-  const u = currentUser(), signed = u && !u.guest && !ui.invite.sample && !Cloud.previewProfile;
+  const u = currentUser(), signed = eventAccountSelected();
   return invitePage(`<div><h1>${esc(event.title)}</h1><p class="shift-when">${fmtDate(event.date,{weekday:"long",month:"long",day:"numeric"})} <span>${timeRange(event)}</span></p>
     <p>${esc(event.location)}</p>${event.desc ? `<p class="shift-description">${esc(event.desc)}</p>` : ""}
     ${shiftAgeRequirements(event)}
     ${event.bring || event.wear ? `<dl class="invite-details">
       ${event.bring ? `<div><dt>Bring</dt><dd>${esc(event.bring)}</dd></div>` : ""}
       ${event.wear ? `<div><dt>Wear</dt><dd>${esc(event.wear)}</dd></div>` : ""}</dl>` : ""}</div>
-    ${!signed && !ui.invite.sample && Cloud.enabled ? `<p><a class="btn secondary" href="#login" data-act="qrAccount">Sign up with my VolunteerHub account</a></p>` : ""}
+    ${!ui.invite.sample && Cloud.enabled ? `<div class="row event-signup-mode">
+      ${signed ? '<button type="button" class="linkbtn" data-act="eventRegistrationGuest">Use guest sign-up</button>'
+        : u && !u.guest && !Cloud.previewProfile ? '<button type="button" class="btn secondary" data-act="eventRegistrationAccount">Sign up with my VolunteerHub account</button>'
+        : '<a class="btn secondary" href="#login" data-act="qrAccount">Sign up with my VolunteerHub account</a>'}
+    </div>` : ""}
     <form id="eventGuestForm" class="stack" novalidate>
-      ${signed ? `<p>Signing up as <strong>${esc(u.name)}</strong> · ${esc(u.email)}</p>` : `
+      ${signed ? `<p id="event-account" tabindex="-1">Signing up as <strong>${esc(u.name)}</strong> · ${esc(u.email)}</p>` : `
       <h2>Sign up as a guest</h2>
       ${!ui.invite.sample && Cloud.enabled ? '<p class="muted small">Guest hours count toward the event’s total. Sign in to keep a record on your account.</p>' : ""}
       <div class="field"><label for="eg-name">Full name</label><input id="eg-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span id="e-name" class="ferr"></span></div>
       <div class="field"><label for="eg-email">Email</label><input id="eg-email" name="email" autocomplete="email" type="email" maxlength="254" required aria-describedby="eg-contact e-email"><small id="eg-contact" class="muted">Used by the organizer to contact you about the event.</small><span id="e-email" class="ferr"></span></div>`}
       ${signupComments("eg-comments")}
+      ${progressRegion("event-guest")}
       <p class="formerr" id="event-guest-error" role="alert"></p>
       <button class="btn" type="submit">${(event.registeredCount ?? 0) >= event.slots ? "Join waitlist" : "Sign up for event"}</button>
     </form>`);
@@ -249,7 +288,7 @@ function saveEventGuest(form){
   if (!invite?.code || !entry?.event) return;
   const payload = new FormData(form), name = String(payload.get("name") || "").trim(), email = String(payload.get("email") || "").trim().toLowerCase();
   const comments = String(payload.get("comments") || "").trim();
-  const u = currentUser(), signed = Boolean(u && !u.guest && !invite.sample && !Cloud.previewProfile);
+  const u = currentUser(), signed = eventAccountSelected();
   if (!showErrors(form,{name:signed ? "" : V.name(name),email:signed ? "" : V.email(email),
     comments:V.text(comments,"comments",0,500,true)})) return;
   const done = result => {
@@ -257,7 +296,14 @@ function saveEventGuest(form){
     ui.eventGuest = {...entry,result}; render();
     $("#page-title")?.focus();
   };
-  const failure = error => { const target = $("#event-guest-error"); if (target) target.textContent = Cloud.friendly(error); };
+  const failure = error => {
+    if (ui.invite !== invite) return;
+    const target = $("#event-guest-error");
+    if (target) target.textContent = error?.unconfirmed
+      ? signed ? "Your sign-up is still unconfirmed. Try again with your account to check your place."
+        : "Your sign-up is still unconfirmed. Submit again with the same guest email to check your place."
+      : Cloud.friendly(error);
+  };
   if (!localInvitation(invite)) return runPending("event-guest","Saving your sign-up…",form.querySelector('[type="submit"]'),
     () => Cloud.workspace("register",{...inviteInput(invite),name,email,comments},{publicAccess:!signed}),done,failure);
   try {

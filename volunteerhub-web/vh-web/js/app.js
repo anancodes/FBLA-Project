@@ -32,8 +32,9 @@ function render(){
   const csvOption = document.getElementById("csv-organizer-email");
   const includeContact = csvOption?.checked && csvOption.dataset.scope === String(ui.club ?? "");
   const displayWasOpen = Boolean(activeDisplaySettings());
+  ui.disclosures.clear();
   if (ui.renderKey) document.querySelectorAll("#app details[id]").forEach(el => {
-    const key = `${ui.renderKey}:${el.id}`;
+    const key = ui.renderKey+":"+el.id;
     if (el.open) ui.disclosures.add(key); else ui.disclosures.delete(key);
   });
   ui.csv = null;
@@ -46,6 +47,11 @@ function render(){
     .filter(el => el.textContent && el.closest("form").id !== ui.justSubmitted)
     .map(el => [el.id,el.closest("form").id,el.textContent]);
   const revealed = [...document.querySelectorAll('.password-control input[type="text"]')].map(input => input.id);
+  if (ui.qrSigningIn && u && !Cloud.previewProfile){
+    ui.qrSigningIn = false;
+    ui.authMode = "join";
+    setPageURL("join",true);
+  }
   const linkPage = !!ui.invite && ui.authMode === "join";
   $("#app").innerHTML = linkPage ? guestView() : u ? shell(u) : loginView();
   revealed.forEach(id => handlers.togglePassword(id));
@@ -66,9 +72,9 @@ function render(){
     }
   }
   const keepDisplayOpen = displayWasOpen && previousViewKey === ui.renderKey;
-  document.querySelectorAll("#app details[id]").forEach(el => { if (ui.disclosures.has(`${ui.renderKey}:${el.id}`)) el.open = true; });
+  if (previousViewKey === ui.renderKey) document.querySelectorAll("#app details[id]").forEach(el => { if (ui.disclosures.has(`${ui.renderKey}:${el.id}`)) el.open = true; });
   typed.forEach(([id, v]) => {
-    if (id.startsWith("su-role-") && previousViewKey !== ui.renderKey) return;
+    if (previousViewKey !== ui.renderKey) return;
     const el = document.getElementById(id); if (!el) return; if (typeof v === "boolean") el.checked = v; else el.value = v; });
   // Keep an open event pop-up in sync (e.g. it shows "You're signed up" right after signing up).
   const m = $("#modal .modal");
@@ -97,7 +103,11 @@ function render(){
     const title = m.querySelector("h2"); if (title) title.id = "modal-title";
     if (hadFocus) (replacementControl(a,m) || modalControls()[0] || m).focus();
   }
+  if (ui.tour) placeTourCard();
   if (u && ui.view === "news" && previousViewKey !== ui.renderKey) refreshDiscussions();
+  if (DB.live && u && !u.toured && !ui.tour && !ui.invite && !ui.requestedRoute && !Sync.outstanding(requiredFeeds("dashboard")).length){
+    queueMicrotask(maybeStartTour);
+  }
   if (keepDisplayOpen) openDisplaySettings();
   syncPendingControls();
   const connection = $(".load-status:not([hidden])")?.textContent || "";
@@ -116,7 +126,7 @@ function render(){
 // so the menu stays short (5–7 items) while every screen is still one click away.
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
-  manage:manageClubsView, members:clubMembersView, news:discussionsView, updates:updatesView,
+  manage:manageClubsView, members:clubMembersView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
   profile:vProfile, help:helpView, events:cEvents, settings:cSettings, organizers:cOrganizers};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
   manage:"shield", settings:"sliders"};
@@ -138,7 +148,13 @@ function tabsFor(u, sec){
     if (clubs.length) tabs.push(["members",clubs.every(isOpenClub) ? "Volunteers" : clubs.some(isOpenClub) ? "Members & volunteers" : "Members"]);
     return tabs;
   }
-  if (sec === "news" && (DB.isVerifiedCoordinator(u) || managedClubs(u).some(c => !c.archived && !isOpenClub(c) && membershipOf(c.id,u.id)))) return [["news","Inbox"],["updates","Send updates"]];
+  if (sec === "news"){
+    const tabs = [["news","Inbox"]];
+    const privateClubs = managedClubs(u).filter(c => !c.archived && !isOpenClub(c));
+    if (DB.isVerifiedCoordinator(u) || privateClubs.some(c => membershipOf(c.id,u.id))) tabs.push(["updates","Send updates"]);
+    if (u.admin || privateClubs.length) tabs.push(["hour-alerts","Low-hours alerts","Alerts"]);
+    return tabs.length > 1 ? tabs : [];
+  }
   if (sec === "settings" && u.admin) return [["settings","Settings"],["organizers","Organizers"]];
   return [];
 }
@@ -147,7 +163,7 @@ function sectionOf(u, view){
   if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
     if (clubHoursRoute(view)) return "clubs";
     if (canCreateClub(u) && ["members","events"].includes(view)) return "manage";
-    if (canCreateClub(u) && view === "updates") return "news";
+    if (canCreateClub(u) && ["updates","hour-alerts"].includes(view)) return "news";
   }
   const sections = menuFor(u).map(n => n[0]);
   if (sections.includes(view)) return view;
@@ -189,11 +205,6 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", ev => {
   const el = ev.target;
-  if (el.form?.id === "clubForm" && el.name === "visibility"){
-    const goals = el.form.querySelector(".club-extra");
-    goals.hidden = el.value === "public";
-    goals.querySelectorAll("input").forEach(input => { input.disabled = goals.hidden; });
-  }
   if (el.dataset.filter && (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "date")){
     let v = el.type === "checkbox" ? el.checked : el.value;
     if (el.dataset.filter === "ciEvent") v = asId(v);
@@ -230,10 +241,10 @@ function handleSubmit(form){
   if (form.id === "logForm") saveHourLog(form);
   if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
   if (form.id === "clubCreditForm") saveClubCredit(form);
+  if (form.id === "hourAlertsForm") saveHourAlertSettings(form);
   if (form.id === "clubBroadcastForm") saveDiscussion(form);
   if (form.id === "eventGuestForm") saveEventGuest(form);
-  if (form.id === "coordinatorInviteForm") saveCoordinatorInvite(form);
-  if (form.id === "claimCoordinatorForm") claimCoordinatorInvite(form);
+  if (form.id === "addOfficerForm") addOfficer(form);
   if (form.id === "walkinForm") confirmWalkIn(form);
 }
 

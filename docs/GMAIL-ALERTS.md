@@ -1,6 +1,6 @@
 # Gmail hour alerts
 
-A site administrator connects the organization's sending mailbox. An adviser then enables alerts for a club and chooses its shortfall threshold. Firebase runs the check every day at **9 a.m. America/Chicago**, including days when everyone has the website closed.
+A site administrator connects the organization's sending mailbox. A club manager then enables alerts for a club and chooses its shortfall threshold. Firebase runs the check every day at **9 a.m. America/Chicago**, including days when everyone has the website closed.
 
 ## Activate a sending account
 
@@ -28,12 +28,12 @@ First complete the [workspace release](../volunteerhub-web/vh-web/SETUP-FIREBASE
    firebase deploy --only firestore:rules,functions:gmailConnector,functions:checkServiceHours --project YOUR_PROJECT_ID
    ```
 
-5. Sign in to the **live** website as a verified site administrator. In **Settings → Gmail hour alerts**, choose **Connect Gmail** and approve the sending mailbox on Google's consent screen. Returning to Settings displays the connected address. Google grants permission to create and send drafts. The refresh token stays in a server-only Firestore document. [Google OAuth web-server flow](https://developers.google.com/identity/protocols/oauth2/web-server) · [Gmail draft lifecycle](https://developers.google.com/workspace/gmail/api/guides/drafts)
+5. Sign in to the **live** website as a verified site administrator. In **Discussions → Low-hours alerts**, choose **Connect Gmail** and approve the sending mailbox on Google's consent screen. Returning to Settings displays the connected address. Google grants permission to create and send drafts. The refresh token stays in a server-only Firestore document. [Google OAuth web-server flow](https://developers.google.com/identity/protocols/oauth2/web-server) · [Gmail draft lifecycle](https://developers.google.com/workspace/gmail/api/guides/drafts)
 6. In **People & clubs → Clubs → Edit club**, enter the term dates and goal, enable Gmail hour alerts, and save. Existing clubs start with delivery off. The demo shows a preview with fictional recipients and works offline.
 
 ## Who receives a check-in
 
-The volunteer receives the email. The adviser who owns that club's term receives a blind copy in the same message. The job resolves both addresses from verified, enabled Firebase Authentication accounts and confirms the adviser's membership. If either recipient is unavailable, the job records a missing recipient and checks again on the next run. The person listed on an individual outside-service log supervises that activity only.
+The volunteer receives the email. The club owner receives a blind copy in the same message. The job resolves both addresses from verified, enabled Firebase Authentication accounts and confirms the owner’s membership. If either recipient is unavailable, the job records a missing recipient and checks again on the next run. The person listed on an individual outside-service log supervises that activity only.
 
 The threshold defaults to **2 hours**, capped at the term goal for small requirements. Advisers can enter a custom threshold in quarter-hour increments. Only attended club shifts and approved outside hours within the term count. Personal lifetime goals have no deadline and do not trigger these alerts.
 
@@ -42,5 +42,5 @@ For example, halfway through a 20-hour term, the expected total is 10 hours. A m
 ## Delivery and verification
 
 - A Firestore transaction reserves each member's alert for their current club and term. The worker saves the Gmail draft ID before sending. Retries reuse that draft. A later daily check that finds the member back on pace resets eligibility for a subsequent shortfall.
-- Settings lists the last check, messages sent, missing recipients, failures and deliveries needing review. If Gmail loses a send acknowledgement or a saved draft disappears, check the sender's Sent folder before intervening. Server-only `hourAlertLedger` records include the club, member, term and draft ID. Disconnecting the mailbox pauses delivery organization-wide.
+- Low-hours alerts lists the last check, messages sent, missing recipients, failures and deliveries needing review. If Gmail loses a send acknowledgement or a saved draft disappears, check the sender's Sent folder before intervening. Server-only `hourAlertLedger` records include the club, member, term and draft ID. Disconnecting the mailbox pauses delivery organization-wide.
 - To verify real inbox delivery during deployment, use a staging club with two consenting test accounts. Enter a term already in progress, enable a threshold the test volunteer meets, and run the deployed scheduler job once. Confirm both inboxes receive the same message, then repeat the job and check that no additional copy arrives. The emulator suite exercises the same workflow with a simulated Gmail provider. [Firebase scheduler operation](https://firebase.google.com/docs/functions/schedule-functions)

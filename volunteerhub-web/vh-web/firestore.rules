@@ -22,12 +22,18 @@ service cloud.firestore {
     function inClub(id) { return exists(member(id, request.auth.uid)); }
     function admin() { return active() && me().get('admin', false) == true; }
     function clubRole(id) { return get(member(id, request.auth.uid)).data.role; }
-    function manages(id) { return admin() || (id != null && active() && !anonymous() && inClub(id) && clubRole(id) in ['officer', 'adviser']); }
-    function advises(id) {
-      return admin() || (id != null && active() &&
-        ((exists(member(id, request.auth.uid)) && clubRole(id) == 'adviser') ||
-         (coordinator() && get(club(id)).data.createdBy == request.auth.uid)));
+    function owns(id) {
+      return id != null && active() && !anonymous() && get(club(id)).data.createdBy == request.auth.uid;
     }
+    function clubManager(id, role) {
+      return role in ['officer', 'owner'] ||
+        (role == 'adviser' && get(club(id)).data.createdBy == request.auth.uid);
+    }
+    function manages(id) {
+      return active() && (me().get('admin', false) ||
+        (id != null && !anonymous() && inClub(id) && clubManager(id, clubRole(id))));
+    }
+    function mayManageOwnership(id) { return admin() || owns(id); }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function fields(data, required, optional) {
       return data.keys().hasAll(required) && data.keys().hasOnly(required.concat(optional));
@@ -233,7 +239,7 @@ service cloud.firestore {
       allow update: if !resource.data.get('archived',false) && clubShape(request.resource.data, id) &&
         request.resource.data.get('visibility','private') == resource.data.get('visibility','private') &&
         (resource.data.get('visibility','private') == 'private' || request.resource.data.req == null) &&
-        ((advises(resource.data.id) && onlyChanges(['name','short','about','req','contact','visibility'])) ||
+        ((mayManageOwnership(resource.data.id) && onlyChanges(['name','short','about','req','contact','visibility'])) ||
         (manages(resource.data.id) && !resource.data.get('archived', false) && onlyChanges(['req'])));
     }
     function validCode(code) {
@@ -250,10 +256,13 @@ service cloud.firestore {
         request.resource.data.id == id && id == string(request.resource.data.clubId) + '_' + request.auth.uid &&
         request.resource.data.name == me().name && request.resource.data.email == me().email && validDay(request.resource.data.joinedAt) &&
         ((request.resource.data.role == 'member' && !get(club(request.resource.data.clubId)).data.get('archived',false) && currentCode(request.resource.data.get('code',''), request.resource.data.clubId)));
-      allow update: if advises(resource.data.clubId) && privateClub(resource.data.clubId) && resource.data.userId != request.auth.uid &&
-        resource.data.role in ['member','officer'] && onlyChanges(['role']) && request.resource.data.role in ['member','officer'];
+      allow update: if mayManageOwnership(resource.data.clubId) && privateClub(resource.data.clubId) && resource.data.userId != request.auth.uid &&
+        resource.data.userId != get(club(resource.data.clubId)).data.createdBy &&
+        resource.data.role == 'officer' && onlyChanges(['role']) && request.resource.data.role == 'member';
       allow delete: if active() && resource.data.role in ['member','officer'] &&
-        (resource.data.userId == request.auth.uid || manages(resource.data.clubId));
+        resource.data.userId != get(club(resource.data.clubId)).data.createdBy &&
+        (resource.data.userId == request.auth.uid || mayManageOwnership(resource.data.clubId) ||
+        (resource.data.role == 'member' && manages(resource.data.clubId)));
     }
 
     function logShape(data, id) {
@@ -276,10 +285,10 @@ service cloud.firestore {
 
     function maySetClubCode(id) {
       return privateClub(id) && !get(club(id)).data.get('archived',false) &&
-        ((coordinator() && getAfter(club(id)).data.createdBy == request.auth.uid) || advises(id));
+        ((coordinator() && getAfter(club(id)).data.createdBy == request.auth.uid) || mayManageOwnership(id));
     }
     match /clubSecrets/{id} {
-      allow get: if id.matches('[0-9]{1,16}') && privateClub(int(id)) && (manages(int(id)) || advises(int(id)));
+      allow get: if id.matches('[0-9]{1,16}') && privateClub(int(id)) && (manages(int(id)) || mayManageOwnership(int(id)));
       allow create, update: if id.matches('[0-9]{1,16}') && maySetClubCode(int(id)) &&
         fields(request.resource.data, ['code'], []) && validCode(request.resource.data.code) &&
         getAfter(codeDoc(request.resource.data.code)).data.clubId == int(id);
@@ -289,7 +298,7 @@ service cloud.firestore {
       allow create: if active() && validCode(code) && fields(request.resource.data, ['clubId'], []) &&
         numericId(request.resource.data.clubId) && maySetClubCode(request.resource.data.clubId) &&
         getAfter(secret(request.resource.data.clubId)).data.code == code;
-      allow delete: if active() && advises(resource.data.clubId) && getAfter(secret(resource.data.clubId)).data.code != code;
+      allow delete: if active() && mayManageOwnership(resource.data.clubId) && getAfter(secret(resource.data.clubId)).data.code != code;
     }
 
     // Legacy invite records remain available for event-link compatibility.

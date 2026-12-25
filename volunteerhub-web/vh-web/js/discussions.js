@@ -91,7 +91,7 @@ function saveDiscussion(form){
     content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Post announcement",key,opener:form.querySelector('[type="submit"]')},
     trigger => runPending(key,"Posting announcement…",trigger,
       () => requestDiscussion("postClubAnnouncement",{clubId,body,requestId:form.sendID}),
-      () => { closeModal(); toast("Club announcement posted."); handlers.nav("news"); },
+      () => { closeModal(); toast("Club announcement posted."); render(); },
       error => confirmationError(trigger,Cloud.friendly(error))));
 }
 

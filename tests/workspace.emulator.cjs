@@ -101,14 +101,18 @@ test("two simultaneous sign-ups reserve one seat, and cancellation promotes the 
   assert.equal((await db.doc("notices/spot-"+eventId+"_"+actor[second].uid).get()).exists,true);
 });
 
-test("coordinator invite and club announcements respect club membership", async()=>{
+test("officer access by email and club announcements respect club ownership", async()=>{
   const clubId=id+31;
   await ok("createClub",{id:clubId,short:"DM",name:"Service club",contact:"service@example.org",
     about:"A school club for organizing local service.",visibility:"private"},"host");
   assert.equal((await call("createLink",{clubId},"host")).status,400);
-  const {code} = await ok("createCoordinatorInvite",{clubId,address:actor.student.email},"host");
-  assert.equal((await call("acceptCoordinator",{code},"other")).status,403);
-  await ok("acceptCoordinator",{code},"student");
+  const missing = await call("addOfficer",{clubId,address:"no-account@example.org"},"host");
+  assert.equal(missing.status,404);
+  assert.match(missing.body.error,/isn’t associated with a VolunteerHub account/);
+  assert.equal((await call("addOfficer",{clubId,address:actor.other.email},"classmate")).status,403);
+  assert.equal((await call("addOfficer",{clubId,address:actor.host.email},"host")).status,409);
+  await ok("addOfficer",{clubId,address:actor.student.email},"host");
+  await ok("addOfficer",{clubId,address:actor.student.email},"host");
   assert.equal((await db.doc("memberships/"+clubId+"_"+actor.student.uid).get()).get("role"),"officer");
   const send={kind:"club",scopeId:clubId,to:actor.other.uid,body:"Roster due Friday.",requestId:crypto.randomUUID()};
   assert.equal((await call("discussionSend",send,"student")).status,404);
@@ -118,9 +122,8 @@ test("coordinator invite and club announcements respect club membership", async(
   assert.equal((await call("postClubAnnouncement",update,"other")).status,403);
   assert.deepEqual((await ok("clubAnnouncementList",{},"student")).map(entry=>entry.body),[update.body]);
   assert.deepEqual(await ok("clubAnnouncementList",{},"other"),[]);
-  assert.equal((await call("createCoordinatorInvite",{clubId},"student")).status,403);
+  assert.equal((await call("addOfficer",{clubId,address:actor.other.email},"student")).status,403);
   await db.doc("memberships/"+clubId+"_"+actor.student.uid).delete();
-  assert.equal((await call("acceptCoordinator",{code},"student")).status,409);
   assert.deepEqual(await ok("clubAnnouncementList",{},"student"),[]);
 });
 
@@ -249,7 +252,7 @@ test("open clubs track attendance without issuing membership codes or granting a
   await ok("createClub",data,"other");
   assert.equal((await db.doc("clubSecrets/"+clubId).get()).exists,false);
   assert.equal((await db.collection("joinCodes").where("clubId","==",clubId).get()).empty,true);
-  assert.equal((await db.doc("memberships/"+clubId+"_"+actor.other.uid).get()).get("role"),"adviser");
+  assert.equal((await db.doc("memberships/"+clubId+"_"+actor.other.uid).get()).get("role"),"owner");
   await db.doc("events/"+eventId).set({...event(eventId,actor.other.uid,clubId,4),date:"2099-04-29"});
   assert.equal((await ok("register",{eventId,comments:""},"classmate")).status,"registered");
   assert.equal((await db.doc("memberships/"+clubId+"_"+actor.classmate.uid).get()).exists,false);

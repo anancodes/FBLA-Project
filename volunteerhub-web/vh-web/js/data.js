@@ -128,7 +128,7 @@ function seed(){
   const clubCodes = {1:"HOSA-7K2PQM", 2:"NHS-4RT9XW"};
   const memberships = [], hourLogs = [];
   const join = (clubId, uid, role) => { const u = users.find(x => x.id === uid); memberships.push({id:`${clubId}_${uid}`, clubId, userId:uid, role, name:u.name, email:u.email, joinedAt:termStart}); };
-  [1, 2].forEach(c => join(c, 1, "adviser"));
+  [1, 2].forEach(c => join(c, 1, "owner"));
   join(1, 2, "member"); join(2, 2, "officer");                       // Maya: HOSA member, NHS officer
   [3, 6, 7, 10, 12, 14].forEach(uid => join(1, uid, uid === 6 ? "officer" : "member"));
   [4, 5, 8, 9, 11, 13].forEach(uid => join(2, uid, "member"));

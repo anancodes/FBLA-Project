@@ -491,12 +491,13 @@ function startDemo({resume = false, replace = resume} = {}){
   ui.menu = false;
   setPageURL(view, replace);
   save(); render();
-  if (!resume) $("#page-title")?.focus();
+  if (!resume){ $("#page-title")?.focus(); maybeStartTour(); }
 }
 
 /* ----- Button handlers ----- */
 
 const handlers = {
+  editHourAlerts: (_,id) => openHourAlertSettings(asId(id)),
   gmailStatus:() => GmailAlerts.act("status"),
   gmailConnect:() => GmailAlerts.act("connect"),
   gmailDisconnectPrompt:() => openModal(`<h2>Disconnect Gmail?</h2><p>Scheduled hour alerts will pause for all clubs until an administrator reconnects a sending account.</p><div class="row"><button class="btn secondary" data-act="close">Keep connected</button><button class="btn danger" data-act="gmailDisconnect">Disconnect Gmail</button></div>`),
@@ -508,6 +509,11 @@ const handlers = {
   },
   // Navigation and account
   nav: (v) => {
+    if (v !== ui.view){
+      ui.clubDraft = null;
+      ui.find.cat = "all";
+      ui.find.radius = "25";
+    }
     const u = currentUser();
     if (v === "news" && (!DB.live || !Sync.outstanding(requiredFeeds("news",u.role)).length)){            // remember what was new, then mark it all read
       ui.newsSeen = readSet(u.id);
@@ -515,10 +521,9 @@ const handlers = {
       markAllRead(u); save();
     }
     ui.view = v; ui.menu = false; ui.requestedRoute = null; ui.armed = null; closeModal(false);
-    if (ui.tour){ const i = tourSteps(u).findIndex(step => step.view === v); if (i >= 0) ui.tour.i = i; }
-    if (!ui.fromHistory && !ui.tour) setPageURL(v);
+    if (ui.tour){ completeTour(); ui.tour = null; }
+    if (!ui.fromHistory) setPageURL(v);
     render();
-    if (ui.tour) return focusTourStep();
     const m = $("#page-title") || $("#main"); if (m) m.focus({preventScroll:true}); window.scrollTo(0, 0);
   },
   workspaceMenu: () => {
@@ -555,7 +560,7 @@ const handlers = {
     if (v !== "confirm" && DB.live && currentUser()?.guest) return guestSignOutPrompt();
     closeModal(false);
     clearPageURL(); setPageURL("login",true);
-    ui.authMode = "login"; ui.menu = false; ui.armed = null; ui.tour = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = "list"; ui.ev = {tab:"upcoming",q:""}; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.club = undefined; ui.view = "dashboard";
+    ui.authMode = "login"; ui.menu = false; ui.armed = null; ui.tour = null; ui.clubDraft = null; ui.cal = TODAY.slice(0, 7); ui.shifts.mode = "list"; ui.ev = {tab:"upcoming",q:""}; ui.find.location = null; ui.find.q = ""; ui.disclosures.clear(); ui.club = undefined; ui.view = "dashboard";
     if (ui.demo){ setPageURL("signup",true); ui.authMode = "signup"; save(); return Cloud.exitDemo(); }
     if (Cloud.enabled) return Cloud.logout().catch(error => toast(Cloud.friendly(error), "bad"));
     state.session.userId = null; save();
@@ -701,6 +706,10 @@ const handlers = {
 
   // Clubs
   logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),
+  clubService: (_,id) => {
+    const user = currentUser(), clubId = asId(id);
+    if (user && clubsOf(user.id).some(club => club.id === clubId)) openModal(vClubHours(user,clubId,true));
+  },
   clubGoal: (_,id) => {
     const club = clubById(asId(id));
     if (club && !isOpenClub(club) && !club.archived && isClubManager(club.id)) openModal(clubForm(club,true),{dismissOnBackdrop:false});
@@ -715,7 +724,15 @@ const handlers = {
   },
   newClub: () => {
     const u = currentUser();
-    if (canCreateClub(u) && clubsCreatedBy(u).length < CLUB_LIMIT) openModal(clubForm(null),{dismissOnBackdrop:false});
+    if (!canCreateClub(u) || clubsCreatedBy(u).length >= CLUB_LIMIT) return;
+    ui.clubDraft = {id:DB.newId("clubs"),step:1,visibility:"private",name:"",short:"",about:"",contact:""};
+    clubSetupStep(1);
+  },
+  clubSetupBack: backClubSetup,
+  cancelClubSetup: () => {
+    ui.clubDraft = null;
+    render();
+    document.querySelector('[data-act="newClub"]')?.focus();
   },
   membershipConfirm: (mode,id,ev) => confirmMembershipChange(mode,id,ev.target.closest("button")),
   archiveClub: (_,id,ev) => confirmArchiveClub(asId(id),ev.target.closest("button")),
@@ -725,10 +742,12 @@ const handlers = {
     openModal(announcementForm(), {dismissOnBackdrop:false});
     $("#an-aud").value = id;
   },
-  coordinatorInvite: (_,id) => openCoordinatorInvite(asId(id)),
   revokeEventLink: (code,_,ev) => revokeEventLink(code,ev.target.closest("button")),
+  addOfficer: (_,id) => openAddOfficer(asId(id)),
+  qrAccount: () => { ui.qrSigningIn = true; navigatePublic("login"); },
+  returnQR: () => { ui.qrSigningIn = false; navigatePublic("join"); },
   exitWorkspaceInvite: () => {
-    ui.invite = null; ui.eventGuest = null;
+    ui.invite = null; ui.eventGuest = null; ui.qrSigningIn = false;
     if (currentUser()) handlers.nav("dashboard");
     else navigatePublic("landing");
   },
@@ -749,14 +768,12 @@ const handlers = {
   },
   toggleOfficer: (_, id, ev) => {
     const member = state.memberships.find(m => m.id === id);
-    if (!member || isOpenClub(clubById(member.clubId)) || !isAdviser(member.clubId) || member.role === "adviser") return;
-    const role = member.role === "officer" ? "member" : "officer";
+    if (!member || isOpenClub(clubById(member.clubId)) || !canManageOwnership(member.clubId) || clubRole(member) !== "officer") return;
     const key = `club-officer:${id}`;
-    openConfirmation({title:role === "officer" ? "Make this member an officer?" : "Remove officer access?",
-      subject:member.name,detail:role === "officer" ? "Officers can manage club events, members, and announcements." :
-        "They keep their membership and lose management access.",label:role === "officer" ? "Make officer" : "Remove officer access",
+    openConfirmation({title:"Remove officer access?",subject:member.name,
+      detail:"They keep their membership and lose management access.",label:"Remove officer access",
       key,opener:ev.target.closest("button")}, trigger => {
-      const fields = {role};
+      const fields = {role:"member"};
       const done = () => { save(); render(); toast(`${member.name}'s club access was updated.`); };
       if (DB.live) return saveLiveRecords(key,"Updating club access…",trigger,"memberships",[{id,fields}],done);
       DB.update("memberships",member,fields);

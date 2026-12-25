@@ -14,9 +14,11 @@ The interface follows the project's [Impeccable](../.agents/skills/impeccable/re
 
 **Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 
-**Admin** lists the clubs you manage. You can create four active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. Open clubs show checked-in volunteers, guests and their total hours. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
+**Admin** lists the clubs you manage. You can create four active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. A club has one owner, who can grant officer access by entering the volunteer’s account email. Open clubs show checked-in volunteers with accounts. Checked-in guest hours appear in the club total. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
 
 **Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
+
+Club creation has three steps for type, details, and review. The first-visit tour highlights controls in place. Use **Skip tour** or Escape to exit and **Take the tour** to replay it.
 
 **Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
 

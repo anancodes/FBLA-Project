@@ -28,13 +28,13 @@ Time passes even when nobody visits the app. A scheduled Node.js function theref
 
 **Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 
-**Admin** lists the clubs you manage. You can create four active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. Open clubs show checked-in volunteers, guests and their total hours. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
+**Admin** lists the clubs you manage. You can create four active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. Open clubs show checked-in account holders and their hours. Guest service appears in the club total. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
 
 **Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
 
 **Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
 
-Advisers can set a term threshold in **Admin → My clubs** and preview alerts under **Admin → Members**. Site administrators connect the sending mailbox in **Settings**.
+Club managers set a term goal in **Admin → My clubs** and configure email delivery in **Discussions → Low-hours alerts**. Site administrators connect the sending mailbox there.
 
 ## Project structure
 

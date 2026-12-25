@@ -35,7 +35,7 @@ async function runChecks({db, auth, mailbox, sender, site, date = Pace.today()})
       regs.push(...records(await db.collection("regs").where("eventId", "in", ids).get()));
     }
     const totals = Pace.totals(club, events, regs, logs, date);
-    const adviser = members.find(m => m.userId === club.createdBy && m.role === "adviser");
+    const owner = members.find(m => m.userId === club.createdBy);
     const volunteers = members.filter(m => ["member", "officer"].includes(m.role));
     // Use verified sign-in addresses. Free-form contacts on individual hour
     // logs supervise a particular shift and do not receive the student's term record.
@@ -53,7 +53,7 @@ async function runChecks({db, auth, mailbox, sender, site, date = Pace.today()})
       try {
         const result = await checkMember({ledger, key, behind:pace.behind, mailbox,
           context:{clubId:club.id, userId:member.userId, termStart:club.req.start, termEnd:club.req.end}, makeMessage:() => {
-          const volunteer = addresses.get(member.userId), supervisor = adviser && addresses.get(adviser.userId);
+          const volunteer = addresses.get(member.userId), supervisor = owner && addresses.get(owner.userId);
           return volunteer && supervisor ? {sender, volunteer, supervisor, ...Pace.message(club, member.name, earned, pace, site)} : null;
         }});
         if (Object.hasOwn(counts, result)) counts[result]++;

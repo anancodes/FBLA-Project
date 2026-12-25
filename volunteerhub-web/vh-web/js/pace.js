@@ -45,8 +45,8 @@ const HourPace = (() => {
 
   function message(club, name, earned, pace, site){
     const base = site.split("#")[0];
-    const paths = /^https?:\/\//.test(base) ? "Volunteer hours: " + base + "#clubs\nAdviser view: " + base + "#manage" :
-      "In VolunteerHub, open My clubs as a volunteer or People & clubs as an adviser.";
+    const paths = /^https?:\/\//.test(base) ? "Volunteer hours: " + base + "#clubs\nOwner view: " + base + "#manage" :
+      "In VolunteerHub, open My clubs as a volunteer or People & clubs as an owner.";
     const deadline = new Intl.DateTimeFormat("en-US", {dateStyle:"long", timeZone:"UTC"}).format(new Date(club.req.end + "T00:00:00Z"));
     return {
       subject: "Service hours check-in · " + club.short,
@@ -58,7 +58,7 @@ const HourPace = (() => {
         "Your goal is " + format(club.req.hours) + " hours by " + deadline +
           ". Review your hours, log any completed outside service, or find your next shift.",
         paths,
-        "Your club adviser receives this check-in too."
+        "Your club owner receives this check-in too."
       ].join("\n\n")
     };
   }

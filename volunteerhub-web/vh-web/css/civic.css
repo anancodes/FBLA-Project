@@ -726,3 +726,49 @@ body.open-agenda .share-block .qr-code{width:min(100%,22rem,44vh);max-inline-siz
 @media(max-width:560px){
   .hours-export{align-items:flex-start;flex-direction:column;gap:var(--s1)}
 }
+
+/* Guided help and club setup follow the reading order of the workspace. */
+body.open-agenda #tour-card {
+  max-inline-size: 38rem;
+  margin-block: var(--s3) var(--s5);
+  padding: var(--s4);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-inline-start: 3px solid var(--accent);
+  gap: var(--s2);
+  scroll-margin-block: 1rem;
+}
+#tour-card .linkbtn { min-block-size: 44px; }
+#tour-card p { margin: 0 0 var(--s2); }
+body.open-agenda .tour-feature { outline: 2px solid var(--accent); outline-offset: 4px; }
+.club-setup { max-inline-size: 42rem; }
+.club-setup-head { padding-block-end: var(--s4); border-block-end: 2px solid var(--ink); }
+.club-setup-head p { margin: 0 0 var(--s1); }
+.club-setup .club-types label {
+  padding-block: var(--s4);
+  border-block-end: 1px solid var(--line);
+}
+.club-setup .club-types p { margin-block-start: var(--s4); }
+.club-setup-actions { justify-content: flex-end; padding-block-start: var(--s3); }
+.club-review { margin: 0; }
+.club-review div {
+  display: grid;
+  grid-template-columns: minmax(6rem,1fr) minmax(0,3fr);
+  gap: var(--s3);
+  padding-block: var(--s3);
+  border-block-end: 1px solid var(--line);
+}
+.club-review dt { color: var(--muted); }
+.club-review dd { margin: 0; overflow-wrap: anywhere; }
+.club-service-record .service-record-entry {
+  grid-template-columns: minmax(0,1fr) max-content;
+  align-items: start;
+  padding-block: var(--s4);
+}
+.service-record-entry p { margin: var(--s1) 0 0; }
+.service-record-result { display: grid; gap: var(--s1); justify-items: end; }
+.service-record-result .pill { white-space: normal; text-align: end; }
+@media (max-width: 480px) {
+  .club-service-record .service-record-entry { grid-template-columns: minmax(0,1fr); }
+  .service-record-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+}

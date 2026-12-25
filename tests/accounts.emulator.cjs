@@ -175,15 +175,38 @@ async function bookLiveShift(page,uid){
 
 // A separate phone context has no shared cookies, local sample data, or Firebase session.
 async function openClubSignUp(t,page){
+  const adminRequire = require("node:module").createRequire(require.resolve("../functions/package.json"));
+  const {initializeApp,deleteApp} = adminRequire("firebase-admin/app");
+  const observer = initializeApp({projectId:project},"qr-test");
+  t.after(()=>deleteApp(observer));
+  const auth = adminRequire("firebase-admin/auth").getAuth(observer);
+  const db = adminRequire("firebase-admin/firestore").getFirestore(observer);
+  const password = "Volunteer2";
+  const account = await auth.createUser({email:`qr-${randomUUID()}@example.org`,emailVerified:true,password});
+  await db.doc("users/"+account.uid).set({id:account.uid,name:"Robin Member",email:account.email,
+    phone:"",skills:[],availability:[],verified:false,toured:true});
+  const privateClubs = await page.evaluate(async ()=>{
+    const out = [];
+    for (const [short,name] of [["RBC","River Book Club"],["RTC","River Trail Club"]]){
+      const id = DB.newId("clubs");
+      await Cloud.workspace("createClub",{id,short,name,visibility:"private",contact:"clubs@example.org",
+        about:"Student volunteers doing service in the community."});
+      out.push(id);
+    }
+    return out;
+  });
+  const codes = await Promise.all(privateClubs.map(id=>db.doc("clubSecrets/"+id).get()));
+  assert.notEqual(codes[0].get("code"),codes[1].get("code"));
   await page.locator('.rail a[data-v="manage"]').click();
   await page.locator('[data-act="newClub"]').click();
   await page.locator('#clubForm [value="public"]').check();
+  await page.locator('#clubForm [type="submit"]').click();
   await page.locator("#cl-name").fill("Community Garden");
   await page.locator("#cl-contact").fill("garden@example.org");
   await page.locator("#cl-about").fill("Grow produce for local families at the school garden.");
   await page.locator('#clubForm [type="submit"]').click();
-  await page.locator("#confirm-action").click();
-  await page.locator('[data-act="clubEvents"]').click();
+  await page.locator('#clubForm [type="submit"]').click();
+  await page.locator('.admin-club').filter({hasText:"Community Garden"}).locator('[data-act="clubEvents"]').click();
   await page.locator('[data-act="newClubEvent"]').click();
   await page.locator("#ef-title").fill("Garden planting");
   await page.locator("#ef-loc").fill(await page.evaluate(()=>VENUES[0].name));
@@ -200,13 +223,28 @@ async function openClubSignUp(t,page){
   await phone.setViewportSize({width:375,height:812});
   await phone.getByRole("heading",{name:"Garden planting"}).waitFor();
   await phone.locator("#eg-name").fill("Robin Park");
-  await phone.locator("#eg-email").fill("robin@example.org");
+  await phone.locator("#eg-email").fill(account.email);
   await phone.locator('#eventGuestForm [type="submit"]').click();
   await phone.getByRole("heading",{name:"You’re signed up"}).waitFor();
-  await page.waitForFunction(()=>state.regs.some(r=>r.guestEmail==="robin@example.org"));
+  await page.waitForFunction(email=>state.regs.some(r=>r.guestEmail===email && r.guestName==="Robin Park"),account.email);
+  const member = await connectedPage(t,link);
+  await member.getByRole("link",{name:"Sign up with my VolunteerHub account"}).click();
+  await signIn(member,account.email,password);
+  await member.getByText(/Signing up as/).waitFor();
+  await member.locator('#eventGuestForm [type="submit"]').click();
+  await member.getByRole("heading",{name:"You’re signed up"}).waitFor();
+  await page.waitForFunction(uid=>state.regs.some(r=>r.userId===uid && !r.guestEmail),account.uid);
   await page.locator('.admin-events [data-act="goCheckin"]').click();
   await page.getByText("Robin Park",{exact:true}).first().waitFor();
+  await page.getByText("Robin Member",{exact:true}).first().waitFor();
+  await member.locator('[data-act="exitWorkspaceInvite"]').first().click();
+  await member.locator('.rail a[data-v="clubs"]').click();
+  await member.locator("#jc-code").fill(codes[1].get("code"));
+  await member.locator("#joinForm button[type=submit]").click();
+  await member.getByRole("heading",{name:"River Trail Club",exact:true}).waitFor();
+  assert.deepEqual((await db.collection("memberships").where("userId","==",account.uid).get()).docs.map(doc=>doc.get("clubId")),[privateClubs[1]]);
   await page.keyboard.press("Escape");
   assert.deepEqual(await page.evaluate(()=>Sync.history),[]);
-  assert.deepEqual(await page.evaluate(()=>clubsOf(currentUser().id)),[]);
+  const memberships = await page.evaluate(()=>clubsOf(currentUser().id).map(club=>club.id).sort((a,b)=>a-b));
+  assert.deepEqual(memberships,privateClubs.toSorted((a,b)=>a-b));
 }

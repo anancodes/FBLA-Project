@@ -66,7 +66,7 @@ test("admin consent, callback replay, status and disconnect work through the HTT
   t.mock.method(OAuth2Client.prototype,"verifyIdToken",async()=>({getPayload:()=>({email:"team@example.org",email_verified:true,sub:"sender"})}));
   t.mock.method(OAuth2Client.prototype,"revokeToken",async()=>({}));
   const callback=()=>fetch(url+"/callback?code=sample&state="+state,{redirect:"manual"});
-  const result=await callback();assert.equal(result.status,303);assert.equal(result.headers.get("location"),"https://example.org/hub/?gmail=connected#settings");
+  const result=await callback();assert.equal(result.status,303);assert.equal(result.headers.get("location"),"https://example.org/hub/?gmail=connected#hour-alerts");
   assert.match((await callback()).headers.get("location"),/gmail=failed/);
   const status=await (await post("status")).json();
   assert.equal(status.sender,"team@example.org");assert.ok(!JSON.stringify(status).includes("fixture-only"));

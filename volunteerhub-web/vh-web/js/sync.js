@@ -129,6 +129,7 @@ function requiredFeeds(view, role){
     case "find": case "shifts": return schedule;
     case "events": return [...schedule,"clubs","clubMembers","rosters"];
     case "hours": return service;
+    case "hour-alerts":
     case "members": return [...service,...directory,"clubHours","rosters"];
     case "clubs": return service;
     case "manage": return ["clubs","memberships","clubMembers","concerns"];

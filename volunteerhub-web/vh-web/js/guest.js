@@ -232,8 +232,11 @@ function eventGuestView(){
     ${event.bring || event.wear ? `<dl class="invite-details">
       ${event.bring ? `<div><dt>Bring</dt><dd>${esc(event.bring)}</dd></div>` : ""}
       ${event.wear ? `<div><dt>Wear</dt><dd>${esc(event.wear)}</dd></div>` : ""}</dl>` : ""}</div>
+    ${!signed && !ui.invite.sample && Cloud.enabled ? `<p><a class="btn secondary" href="#login" data-act="qrAccount">Sign up with my VolunteerHub account</a></p>` : ""}
     <form id="eventGuestForm" class="stack" novalidate>
       ${signed ? `<p>Signing up as <strong>${esc(u.name)}</strong> · ${esc(u.email)}</p>` : `
+      <h2>Sign up as a guest</h2>
+      ${!ui.invite.sample && Cloud.enabled ? '<p class="muted small">Guest hours count toward the event’s total. Sign in to keep a record on your account.</p>' : ""}
       <div class="field"><label for="eg-name">Full name</label><input id="eg-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span id="e-name" class="ferr"></span></div>
       <div class="field"><label for="eg-email">Email</label><input id="eg-email" name="email" autocomplete="email" type="email" maxlength="254" required aria-describedby="eg-contact e-email"><small id="eg-contact" class="muted">Used by the organizer to contact you about the event.</small><span id="e-email" class="ferr"></span></div>`}
       ${signupComments("eg-comments")}

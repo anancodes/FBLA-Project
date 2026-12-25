@@ -7,7 +7,6 @@ const {getAuth} = require("firebase-admin/auth");
 const {windowLimit} = require("./guard");
 const waitlistLimit = 50;
 const holdsSpot = new Set(["registered", "attended", "no-show"]);
-const managerRoles = new Set(["adviser", "officer"]);
 const hash = value => createHash("sha256").update(value).digest("hex");
 const token = () => randomBytes(24).toString("hex");
 const dateFormat = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago", year:"numeric", month:"2-digit", day:"2-digit"});
@@ -45,9 +44,8 @@ function workspace(db){
   const profile = (uid,tx) => value(doc("users",uid),tx);
   const orgManager = p => !!p && !p.guest && (p.admin || ((p.organizer || p.role === "coordinator") && p.verified));
   const isManager = async (club,actor,tx) => !!club && !!actor && !actor.guest &&
-    (actor.admin || managerRoles.has((await member(club.id,actor.id,tx))?.role));
-  const isAdviser = async (club,actor,tx) => !!club && !!actor && !actor.guest &&
-    (actor.admin || (await member(club.id,actor.id,tx))?.role === "adviser");
+    (actor.admin || club.createdBy === actor.id || (await member(club.id,actor.id,tx))?.role === "officer");
+  const canManageOwnership = (club,actor) => !!club && !!actor && !actor.guest && (actor.admin || club.createdBy === actor.id);
   const managesEvent = async (event,actor,tx) => event.clubId
     ? isManager(await value(doc("clubs",event.clubId),tx),actor,tx) : orgManager(actor);
   const authenticated = actor => requireValue(actor, "Sign in to continue.", 401);
@@ -117,7 +115,7 @@ function workspace(db){
       tx.set(lock,{activeCount:count+1,updatedAt:FieldValue.serverTimestamp()});
       tx.create(doc("clubs",id),{id,name,about,short,contact,visibility:input.visibility,req,createdBy:actor.id});
       tx.create(doc("memberships",id + "_" + actor.id),
-        {id:id + "_" + actor.id,clubId:id,userId:actor.id,role:"adviser",name:actor.name,email:actor.email,joinedAt:day()});
+        {id:id + "_" + actor.id,clubId:id,userId:actor.id,role:"owner",name:actor.name,email:actor.email,joinedAt:day()});
       if (code){
         tx.create(doc("clubSecrets",id),{code});
         tx.create(doc("joinCodes",code),{clubId:id});
@@ -214,17 +212,34 @@ function workspace(db){
     });
   }
 
-  async function createCoordinatorInvite({clubId,address}, actor){
+  async function addOfficer({clubId,address}, actor){
     fullAccount(actor);
     requireValue(validId(clubId), "Choose a club.");
-    const code = token(), inviteEmail = email(address,true);
-    await db.runTransaction(async tx => {
-      const club = await value(doc("clubs",clubId),tx);
-      requireValue(club && !club.archived && await isAdviser(club,actor,tx), "Only advisers can invite coordinators.",403);
-      tx.create(doc("workspaceLinks",hash(code)),{kind:"coordinator",clubId,inviteEmail,createdBy:actor.id,
-        expiresAt:Timestamp.fromMillis(Date.now()+7*86400000)});
+    const clubRef = doc("clubs",clubId);
+    const club = await value(clubRef);
+    requireValue(club && !club.archived && canManageOwnership(club,actor), "Only the club owner can add officers.",403);
+    const addressToAdd = email(address);
+    const missing = "This email isn’t associated with a VolunteerHub account.";
+    let account;
+    try {
+      account = await getAuth().getUserByEmail(addressToAdd);
+    } catch (error) {
+      if (error.code !== "auth/user-not-found") throw error;
+      requireValue(false,missing,404);
+    }
+    return db.runTransaction(async tx => {
+      const latest = await value(clubRef,tx);
+      requireValue(latest && !latest.archived && canManageOwnership(latest,actor), "Only the club owner can add officers.",403);
+      const user = await profile(account.uid,tx);
+      requireValue(user && !user.guest && !account.disabled && user.email?.toLowerCase() === addressToAdd,missing,404);
+      requireValue(latest.createdBy !== account.uid,"This account already owns the club.",409);
+      const id = clubId + "_" + account.uid;
+      const existing = await member(clubId,account.uid,tx);
+      if (existing?.role !== "officer") tx.set(doc("memberships",id),{
+        id,clubId,userId:account.uid,role:"officer",name:user.name,email:user.email,joinedAt:existing?.joinedAt || day()
+      });
+      return {name:user.name};
     });
-    return {code};
   }
 
   async function readLink({code}, kind, tx){
@@ -243,25 +258,6 @@ function workspace(db){
     requireValue(link?.createdBy === actor.id || event && await managesEvent(event,actor) || actor.admin && link, "You can revoke links you created.", 403);
     await ref.update({revoked:true});
     return {ok:true};
-  }
-
-  async function acceptCoordinator({code},actor){
-    fullAccount(actor);
-    return db.runTransaction(async tx => {
-      const link = await readLink({code},"coordinator",tx);
-      const club = await value(doc("clubs",link.clubId),tx);
-      requireValue(club && !club.archived && await isAdviser(club,await profile(link.createdBy,tx),tx), "This invitation is unavailable.", 404);
-      requireValue(!link.inviteEmail || link.inviteEmail === actor.verifiedEmail.toLowerCase(), "Sign in with the email on this invitation.", 403);
-      const id = club.id + "_" + actor.id, ref = doc("memberships",id), existing = await value(ref,tx);
-      if (link.usedBy){
-        requireValue(link.usedBy === actor.id && managerRoles.has(existing?.role), "This invitation has already been used.",409);
-        return {id:club.id,name:club.name};
-      }
-      if (!existing || existing.role === "member") tx.set(ref,{id,clubId:club.id,userId:actor.id,role:"officer",
-        name:actor.name,email:actor.email,joinedAt:existing?.joinedAt || day()});
-      tx.update(doc("workspaceLinks",hash(code)),{usedBy:actor.id});
-      return {id:club.id,name:club.name};
-    });
   }
 
   async function linkedEvent(input, tx){
@@ -548,7 +544,7 @@ function workspace(db){
   }
 
   const {discussionActions} = require("./workspace-discussions");
-  const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,createLink,createCoordinatorInvite,revokeLink,acceptCoordinator,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
+  const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
     ...discussionActions({db,doc,query,list,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile})};
   return {reconcile,cleanEvent,notifyEventChanges, async request(req,res){
     res.set("Cache-Control","no-store");
@@ -558,7 +554,7 @@ function workspace(db){
       requireValue(Object.hasOwn(operations,action),"Unknown action.",404);
       requireValue(req.body && typeof req.body === "object" && !Array.isArray(req.body),"Invalid request.");
       const actor = ["eventPreview","ready"].includes(action) ? null : await actorFor(req);
-      if (actor && ["register","positions","myEvents","clubAnnouncementList","createCoordinatorInvite","postClubAnnouncement","postAnnouncement"].includes(action)){
+      if (actor && ["register","positions","myEvents","clubAnnouncementList","addOfficer","postClubAnnouncement","postAnnouncement"].includes(action)){
         requireValue(limit(action+":"+actor.id,20),"Too many requests. Wait one minute and try again.",429);
       }
       res.json(await operations[action](req.body,actor));
@@ -569,4 +565,4 @@ function workspace(db){
   }};
 }
 
-module.exports = {workspace,validId,validUid,requireValue,text,day,plusDays,managerRoles};
+module.exports = {workspace,validId,validUid,requireValue,text,day,plusDays};

@@ -207,6 +207,8 @@ const Cloud = {
     Sync.history = []; Sync.lastReport.clear();
     ui.tour = null; ui.newsSeen = ui.newNotices = null;
     ui.disclosures.clear();
+    ui.clubDraft = null;
+    ui.tour = null;
     if (!user){ render(); return; }
     this.startLoad("profile");
     const ref = this.fs.collection("users").doc(user.uid);
@@ -583,11 +585,11 @@ const Cloud = {
   remove(coll, id){ this.write(coll, this.fs.collection(coll).doc(String(id)).delete()); },
   setOrg(org){ return this.fs.doc("settings/org").set(clean(org)); },
   // Join codes: clubSecrets shows managers the code; joinCodes lets members look one up.
-  createClub(club, adviser, code){
+  createClub(club, owner, code){
     if (this.workspaceURL()) return this.workspace("createClub",club);
     const batch = this.fs.batch();
     batch.set(this.fs.collection("clubs").doc(String(club.id)), clean(club));
-    batch.set(this.fs.collection("memberships").doc(adviser.id), clean(adviser));
+    batch.set(this.fs.collection("memberships").doc(owner.id), clean(owner));
     if (!isOpenClub(club)){
       batch.set(this.fs.collection("clubSecrets").doc(String(club.id)), {code});
       batch.set(this.fs.collection("joinCodes").doc(code), {clubId:club.id});

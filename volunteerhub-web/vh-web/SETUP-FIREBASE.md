@@ -49,8 +49,8 @@ Use steps 1–4 only for a separate project, such as a staging environment. Veri
 3. When other coordinators sign up, verify them in **Organizers** after checking they're real.
 
 ## 7. Set up your school clubs
-1. In **Admin → Create a Club**, choose **Private** for membership clubs such as HOSA and NHS. Share the join code with members. In **Members**, choose **Make officer** to let a member review hours and manage events.
-2. Choose **Open** for events anyone can find in Opportunities. Volunteers sign up for events without joining. The administrator sees attendance and hours under **Volunteers**. Both types allow coordinator invitations. The type is fixed after creation.
+1. In **Admin → Create a Club**, choose **Private** for membership clubs such as HOSA and NHS. Share the join code with members. The club owner can use **Club actions → Add officer** with the person’s VolunteerHub account email.
+2. Choose **Open** for events anyone can find in Opportunities. Volunteers sign up for events without joining. The administrator sees attendance and hours under **Volunteers**. Both types support officer access. The type is fixed after creation.
 3. Enter a public contact email. Volunteers can include this address on their hours CSV. For general events, set the contact in Settings.
 4. Under **Event management**, choose **QR code** next to an upcoming event. Test the link from a second browser and verify the registration appears on that event’s roster. A demo link only saves sample signups in the originating browser. Other devices can preview built-in samples.
 
@@ -66,7 +66,7 @@ Use the reviewed rules and index files in Git for a coordinated release. Compare
 ## Guest links and QR codes
 Organizers can share a link and download its QR code from the event details. A guest enters a name and contact email and can add comments. The email is used for event contact. The booking goes on that event’s roster.
 - **Turn off this event link** revokes its QR code and link. Existing bookings stay on the roster. Previously printed links that specify an individual event continue to work while the original code is active.
-- Club members join with a code under **Clubs**. Advisers can issue a single-use coordinator invitation code, optionally restricted to the recipient’s verified email. Coordinator contact emails are separate from invitations and permissions.
+- Club members join with a code under **Clubs**. Owners add officers by entering an existing account email. The public club contact email stays separate from club permissions.
 - Legacy guest passes can still upgrade through **Profile** to preserve their shifts and hours. Leave automatic anonymous-account cleanup disabled while members still use saved passes.
 
 ## Good to know
@@ -117,7 +117,7 @@ firebase deploy --project PROJECT_ID --only firestore:indexes
 firebase deploy --project PROJECT_ID --only functions:volunteerWorkspace,functions:eventCapacity,functions:eventDeletionCleanup,functions:volunteerDirectory,firestore:rules
 ```
 
-5. Enable the matching web configuration and App Check public site key on Pages after the backend is ready. The production API rejects missing or invalid App Check tokens immediately. Confirm attestation traffic from legitimate browsers, then enable enforcement on Firestore and other applicable Firebase products. Confirm the required password policy independently in Auth. Verify new accounts, recovery, guest links, registrations from two devices, cancellations, roster privacy, announcements and hour review. Verify club advisers cannot grant themselves hours. Confirm the demo stays local. Review logs for denied legitimate queries and index errors before reopening registration.
+5. Enable the matching web configuration and App Check public site key on Pages after the backend is ready. The production API rejects missing or invalid App Check tokens immediately. Confirm attestation traffic from legitimate browsers, then enable enforcement on Firestore and other applicable Firebase products. Confirm the required password policy independently in Auth. Verify new accounts, recovery, guest links, registrations from two devices, cancellations, roster privacy, announcements and hour review. Verify club owners cannot grant themselves hours. Confirm the demo stays local. Review logs for denied legitimate queries and index errors before reopening registration.
 6. If tests fail, pause new writes, restore compatible versions together and reconcile any affected records from the backup. Do not loosen rules to make an older client work.
 
 ### Optional services

@@ -115,7 +115,7 @@ function rosterContent(e){
   </div>
   <div class="spread"><h3>Attendance</h3><div class="row">${!locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${exportBar(e.id)}</div></div>
   <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
-  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b><span class="sub">${u.email ? emailLink(u.email) : esc(u.phone || "")}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
+  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${u.email ? emailLink(u.email) : esc(u.phone || "")}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
     <td>${statusPill(r.status)}</td>
     <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
     <td><div class="actions">${locked || r.userId === currentUser().id ? "" : r.status === "registered"
@@ -135,10 +135,13 @@ function removalButton(record){
 function openVolunteers(club, user){
   const events = new Set(state.events.filter(e => e.clubId === club.id).map(e => e.id));
   const attendance = new Map();
+  let totalHours = 0;
   for (const r of state.regs){
     if (!events.has(r.eventId) || r.status !== "attended") continue;
+    totalHours += Number(r.hours) || 0;
+    if (isGuestRegistration(r)) continue;
     const person = rosterPerson(r);
-    const key = r.guestEmail ? "guest:" + r.guestEmail.toLowerCase() : r.userId;
+    const key = r.userId;
     const row = attendance.get(key) || {person,shifts:0,hours:0};
     row.shifts++;
     row.hours += r.hours;
@@ -153,13 +156,14 @@ function openVolunteers(club, user){
       [[person.name,person.email || "",shifts,hours],club.contact]))};
   return `<header class="head"><h1>${esc(club.name)}</h1>${rows.length ? hoursExport() : ""}</header>
     <section class="stack"><h2>Volunteers (${attendance.size})</h2>
-    <p class="muted">Only volunteers checked in at this club’s events appear here.</p>
+    <p><strong>${fmtH(totalHours)} total club hours</strong> <span class="muted">including guests checked in at events</span></p>
+    <p class="muted">Individual records show volunteers who used a VolunteerHub account.</p>
     ${attendance.size ? `<div class="field"><label for="v-q">Search volunteers</label><input id="v-q" data-filter="vq" value="${esc(ui.vq)}" placeholder="Name or email"></div>
     <div class="tablewrap organization-directory"><table><thead><tr><th>Volunteer</th><th>Events attended</th><th>Hours</th></tr></thead><tbody>
     ${rows.map(({person,shifts,hours}) => `<tr><td><b>${esc(person.name)}</b><span class="sub">${emailLink(person.email)}</span></td><td>${shifts}</td><td>${fmtH(hours)}</td></tr>`).join("") || '<tr><td colspan="3">No volunteers match.</td></tr>'}
     </tbody></table></div>` : ""}
-    ${managers.length ? `<details class="disclosure"><summary>Coordinator access</summary>
-      ${managers.map(m => `<div class="spread"><strong>${esc(m.name)}</strong>
+    ${managers.some(m => m.userId === user.id || canManageOwnership(club.id,user)) ? `<details class="disclosure"><summary>Officer access</summary>
+      ${managers.filter(m => m.userId === user.id || canManageOwnership(club.id,user)).map(m => `<div class="spread"><strong>${esc(m.name)}</strong>
         <button type="button" class="btn secondary sm" data-act="membershipConfirm" data-v="${m.userId === user.id ? "leave" : "remove"}" data-id="${esc(m.id)}" aria-haspopup="dialog">${m.userId === user.id ? "Leave" : "Remove"}</button></div>`).join("")}</details>` : ""}
     </section>`;
 }

@@ -300,7 +300,10 @@ test('tutorial follows the revised routes and keyboard focus without marking Inb
     await p.locator('#tour-next').click(); assert.ok(++visits < 12);
   }
   assert.equal(await p.evaluate(() => unreadCount(currentUser())),before);
-  await p.locator('.pv-utility-links [data-act="tour"]').click(); await p.keyboard.press('Escape');
+  await p.locator('.pv-utility-links [data-act="tour"]').click();
+  assert.equal(await p.locator(".tour-feature").count(),1);
+  assert.equal(await p.locator("#tour-card").evaluate(el=>el.previousElementSibling.classList.contains("tour-feature")),true);
+  await p.keyboard.press('Escape');
   assert.equal(await p.locator('.tour').count(),0);
 });
 
@@ -452,7 +455,8 @@ test('a club announcement reaches its members and ordinary volunteers have only 
   await p.locator('#broadcast-body').fill('Meet outside the gym at noon.');
   await p.locator('#clubBroadcastForm [type=submit]').tap();
   await p.locator('#confirm-action').tap();
-  await p.locator('[id^=message-club-] summary').first().waitFor();
+  await p.getByText("Club announcement posted.",{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>ui.view),"updates");
   await p.evaluate(id=>{
     state.session.userId = clubMembers(id).find(m=>m.role==='member').userId;
     ui.view='dashboard'; render(); handlers.nav('news');

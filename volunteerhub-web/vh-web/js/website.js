@@ -38,7 +38,6 @@ function websiteShell(u){
   const counts = {shifts:userStats(u.id).upcoming.length,manage:pending,news:unreadCount(u),settings:pendingOrgs};
   const countLabel = {shifts:"upcoming shifts",manage:"hours awaiting review",news:"unread messages",settings:"items awaiting review"};
   const status = profile.admin ? "Site admin" : profile.guest ? "Guest pass" : "";
-  const home = ui.view === "dashboard";
   let content;
   if (example && ui.view === "dashboard") content = accountOverview(profile);
   else if (example && ui.view === "profile") content = `<header class="head"><h1>Profile</h1></header><section class="card"><h2>${esc(profile.name)}</h2><p>${esc(profile.email)}</p></section>${verificationPanel(profile)}`;
@@ -66,7 +65,7 @@ function websiteShell(u){
         </div>
       </aside>
       <div class="pv-workspace">
-        <main id="main" tabindex="-1"><div class="page pv-page">${!loading && !home ? tourCard(u) : ""}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${example && !["dashboard","profile"].includes(ui.view) ? `<aside class="example-context"><strong>Example workspace</strong><span>Explore as ${esc(u.name)}. Changes here last for this visit.</span><a class="linkbtn" href="#dashboard" data-act="nav" data-v="dashboard">Verify email</a></aside>` : ""}${content}</div></main>
+        <main id="main" tabindex="-1"><div class="page pv-page">${tourCard()}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${example && !["dashboard","profile"].includes(ui.view) ? `<aside class="example-context"><strong>Example workspace</strong><span>Explore as ${esc(u.name)}. Changes here last for this visit.</span><a class="linkbtn" href="#dashboard" data-act="nav" data-v="dashboard">Verify email</a></aside>` : ""}${content}</div></main>
         <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live || example ? `<span>${profile.guest && !example ? "Guest pass on this browser" : `Signed in as ${esc(profile.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div><div class="pv-utility-links">${!loading && !example ? '<button data-act="tour">Take the tour</button>' : ""}<button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>${accountDisclaimer()}</footer>
       </div>
     </div>
@@ -139,11 +138,12 @@ function verificationSummary(clubs, reviews, own){
     return [tasks,submissions].map((logs,index) => {
       if (!logs.length) return "";
       const label = index ? "Awaiting approval" : "To review";
-      const link = index ? `href="#club-hours-${club.id}" data-act="nav" data-v="club-hours-${club.id}"`
+      const link = index ? `data-act="clubService" data-id="${club.id}" aria-haspopup="dialog"`
         : `href="#members" data-act="manageClub" data-id="${club.id}"`;
       return `<li><div><strong>${esc(club.name)}</strong><small>${label} · ${logs.length} ${logs.length === 1 ? "entry" : "entries"}</small></div>
         <span class="num">${fmtH(sum(logs.map(log => log.hours)))} hrs</span>
-        <a class="linkbtn" ${link} aria-label="${index ? "View my hours for" : "Review hours for"} ${esc(club.name)}">${index ? "View" : "Review"}</a></li>`;
+        ${index ? `<button type="button" class="linkbtn" ${link} aria-label="View my hours for ${esc(club.name)}">View</button>`
+          : `<a class="linkbtn" ${link} aria-label="Review hours for ${esc(club.name)}">Review</a>`}</li>`;
     });
   });
   return `<ul class="verification-list">${rows.join("")}</ul>`;
@@ -164,7 +164,6 @@ function volunteerHome(u){
   const verificationFeeds = waiting(["hourLogs","clubHours"]);
   return `<header class="pv-greeting"><h1>Welcome back, ${esc(u.name.split(" ")[0])}</h1>
     <a class="btn" href="#find" data-act="nav" data-v="find">Find opportunities</a></header>
-    ${tourCard(u)}
     ${u.guest ? `<div class="banner guest-banner"><span class="banner-icon">${icon("clock")}</span><div><b>You're using a guest pass</b><span>It's saved in this browser only. <a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add an email</a> to keep your hours on any device.</span></div></div>` : ""}
     <div class="pv-home-grid">
       <section class="pv-schedule" aria-labelledby="next-shifts-heading"><div class="pv-section-head"><h2 id="next-shifts-heading">Your next shifts</h2><a class="linkbtn" href="#shifts" data-act="nav" data-v="shifts">View schedule</a></div>

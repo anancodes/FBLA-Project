@@ -65,7 +65,7 @@ function loginView(){
       ${signup ? `<header class="auth-signup-intro"><h1 class="auth-title">Create an account</h1>
         <p class="auth-intro">Volunteer, join a club, or organize events with one account.</p>
         <p class="auth-demo">Want to explore first? <a href="#demo" data-act="startDemo">Open demo</a></p></header>` : ""}
-      <div class="auth-form-panel">${loadAccountStatus()}${panel}</div>
+      <div class="auth-form-panel">${loadAccountStatus()}${ui.qrSigningIn ? '<p><a class="linkbtn" href="#join" data-act="returnQR">Back to event sign-up</a></p>' : ""}${panel}</div>
     </main>${publicFooter()}</div>`;
 
 }
@@ -96,7 +96,7 @@ function exampleActivity(role){
         const term = club.req;
         const total = HourPace.totals(club, events, regs, hourLogs, TODAY).get(2);
         const earned = (total?.eventHours || 0) + (total?.approved || 0);
-        const members = memberships.filter(m => m.clubId === club.id && m.role !== "adviser").length;
+        const members = memberships.filter(m => m.clubId === club.id && m.role !== "owner").length;
         return `<details class="activity-row"><summary><span><strong>${esc(club.name)}</strong><small>${esc(term.label)} · ${esc(fmtDate(term.start))} – ${esc(fmtDate(term.end))}</small></span><span class="activity-count">${coordinator ? `${members} members · ${term.hours} h goal` : `${fmtH(earned)} of ${term.hours} h`}</span></summary><p>${esc(club.about)}</p></details>`;
       }).join("")}</section>
     <section class="activity-card"><h2>Community updates</h2><p class="small muted">Example announcements</p>

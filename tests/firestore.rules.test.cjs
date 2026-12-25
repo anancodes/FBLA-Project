@@ -215,6 +215,9 @@ test("club code changes are atomic and club roles and hour reviews are scoped", 
   await assertFails(getDoc(ref(other,"clubSecrets/5")));
   await assertFails(deleteDoc(ref(officer,"memberships/5_organizer")));
   await assertFails(updateDoc(ref(officer,"memberships/5_volunteer"),{role:"officer"}));
+  await assertFails(updateDoc(ref(org,"memberships/5_volunteer"),{role:"owner"}));
+  await assertFails(updateDoc(ref(org,"memberships/5_volunteer"),{role:"officer"}));
+  await assertFails(setDoc(ref(other,"memberships/6_other"),member(6,"other","member",{code:"NHS-ABC234DEF567"})));
   await assertSucceeds(updateDoc(ref(officer,"clubs/5"),{req:{hours:10,label:"Fall term",start:"2026-08-01",end:"2026-12-30",emailAlerts:false}}));
   await assertFails(updateDoc(ref(officer,"clubs/5"),{contact:"other@example.org"}));
   await assertFails(setDoc(ref(other,"memberships/5_other"),member(5,"other","member",{

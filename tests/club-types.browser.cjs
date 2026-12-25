@@ -18,11 +18,12 @@ test("header signup, open club creation, scoped attendance, and upcoming QR work
   const open=p.locator('#clubForm [value="public"]');
   await open.check();
   assert.equal(await p.locator('.club-extra').isVisible(),false);
+  await p.locator('#clubForm [type="submit"]').click();
   await p.locator("#cl-name").fill("Open Garden");
   await p.locator("#cl-contact").fill("garden@example.org");
   await p.locator("#cl-about").fill("Volunteers grow fresh produce for our community.");
   await p.locator('#clubForm [type="submit"]').click();
-  await p.locator('#confirm-action').click();
+  await p.locator('#clubForm [type="submit"]').click();
   const row=p.locator(".admin-club").filter({hasText:"Open Garden"});
   await row.waitFor();
   assert.equal(await row.locator(".club-code,[data-act=rotateClubCode],[data-act=clubGoal]").count(),0);
@@ -41,8 +42,9 @@ test("header signup, open club creation, scoped attendance, and upcoming QR work
   },clubId);
   await row.getByRole("button",{name:"Volunteers"}).click();
   assert.equal(await p.locator(".scope-picker").getByText("Organization",{exact:true}).count(),0);
-  assert.equal(await p.locator("tbody tr").count(),2);
-  assert.match(await p.locator("tbody").textContent(),/Guest Gardner/);
+  assert.equal(await p.locator("tbody tr").count(),1);
+  assert.doesNotMatch(await p.locator("tbody").textContent(),/Guest Gardner/);
+  assert.match(await p.locator("main").textContent(),/5 total club hours/);
   const filter=p.locator("#v-q");
   await filter.fill("liam");
   assert.equal(await p.locator("tbody tr").count(),1);

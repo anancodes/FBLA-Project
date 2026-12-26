@@ -435,21 +435,6 @@ function saveOrgSettings(form){
   DB.setOrg(org); done();
 }
 
-// Live mode: give a brand-new organization a few sample events to start from.
-function addSampleEvents(){
-  const me = currentUser().id, sample = seed().events.filter(e => e.date > TODAY && e.postedBy === 1).slice(0, 6);
-  if (DB.live){
-    const first=DB.newId("events");
-    const events=sample.map(({postedBy,postedAt,updatedAt,...e},i)=>({...e,id:first+i,clubId:null}));
-    return openConfirmation({title:"Publish six sample shifts?",detail:"These examples will be visible to volunteers in Opportunities.",
-      label:"Publish shifts",key:"create-samples",opener:document.activeElement},button=>
-      runPending("create-samples","Publishing sample shifts…",button,()=>Cloud.workspace("createSamples",{events}),
-        ()=>toast("Sample shifts published."),err=>confirmationError(button,Cloud.friendly(err))));
-  }
-  sample.forEach((e, k) => DB.add("events", {...e, id:DB.newId("events") + k, clubId:null, postedBy:me, postedAt:TODAY, updatedAt:TODAY}));
-  save(); render(); toast(`Added ${sample.length} sample events. Edit or delete them anytime.`);
-}
-
 /* ----- Two-step confirm actions (the button says "Confirm ..." after the first click) ----- */
 
 function confirmAction(kind, id, trigger){
@@ -738,7 +723,6 @@ const handlers = {
     if ($("#modal").innerHTML) openModal(concernsModal());           // refresh the review list
     toast("Concern marked resolved.");
   },
-  sampleEvents: () => addSampleEvents(),
 
   // Clubs
   logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),

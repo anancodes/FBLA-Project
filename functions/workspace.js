@@ -283,7 +283,7 @@ function workspace(db,{secret}={}){
     requireValue(link && validId(link.eventId), "This event link has expired or was turned off.",404);
     const event = await value(eventDoc(link.eventId),tx);
     const club = event?.clubId && await value(doc("clubs",event.clubId),tx);
-    requireValue(event && !expiredEvent(event) && !club?.archived, "This event is no longer accepting sign-ups.", 404);
+    requireValue(event && !event.sample && !expiredEvent(event) && !club?.archived, "This event is no longer accepting sign-ups.", 404);
     requireValue(!event.clubId || club, "This club is unavailable.",404);
     const valid = await managesEvent(event,await profile(link.createdBy,tx),tx);
     requireValue(valid, "This invitation is unavailable.", 404);
@@ -361,7 +361,7 @@ function workspace(db,{secret}={}){
     const guestName = guest ? text(input.name,2,80,"Enter your full name.") : "";
     return transact(actor,async tx => {
       const event = viaLink ? await linkedEvent(input,tx) : await value(eventDoc(input.eventId),tx);
-      requireValue(event && !expiredEvent(event), "This event is no longer accepting sign-ups.", 404);
+      requireValue(event && !event.sample && !expiredEvent(event), "This event is no longer accepting sign-ups.", 404);
       const club = event.clubId && await value(doc("clubs",event.clubId),tx);
       requireValue((!event.clubId || club && !club.archived) && (viaLink || !event.clubId || club?.visibility === "public" || await member(event.clubId,actor.id,tx)),
         "This event is private.", 403);
@@ -497,7 +497,7 @@ function workspace(db,{secret}={}){
       }
       if(!found.length) return [];
       const events=await tx.getAll(...[...new Set(found)].map(eventDoc));
-      return events.filter(d=>d.exists).map(d=>{
+      return events.filter(d=>d.exists && !d.get("sample")).map(d=>{
         const {signature,createdAt,updatedAt,...data}=d.data();
         return data;
       });

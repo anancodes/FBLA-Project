@@ -355,22 +355,24 @@ test('recurring events share one commit and a failed save keeps the event form i
 });
 
 
-test('a signed-in volunteer sees example shifts while verification protects shared records', async t => {
-  const page = await livePage(t);
+test('an unverified account only sees its verification screen', async t => {
+  const page = await livePage(t,{viewport:{width:375,height:812}});
   await page.evaluate(() => {
     firebaseMock.user("pending-volunteer", false);
-    firebaseMock.doc("users/pending-volunteer", {...seed().users[1],id:"pending-volunteer"});
+    firebaseMock.doc("users/pending-volunteer", {id:"pending-volunteer",name:"Real Volunteer",email:"person@example.org"});
   });
-  assert.equal(await page.locator('h1').textContent(),'Welcome to VolunteerHub');
+  const heading = page.getByRole('heading', {name:'Verify your email',level:1});
+  await heading.waitFor();
+  assert.equal(await heading.evaluate(el => document.activeElement === el && getComputedStyle(el).outlineStyle === "none"),true);
+  await page.keyboard.press("Tab");
+  const send = page.getByRole("button",{name:"Send verification email"});
+  assert.equal(await send.evaluate(el => document.activeElement === el && getComputedStyle(el).outlineStyle === "solid"),true);
   assert.equal(await page.evaluate(() => firebaseMock.singleReads),1);
-  assert.ok(await page.locator('.activity-row').count() > 0);
-  await page.getByRole('heading', {name:'Verify your email'}).waitFor();
-  for (const view of ["find","shifts","hours","news","dashboard"]){
-    await page.locator(`${view === "hours" ? ".subtabs" : ".rail"} a[data-v="${view}"]`).click();
-    assert.equal(await page.evaluate(() => ui.view),view);
-  }
-  assert.equal(await page.evaluate(() => DB.live),false);
-  assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
+  assert.equal(await page.getByRole("navigation",{name:"Main",exact:true}).count(),0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),true);
+  await page.evaluate(() => { location.hash = "find"; });
+  await page.getByRole('heading', {name:'Verify your email',level:1}).waitFor();
+  assert.deepEqual(await page.evaluate(() => [DB.live, state.events.length, state.users.length, firebaseMock.batches.length]),[false,0,0,0]);
   await page.getByRole('button', {name:'Check verification'}).click();
   assert.match(await page.locator('#toast').textContent(), /still unverified/);
   await page.evaluate(() => { firebaseMock.emailVerified = true; });
@@ -707,7 +709,7 @@ test("signup uses the committed profile and does not race it with an empty Fires
       return action==="ready"?{version:1}:{...data,id:"new-member",email:"person@example.org"};
     };
     await Cloud.signup({email:"person@example.org",name:"Jordan River",skills:[],availability:[],phone:""},"Example8");
-    return {actions,reads:firebaseMock.singleReads,name:Cloud.previewProfile.name,creating:Cloud.creatingProfile};
+    return {actions,reads:firebaseMock.singleReads,name:Cloud.pendingProfile.name,creating:Cloud.creatingProfile};
   });
   assert.deepEqual(result,{actions:["ready","createProfile"],reads:0,name:"Jordan River",creating:false});
 });

@@ -41,7 +41,6 @@ const schemas = {
   submitHours:object({id,clubId:id,date,hours:quarter.max(24),place:line(2,160),activity:body(10,1000),
     supervisor:line(2,80),contact:address.or(phone.refine(Boolean))}),
   withdrawHours:object({id}),reviewHours:object({id,status:z.enum(["approved","rejected"]),note:body(0,240).optional()}),
-  createSamples:object({events:z.array(object(event)).min(1).max(6)}),
   createEvents:object({event:object(event),repeat:z.int().min(0).max(12).default(0)}),
   editEvent:object({event:object(event),requestId}),deleteEvent:object({eventId:id,confirm:z.literal(true)}),
   createLink:object({eventId:id}),revokeLink:object({code}),eventPreview:object({code}),

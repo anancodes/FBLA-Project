@@ -427,15 +427,6 @@ body.open-agenda .auth-entry .formerr:not(:empty){border-radius:var(--radius);ba
 body.open-agenda .public-auth .account-role{border:1px solid var(--line-strong);border-radius:var(--radius);padding:var(--s3) var(--s4)}
 body.open-agenda .account-role:has(input:checked){border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
 body.open-agenda .auth-entry .auth-account-link:last-child{border-top-color:var(--line)}
-/* Unverified-account overview and illustrative activity */
-body.open-agenda .account-welcome p{color:var(--muted)}
-body.open-agenda .example-activity{gap:0 var(--s6)}
-body.open-agenda .activity-card,body.open-agenda .activity-card:nth-child(n){border:0;border-top:2px solid var(--ink);border-radius:0;padding:var(--s4) 0 var(--s5);background:none}
-body.open-agenda .activity-card h2,body.open-agenda .account-verification h2{font-size:1.375rem}
-body.open-agenda .activity-row summary::before{border-color:var(--accent)}
-body.open-agenda .activity-row .activity-count,body.open-agenda .more-activity>summary{color:var(--accent)}
-body.open-agenda .account-verification{border:1px solid var(--line-strong);border-radius:var(--radius-pop);background:var(--surface-2)}
-body.open-agenda .example-context{border-radius:0;background:var(--surface-2);border-block:1px solid var(--line-strong)}
 /* Footer */
 body.open-agenda .public-footer{background:var(--surface-2);border-top:1px solid var(--line);padding:var(--s6) var(--site-gutter)}
 body.open-agenda .public-footer .public-brand{font-size:1.25rem;color:var(--ink)}

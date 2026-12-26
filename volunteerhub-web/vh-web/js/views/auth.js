@@ -1,4 +1,4 @@
-/* Public accounts and the role-specific activity shown after signing in. */
+/* Public account forms and email verification. */
 "use strict";
 
 function profileForm(completing){
@@ -36,8 +36,12 @@ function accountHeader(){
 function loginView(){
   const hosted = Cloud.enabled || !OFFLINE_WORKBOOK;
   if (Cloud.auth?.currentUser){
-    const panel = Cloud.needsProfile ? profileForm(true) : `<div class="login-card"><h1>Opening your workspace</h1>${loadAccountStatus()}</div>`;
-    return `<div class="public-site public-auth">${accountHeader()}<main id="main" tabindex="-1">${panel}</main>${publicFooter(true)}</div>`;
+    const panel = Cloud.needsProfile ? profileForm(true) : Cloud.pendingProfile
+      ? verificationPanel(Cloud.pendingProfile)
+      : `<div class="login-card"><h1>Opening your workspace</h1>${loadAccountStatus()}</div>`;
+    return `<div class="public-site public-auth auth-entry">${accountHeader()}<main id="main" class="auth-spread auth-single" tabindex="-1">
+      <div class="auth-form-panel">${panel}${ui.qrSigningIn ? '<p class="auth-account-link"><a href="#join" data-act="returnQR">Back to event sign-up</a></p>' : ""}</div>
+      </main>${publicFooter(true)}</div>`;
   }
   if (ui.authMode === "landing") return landingView();
   if (ui.authMode === "join") return guestView();
@@ -70,53 +74,12 @@ function loginView(){
 
 }
 
-// The illustrative schedule has no database references or actions that can change real records.
-let activityExamples;
-function activityList(items, label, row){
-  const rows = items.map(row);
-  const rest = rows.slice(3);
-  return rows.slice(0,3).join("") + (rest.length ? `<details class="more-activity"><summary>${rest.length} more ${esc(label)}</summary>${rest.join("")}</details>` : "");
-}
-function exampleActivity(role){
-  activityExamples ||= seed();
-  const {events, regs, hourLogs, clubs, memberships, announcements} = activityExamples;
-  const coordinator = role === "coordinator";
-  const shifts = events.filter(event => event.date > TODAY).sort(byDate);
-  const records = hourLogs.filter(log => coordinator ? log.status === "pending" : log.userId === 2).sort((a,b) => b.date.localeCompare(a.date));
-  return `<section class="example-activity" aria-label="Example community activity">
-    <section class="activity-card"><h2>${coordinator ? "Shift coverage" : "Upcoming shifts"}</h2><p class="small muted">Example community schedule</p>
-      ${activityList(shifts, "shifts", event => {
-        const booked = regs.filter(r => r.eventId === event.id && HOLDS_SPOT.includes(r.status)).length;
-        return `<details class="activity-row"><summary><span><strong>${esc(event.title)}</strong><small>${esc(fmtDate(event.date))} · ${esc(timeRange(event))}</small></span><span class="activity-count">${coordinator ? `${booked}/${event.slots} filled` : booked >= event.slots ? "Full" : `${event.slots - booked} open`}</span></summary><p>${esc(event.desc)}</p><p class="small">${esc(event.location)}</p></details>`;
-      })}</section>
-    <section class="activity-card"><h2>${coordinator ? "Hours awaiting review" : "Service record"}</h2><p class="small muted">${coordinator ? "Example review queue" : "Example volunteer · Maya Chen"}</p>
-      ${activityList(records, "records", log => `<details class="activity-row"><summary><span><strong>${esc(coordinator ? log.name : log.place)}</strong><small>${esc(fmtDate(log.date))} · ${esc(coordinator ? log.place : (log.status === "approved" ? "Approved" : "Awaiting review"))}</small></span><span class="activity-count">${fmtH(log.hours)} h</span></summary><p>${esc(log.activity)}</p></details>`)}</section>
-    <section class="activity-card"><h2>${coordinator ? "Club requirements" : "Club progress"}</h2><p class="small muted">${coordinator ? "Example term goals" : "Example member · Maya Chen"}</p>
-      ${clubs.map(club => {
-        const term = club.req;
-        const total = HourPace.totals(club, events, regs, hourLogs, TODAY).get(2);
-        const earned = (total?.eventHours || 0) + (total?.approved || 0);
-        const members = memberships.filter(m => m.clubId === club.id && m.role !== "owner").length;
-        return `<details class="activity-row"><summary><span><strong>${esc(club.name)}</strong><small>${esc(term.label)} · ${esc(fmtDate(term.start))} – ${esc(fmtDate(term.end))}</small></span><span class="activity-count">${coordinator ? `${members} members · ${term.hours} h goal` : `${fmtH(earned)} of ${term.hours} h`}</span></summary><p>${esc(club.about)}</p></details>`;
-      }).join("")}</section>
-    <section class="activity-card"><h2>Community updates</h2><p class="small muted">Example announcements</p>
-      ${announcements.filter(item => item.audience === "all" || coordinator).map(item => `<details class="activity-row"><summary><strong>${esc(item.title)}</strong></summary><p>${esc(item.body)}</p></details>`).join("")}</section>
-  </section>`;
-}
-
 function verificationPanel(profile){
-  const coordinator = isOrganizationOrganizer(profile);
   const sent = Cloud.verificationSentUid === profile.id;
-  return `<section class="account-verification"><h2>Verify your email</h2>
-      <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to ${coordinator ? "open your organization’s records. An administrator approves new coordinators before they can manage volunteers." : "join shifts and record your own service hours."}`}</p>
+  return `<section class="login-card account-verification">
+      <div><h1 class="auth-title">Verify your email</h1>
+      <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to open your VolunteerHub workspace.`}</p></div>
       <div class="row"><button class="btn" data-act="resendVerification">${sent ? "Resend email" : "Send verification email"}</button>
       <button class="btn secondary" data-act="checkVerification">Check verification</button></div>
     </section>`;
-}
-
-function accountOverview(profile){
-  return `<header class="account-welcome"><p>${esc(profile.name)}</p><h1>Welcome to VolunteerHub</h1></header>
-    ${verificationPanel(profile)}
-    <p class="example-intro">Explore the example activity below, or choose a page to try the workspace.</p>
-    ${exampleActivity(profile.role)}`;
 }

@@ -172,18 +172,6 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
   const actions={
     joinClub,rotateCode,removeMember,submitHours,createEvents:eventAction,editEvent:eventAction,attendance,checkInAll:attendance,
     demoteOfficer:(d,a,tx)=>removeMember(d,a,tx,true),
-    async createSamples({events},a,tx){
-      check(a.admin,"Only site administrators can create sample listings.",403);
-      const refs=events.map(e=>doc("events",e.id));
-      const previous=await tx.getAll(...refs,...events.map(e=>doc("eventDeletions",e.id)));
-      check(previous.every(r=>!r.exists),"These sample events already exist.",409);
-      events.forEach((e,i)=>{
-        check(e.clubId===null && duration(e)>0 && duration(e)<=12 && !expiredEvent(e),"Choose valid upcoming sample shifts.");
-        tx.create(refs[i],{...e,discoverable:true,sample:true,postedBy:a.id,postedAt:day(),createdAt:stamp(),
-          version:1,registeredCount:0,waitlistCount:0});
-      });
-      audit(tx,a,null,"createSamples",events.length);
-    },
     async editClub({clubId,...updates},a,tx){
       const club=await manager(tx,a,clubId,true);
       check(club.visibility===updates.visibility,"A club cannot change its type.");

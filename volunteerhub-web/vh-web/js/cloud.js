@@ -23,7 +23,7 @@ const Cloud = {
   ready:false,       // we know whether someone is signed in
   online:typeof navigator !== "undefined" ? navigator.onLine : true,
   auth:null, fs:null, verificationUser:null, verificationSentAt:0,
-  previewProfile:null, needsProfile:false, creatingProfile:false,
+  pendingProfile:null, needsProfile:false, creatingProfile:false,
   clubEvents:new Map(), announcementParts:{general:[], targeted:[]},
   loadPhase:"", loadStatus:"", loadTimers:[], retryAt:0,
   authEpoch:0,
@@ -183,7 +183,7 @@ const Cloud = {
     // Only the published organization settings are public.
     const applyOrg = data => {
       this.org = data;
-      if (!this.previewProfile && !ui.demo) state.org = this.emptyState().org;
+      if (!ui.demo) state.org = this.emptyState().org;
       this.later();
     };
     Sync.watch("settings", this.fs.doc("settings/org"), doc => applyOrg(doc.exists ? doc.data() : null), () => applyOrg(null));
@@ -199,7 +199,7 @@ const Cloud = {
     this.detach();
     clearTimeout(this.profileProbe);
     if (this.meSub){ this.meSub(); this.meSub = null; }
-    this.me = null; this.previewProfile = null; this.needsProfile = false; this.roleKey = ""; DB.live = false;
+    this.me = null; this.pendingProfile = null; this.needsProfile = false; this.roleKey = ""; DB.live = false;
     this.verificationUser = user && !user.isAnonymous && !user.emailVerified ? user : null;   // guests have no email to verify
     this.clearLoad();
     this.data = {users:[], events:[], regs:[], announcements:[], notices:[], concerns:[], clubs:[], memberships:[], hourLogs:[], clubCodes:{}, invites:[]};
@@ -218,13 +218,12 @@ const Cloud = {
       // Auth fires before the profile transaction during signup. Use its confirmed
       // response and reserve the lookup for a returning or interrupted account.
       if (this.creatingProfile) return;
-      // Illustrative activity needs just the saved role. A short server request also works
-      // on connections that delay Firestore's long-lived listener.
+      // Fetch only this account’s profile until its email is verified.
       ref.get({source:"server"}).then(snapshot => {
-        if (this.authEpoch !== epoch || this.verificationUser !== user || this.previewProfile) return;
+        if (this.authEpoch !== epoch || this.verificationUser !== user || this.pendingProfile) return;
         if (snapshot.exists || !this.creatingProfile) this.showAccountProfile(user, snapshot.exists ? snapshot.data() : null);
       }, error => {
-        if (this.authEpoch === epoch && !this.previewProfile && !this.creatingProfile) this.loadFailed(error);
+        if (this.authEpoch === epoch && !this.pendingProfile && !this.creatingProfile) this.loadFailed(error);
       });
       return;
     }
@@ -454,7 +453,7 @@ const Cloud = {
     if (!this.me || ui.demo) return;
     const d = this.data, visible = [...d.events, ...[...this.clubEvents.values()].flatMap(entry => entry.docs)];
     const personal = (this.personalEvents || []).filter(event => d.regs.some(r => r.eventId === event.id && r.status !== "cancelled"));
-    const events = [...new Map([...personal, ...visible].map(event => [event.id,event])).values()];
+    const events = [...new Map([...personal, ...visible].filter(event => !event.sample).map(event => [event.id,event])).values()];
     const eventIds = new Set(events.map(e => e.id));
     const regs = [...new Map([...d.regs, ...[...(this.rosters || new Map()).values()].flat()].map(r => [r.id,r])).values()];
     Object.assign(state, {users:d.users, events, announcements:d.announcements, notices:d.notices, concerns:d.concerns,
@@ -463,7 +462,7 @@ const Cloud = {
     DB.live = !!this.me; state.session.userId = this.me ? this.me.id : null;
     if (DB.live && !this.loadPhase){
       this.syncClubSubs();
-      if (this.workspaceURL()) this.syncRosters(visible);
+      if (this.workspaceURL()) this.syncRosters(events);
     }
     this.later();
   },
@@ -617,15 +616,7 @@ const Cloud = {
   showAccountProfile(user, profile){
     if (this.auth.currentUser?.uid !== user.uid || this.auth.currentUser.emailVerified) return;
     this.verificationUser = user;
-    if (profile && !this.previewProfile){
-      // Examples live only in memory. All Firebase writes require DB.live.
-      state = seed();
-      state.prefs = loadPrefs();
-      const example = state.users.find(record => record.role === (isOrganizationOrganizer(profile) ? "coordinator" : "volunteer"));
-      state.session.userId = example.id;
-      example.toured = true;
-    }
-    this.previewProfile = profile?.guest ? {...profile, email:user.email} : profile;   // a guest adding an email
+    this.pendingProfile = profile?.guest ? {...profile, email:user.email} : profile;   // a guest adding an email
     this.needsProfile = !profile;
     this.clearLoad(); render();
   },
@@ -644,7 +635,7 @@ const Cloud = {
   enterDemo(){
     this.clearLoad();
     this.detach?.();
-    this.me = null; this.previewProfile = null; this.needsProfile = false; this.verificationUser = null;
+    this.me = null; this.pendingProfile = null; this.needsProfile = false; this.verificationUser = null;
     ui.demo = true; DB.live = false;
     try { sessionStorage.setItem("volunteerhub-demo", "active"); } catch(e){}   // a refresh reopens the demo
     state = demoWorkspace();

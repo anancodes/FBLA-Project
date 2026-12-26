@@ -42,7 +42,7 @@ function clearEventLink(){
 
 function eventAccountSelected(){
   const user = currentUser();
-  return Boolean(user && !user.guest && !ui.invite?.sample && !Cloud.previewProfile && ui.eventRegistrationMode !== "guest");
+  return Boolean(user && !user.guest && !ui.invite?.sample && !Cloud.pendingProfile && ui.eventRegistrationMode !== "guest");
 }
 
 function workspaceCode(){
@@ -268,7 +268,7 @@ function eventGuestView(){
       ${event.wear ? `<div><dt>Wear</dt><dd>${esc(event.wear)}</dd></div>` : ""}</dl>` : ""}</div>
     ${!ui.invite.sample && Cloud.enabled ? `<div class="row event-signup-mode">
       ${signed ? '<button type="button" class="linkbtn" data-act="eventRegistrationGuest">Use guest sign-up</button>'
-        : u && !u.guest && !Cloud.previewProfile ? '<button type="button" class="btn secondary" data-act="eventRegistrationAccount">Sign up with my VolunteerHub account</button>'
+        : u && !u.guest && !Cloud.pendingProfile ? '<button type="button" class="btn secondary" data-act="eventRegistrationAccount">Sign up with my VolunteerHub account</button>'
         : '<a class="btn secondary" href="#login" data-act="qrAccount">Sign up with my VolunteerHub account</a>'}
     </div>` : ""}
     <form id="eventGuestForm" class="stack" novalidate>

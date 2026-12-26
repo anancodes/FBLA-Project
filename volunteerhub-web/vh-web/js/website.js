@@ -45,8 +45,6 @@ function followPageURL(){
 
 function websiteShell(u){
   const section = sectionOf(u,ui.view), tabs = section ? tabsFor(u,section) : [];
-  const profile = Cloud.previewProfile || u;
-  const example = !!Cloud.previewProfile;
   const missing = DB.live ? Sync.outstanding(requiredFeeds(ui.view,u.role)) : [];
   const outstanding = DB.live ? Sync.outstanding() : [];
   const failed = outstanding.filter(feed => Sync.failed(feed));
@@ -57,11 +55,9 @@ function websiteShell(u){
   const pendingOrgs = u.admin ? state.users.filter(x => isOrganizationOrganizer(x) && !x.verified).length : 0;
   const counts = {shifts:userStats(u.id).upcoming.length,manage:pending,news:unreadCount(u),settings:pendingOrgs};
   const countLabel = {shifts:"upcoming shifts",manage:"hours awaiting review",news:"unread messages",settings:"items awaiting review"};
-  const status = profile.admin ? "Site admin" : profile.guest ? "Guest pass" : "";
+  const status = u.admin ? "Site admin" : u.guest ? "Guest pass" : "";
   let content;
-  if (example && ui.view === "dashboard") content = accountOverview(profile);
-  else if (example && ui.view === "profile") content = `<header class="head"><h1>Profile</h1></header><section class="card"><h2>${esc(profile.name)}</h2><p>${esc(profile.email)}</p></section>${verificationPanel(profile)}`;
-  else if (loading && !["dashboard","find"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
+  if (loading && !["dashboard","find"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
   else content = clubHoursRoute(ui.view) ? vClubHours(u,Number(ui.view.split("-").at(-1))) : VIEWS[ui.view](u);
   const syncText = !Cloud.online ? "Offline" : failed.length ? "Some records unavailable" : outstanding.length ? "Syncing records" : "Connected";
   const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
@@ -81,12 +77,12 @@ function websiteShell(u){
           ${displaySettingsPanel()}
         </div>
         <div class="pv-sidebar-bottom">
-          <div class="pv-account"><div><strong>${esc(profile.name)}</strong>${status ? `<small>${status}</small>` : ""}</div><a class="pv-profile" href="#profile" data-act="nav" data-v="profile">Profile</a></div>
+          <div class="pv-account"><div><strong>${esc(u.name)}</strong>${status ? `<small>${status}</small>` : ""}</div><a class="pv-profile" href="#profile" data-act="nav" data-v="profile">Profile</a></div>
         </div>
       </aside>
       <div class="pv-workspace">
-        <main id="main" tabindex="-1"><div class="page pv-page">${tourCard()}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${example && !["dashboard","profile"].includes(ui.view) ? `<aside class="example-context"><strong>Example workspace</strong><span>Explore as ${esc(u.name)}. Changes here last for this visit.</span><a class="linkbtn" href="#dashboard" data-act="nav" data-v="dashboard">Verify email</a></aside>` : ""}${content}${Sync.pageControls()}</div></main>
-        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live || example ? `<span>${profile.guest && !example ? "Guest pass on this browser" : `Signed in as ${esc(profile.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div><div class="pv-utility-links">${!example ? '<button type="button" data-act="tour">Take the tour</button>' : ""}<button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>${accountDisclaimer()}</footer>
+        <main id="main" tabindex="-1"><div class="page pv-page">${tourCard()}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${content}${Sync.pageControls()}</div></main>
+        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div><div class="pv-utility-links"><button type="button" data-act="tour">Take the tour</button><button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>${accountDisclaimer()}</footer>
       </div>
     </div>
   </div>`;

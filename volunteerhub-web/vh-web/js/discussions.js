@@ -19,7 +19,7 @@ function localDiscussionRequest(action,input,user){
 
 async function requestDiscussion(action,input = {}){
   const user = currentUser();
-  if (!user || user.guest || Cloud.previewProfile) throw {workspaceMessage:"Sign in to use Discussions."};
+  if (!user || user.guest || Cloud.pendingProfile) throw {workspaceMessage:"Sign in to use Discussions."};
   return DB.live ? Cloud.workspace(action,input) : localDiscussionRequest(action,input,user);
 }
 
@@ -29,7 +29,7 @@ function clearDiscussionClub(id){
 
 async function refreshDiscussions(more=false){
   const user = currentUser();
-  if (ui.view !== "news" || !user || user.guest || Cloud.previewProfile) return;
+  if (ui.view !== "news" || !user || user.guest || Cloud.pendingProfile) return;
   if (discussionState.pending === user.id || (DB.live && document.hidden)) return;
   const request = discussionState.request = Symbol();
   discussionState.pending = user.id;

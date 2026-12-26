@@ -65,9 +65,9 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     await page.locator("#su-pass2").fill(password);
     assert.equal(await page.locator("#su-waiver").count(),0);
     await page.locator('#signupForm button[type="submit"]').click();
-    const heading = "Welcome to VolunteerHub";
+    const heading = "Verify your email";
     await page.getByRole("heading",{name:heading}).waitFor();
-    await page.waitForFunction(()=>!Cloud.creatingProfile && !!Cloud.previewProfile);
+    await page.waitForFunction(()=>!Cloud.creatingProfile && !!Cloud.pendingProfile);
     const profile = await page.evaluate(async () => (await Cloud.fs.doc("users/" + Cloud.auth.currentUser.uid).get({source:"server"})).data());
     assert.equal(profile.name,"River Park");
     assert.equal(profile.waiverAt,undefined);
@@ -77,22 +77,16 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     assert.equal(profile.admin,undefined);
     assert.ok(!Object.keys(profile).some(key => /password|passHash|passSalt/i.test(key)));
     assert.equal(await page.evaluate(() => localStorage.getItem(KEY)),null);
-    assert.equal(await page.locator(".example-activity details").count() > 0,true);
-    await page.locator(".example-activity summary").first().click();
-    assert.ok(await page.locator(".example-activity details[open] p").first().isVisible());
-    const views = ["find","shifts","hours","news","clubs"];
-    for (const view of views){
-      await page.locator(`${view === "hours" ? ".subtabs" : ".rail"} a[data-v="${view}"]`).click();
-      assert.equal(await page.evaluate(() => ui.view),view);
-      assert.equal(await page.locator(".example-context").isVisible(),true);
-    }
+    assert.equal(await page.getByRole("navigation",{name:"Main",exact:true}).count(),0);
+    assert.deepEqual(await page.evaluate(() => ({
+      users:state.users, events:state.events, hours:state.hourLogs, clubs:state.clubs, notices:state.notices,
+    })),{users:[],events:[],hours:[],clubs:[],notices:[]});
+    assert.equal(await page.getByText("Maya Chen",{exact:true}).count(),0);
     assert.equal(await page.evaluate(() => DB.live),false);
-    await page.locator('.rail a[data-v="dashboard"]').click();
     await page.reload();
     await page.getByRole("heading",{name:heading}).waitFor();
     await page.getByRole("button",{name:"Sign out"}).click();
     await page.getByRole("heading",{name:"Sign in"}).waitFor();
-    assert.equal(await page.locator(".example-activity").count(),0);
 
     const fresh = await connectedPage(t);
     await signIn(fresh,email,password);
@@ -112,7 +106,10 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     assert.equal(await fresh.evaluate(() => currentUser().id),profile.id);
     assert.equal(await fresh.locator('.rail [data-v="events"]').count(),0);
     assert.equal(await fresh.locator('.rail [data-v="settings"]').count(),0);
-    assert.equal(await fresh.evaluate(() => state.events.length),0,"Illustrative shifts stay out of live records");
+    assert.equal(await fresh.evaluate(() => state.events.length),0,"New accounts have no events before real shifts are posted");
+    await fresh.getByText("No upcoming shifts.",{exact:true}).waitFor();
+    await fresh.locator('.rail a[data-v="find"]').click();
+    await fresh.getByText(/No open shifts yet/).waitFor();
     await bookLiveShift(fresh,profile.id);
     await openClubSignUp(t,fresh);
 });
@@ -129,8 +126,8 @@ test("an existing sign-in with an interrupted profile can complete setup and rec
   assert.equal(await page.locator("#su-waiver").count(),0);
   await page.locator("#su-name").fill("Morgan Hill");
   await page.getByRole("button",{name:"Save profile"}).click();
-  await page.getByRole("heading",{name:"Welcome to VolunteerHub"}).waitFor();
-  assert.equal(await page.evaluate(() => Cloud.previewProfile.name),"Morgan Hill");
+  await page.getByRole("heading",{name:"Verify your email"}).waitFor();
+  assert.equal(await page.evaluate(() => Cloud.pendingProfile.name),"Morgan Hill");
 });
 
 // Publish a single synthetic shift in the loopback emulator, then use the normal volunteer UI.
@@ -141,7 +138,8 @@ async function bookLiveShift(page,uid){
   const date = await page.evaluate(() => ({today:TODAY, next:addDays(8)}));
   const event = {discoverable:true,id:701,postedBy:"fixture-organizer",postedAt:date.today,updatedAt:date.today,title:"Saturday pantry packing",
     category:"Food Pantry",date:date.next,start:"09:00",end:"10:00",location:"Pantry",slots:5,skills:[],desc:"Pack groceries for neighbors.",clubId:null};
-  const fixtures = [["events/701",event],["organizers/fixture-organizer",{id:event.postedBy,name:"Pat Green",org:"Pantry",verified:true}],
+  const fixtures = [["events/701",event],["events/702",{...event,id:702,title:"Old sample pantry event",sample:true}],
+    ["organizers/fixture-organizer",{id:event.postedBy,name:"Pat Green",org:"Pantry",verified:true}],
     ["notices/visit",{id:"visit",userId:uid,text:"Your pantry team is ready.",at:new Date().toISOString(),read:false,clubId:null}]];
   try {
     await env.withSecurityRulesDisabled(async ctx => {
@@ -151,6 +149,8 @@ async function bookLiveShift(page,uid){
     });
     await page.locator('.rail a[data-v="find"]').click();
     await page.locator("#f-q").fill("pantry"); await page.getByRole("button",{name:"Search",exact:true}).click();
+    await page.getByRole("button",{name:"Sign up for Saturday pantry packing"}).waitFor();
+    assert.equal(await page.getByText("Old sample pantry event",{exact:true}).count(),0);
     await page.getByRole("button",{name:"Sign up for Saturday pantry packing"}).click();
     assert.equal(await page.locator("#signup-waiver").count(),0);
     await page.getByRole("button",{name:"Confirm sign-up"}).click();

@@ -48,7 +48,7 @@ function showTourStep(){
 
 function startTour(){
   const user = currentUser();
-  if (!user || ui.tour || ui.invite || Cloud.previewProfile) return;
+  if (!user || ui.tour || ui.invite || Cloud.pendingProfile) return;
   closeModal(false);
   ui.menu = false;
   const steps = TOUR_STEPS.filter(step => sectionOf(user,step.view));

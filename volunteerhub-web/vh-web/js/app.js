@@ -48,7 +48,7 @@ function render(){
     .filter(el => el.textContent && el.closest("form").id !== ui.justSubmitted)
     .map(el => [el.id,el.closest("form").id,el.textContent]);
   const revealed = [...document.querySelectorAll('.password-control input[type="text"]')].map(input => input.id);
-  if (ui.qrSigningIn && u && !Cloud.previewProfile){
+  if (ui.qrSigningIn && u && !Cloud.pendingProfile){
     ui.qrSigningIn = false;
     ui.eventRegistrationMode = "account";
     ui.authMode = "join";
@@ -66,8 +66,9 @@ function render(){
   if (u && !linkPage && !ui.qrSigningIn && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
   const pageTitle = $("#main h1"); if (pageTitle){ pageTitle.id = "page-title"; pageTitle.tabIndex = -1; }
   document.title = pageTitle ? `${pageTitle.textContent} | VolunteerHub` : "VolunteerHub";
-  const openingWorkspace = (DB.live || Cloud.previewProfile) && ui.renderKey?.startsWith("auth:") && !Cloud.loadPhase;
-  ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.previewProfile ? `${Cloud.previewProfile.id}:activity` : `auth:${ui.authMode}`;
+  ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.pendingProfile ? `verify:${Cloud.pendingProfile.id}` : `auth:${ui.authMode}`;
+  const enteringVerification = Cloud.pendingProfile && ui.renderKey !== previousViewKey;
+  const openingWorkspace = DB.live && /^(auth|verify):/.test(previousViewKey || "") && !Cloud.loadPhase;
   if (previousViewKey === ui.renderKey){
     const option = document.getElementById("csv-organizer-email");
     if (includeContact && option && option.dataset.scope === csvOption.dataset.scope) option.checked = true;
@@ -126,7 +127,7 @@ function render(){
   if (keepDisplayOpen) openDisplaySettings();
   syncPendingControls();
   announceReadStatus();
-  if (openingWorkspace && pageTitle && !keepDisplayOpen) pageTitle.focus({preventScroll:true});
+  if ((openingWorkspace || enteringVerification) && pageTitle && !keepDisplayOpen) pageTitle.focus({preventScroll:true});
   else if (fid){ const el = document.getElementById(fid); if (el){ el.focus(); try { if (sel) el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
   else if (hadAppFocus){
     const disclosure = focusDisclosureId && document.getElementById(focusDisclosureId);

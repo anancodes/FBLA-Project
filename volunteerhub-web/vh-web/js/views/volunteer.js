@@ -76,6 +76,7 @@ function vFind(u){
   const f = ui.find, q = f.q.trim().toLowerCase(), origin = searchOrigin();
   const missing = DB.live ? Sync.outstanding([...requiredFeeds("find"),"organizers"]) : [];
   let list = state.events.filter(e => canSignUpFor(e, u)).sort(byDate);
+  const hasOpenShifts = list.length > 0;
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
   if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.location, e.desc, eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
   if (origin){
@@ -96,7 +97,7 @@ function vFind(u){
   </form>
   ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
     ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
-    ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u),e.clubId ? `<span class="muted small">${esc(clubById(e.clubId)?.short || "")}</span>` : "")).join("")}</ul>` : `<p class="empty">No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.</p>`}</section>`
+    ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u),e.clubId ? `<span class="muted small">${esc(clubById(e.clubId)?.short || "")}</span>` : "")).join("")}</ul>` : `<p class="empty">${hasOpenShifts ? `No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.` : "No open shifts yet. Opportunities will appear here as organizers post them."}</p>`}</section>`
   } `;
 }
 

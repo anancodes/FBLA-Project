@@ -102,9 +102,10 @@ function eventForm(e){
 function rosterPerson(record){
   if (record.guestName) return {id:record.userId,name:record.guestName,email:record.guestEmail,phone:"",emergency:""};
   const user = userById(record.userId);
-  return !state.users.some(person => person.id === record.userId)
-    ? {...user,name:record.participantName || memberName(record.userId),email:record.participantEmail || ""}
-    : user;
+  // The public directory deliberately omits email. Contact comes from this authorized roster.
+  const known = state.users.some(person => person.id === record.userId);
+  return {...user, name:known ? user.name : record.participantName || memberName(record.userId),
+    email:record.participantEmail || user.email || ""};
 }
 
 function rosterContent(e){
@@ -115,6 +116,7 @@ function rosterContent(e){
     ui.csv = null;
     return title + shift + feedFeedback(missing,"this event’s roster",3,"roster");
   }
+  const more = Sync.pageControls(`rosters:${e.id}`);
   const roster = activeRegs(e.id).map(r => ({r, u:rosterPerson(r)})).sort((a,b) => a.u.name.localeCompare(b.u.name));
   const locked = e.date > TODAY;
   const present = roster.filter(x => x.r.status === "attended").length, absent = roster.filter(x => x.r.status === "no-show").length;
@@ -124,15 +126,15 @@ function rosterContent(e){
     ? clubMembers(e.clubId).map(m => ({id:m.userId, name:memberName(m.userId)}))
     : DB.isVerifiedCoordinator() ? state.users : [];
   const others = people.filter(p => p.id !== currentUser().id && !roster.some(x => x.u.id === p.id)).sort((a,b) => a.name.localeCompare(b.name));
-  ui.csv = {name:`roster-${e.date}-${e.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, build:() => toCSV([[e.title, fmtDate(e.date), timeRange(e), e.location], [], ["Volunteer","Phone","Email","Status","Hours","Signature"], ...roster.map(({r, u}) => [u.name, u.phone, u.email, r.status, r.status === "attended" ? r.hours : "", ""])])};
+  ui.csv = more ? null : {name:`roster-${e.date}-${e.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, build:() => toCSV([[e.title, fmtDate(e.date), timeRange(e), e.location], [], ["Volunteer","Phone","Email","Status","Hours","Signature"], ...roster.map(({r, u}) => [u.name, u.phone, u.email, r.status, r.status === "attended" ? r.hours : "", ""])])};
   return `${title}
   <div class="stack">
     ${shift}
     ${progressRegion(`attendance:${e.id}`,{showAfterDelay:true})}
-    <p class="report-recap"><strong>${roster.length} of ${esc(e.slots)} signed up</strong><span>${present} present</span><span>${absent} missed</span><span>${roster.length - present - absent} to check in</span></p>
+    ${more ? `<div class="row"><p role="status">Showing ${roster.length+wait.length} records. Load the rest before exporting or checking everyone in.</p>${more}</div>` : `<p class="report-recap"><strong>${roster.length} of ${esc(e.slots)} signed up</strong><span>${present} present</span><span>${absent} missed</span><span>${roster.length - present - absent} to check in</span></p>`}
     ${locked ? `<p class="formerr" style="background:var(--warn-soft);color:var(--warn)">Check-in opens on the day of the event (${fmtDate(e.date)}). </p>` : ""}
   </div>
-  <div class="spread"><h3>Attendance</h3><div class="row">${!locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${exportBar(e.id)}</div></div>
+  <div class="spread"><h3>Attendance</h3><div class="row">${!more && !locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${more ? "" : exportBar(e.id)}</div></div>
   <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
   ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${u.email ? emailLink(u.email) : esc(u.phone || "")}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
     <td>${statusPill(r.status)}</td>
@@ -141,9 +143,9 @@ function rosterContent(e){
       ? `<button class="btn sm" data-act="mark" data-v="attended" data-id="${esc(r.id)}">Check in</button><button class="btn danger sm" data-act="mark" data-v="no-show" data-id="${esc(r.id)}">No-show</button>`
       : `<button class="btn secondary sm" data-act="mark" data-v="registered" data-id="${esc(r.id)}">Undo</button>`}${r.status === "registered" ? removalButton(r) : ""}</div></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Nobody has signed up yet.</td></tr>`}
   </tbody></table></div>
-  ${wait.length ? `<section class="card"><h2>Waitlist (${wait.length})</h2><p class="muted small">If someone cancels, the first person in line gets the spot automatically. </p>
+  ${!more && wait.length ? `<section class="card"><h2>Waitlist (${wait.length})</h2><p class="muted small">If someone cancels, the first person in line gets the spot automatically. </p>
     ${wait.map(({r, u}, i) => `<div class="mini"><span class="datechip" style="padding:8px 0"><strong>${i + 1}</strong></span><div><h3>${esc(u.name)}</h3><p>${u.email ? emailLink(u.email) : esc(u.phone || "")}</p>${r.comments ? `<p class="muted small">${esc(r.comments)}</p>` : ""}</div>${removalButton(r)}</div>`).join("")}</section>` : ""}
-  ${locked || !others.length ? "" : `<section class="card no-print"><h2>Add a walk-in</h2><p class="muted small">Someone showed up without signing up? Add them here and they'll be marked present.</p>
+  ${more || locked || !others.length ? "" : `<section class="card no-print"><h2>Add a walk-in</h2><p class="muted small">Someone showed up without signing up? Add them here and they'll be marked present.</p>
     <form id="walkinForm" class="row" style="margin-top:12px" novalidate><select id="wi-user" name="user" aria-label="Volunteer to add as a walk-in" style="flex:1;min-width:min(200px,100%)"><option value="">Choose a volunteer…</option>${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join("")}</select><button class="btn" type="submit" aria-haspopup="dialog">Add walk-in</button></form></section>`}`;
 }
 

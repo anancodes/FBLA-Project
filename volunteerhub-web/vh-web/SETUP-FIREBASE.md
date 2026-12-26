@@ -12,6 +12,7 @@ Production uses [VolunteerHub on Vercel](https://fbla-project-zeta.vercel.app/) 
 
 | Vercel variable | Purpose |
 |---|---|
+| `NODE_OPTIONS` | `--experimental-require-module` enables the Firebase Admin dependency `jwks-rsa` to load `jose` in the Vercel Node 22 runtime. Preserve it when redeploying. |
 | `FIREBASE_PROJECT_ID` | `volunteerhub-12975` |
 | `FIREBASE_CLIENT_EMAIL` | Service account client email, server only |
 | `FIREBASE_PRIVATE_KEY` | Sensitive PEM from the same service account, literal or escaped line breaks |
@@ -36,7 +37,7 @@ The equivalent console workflow publishes `volunteerhub-web/vh-web/firestore.rul
 ## Production checks
 
 - Push reviewed changes to `main`. Confirm Vercel built the new commit with Node 22, a public App Check key, `public/` and the three API entry points. A changed environment variable requires a new deployment.
-- Confirm a request missing App Check is denied and an unauthorized maintenance request returns 401. Test the signup page, verification and an event link in a second browser. Watch for unverified traffic in App Check. Do not disable attestation to make a smoke test pass.
+- Confirm that `POST /api/ready` from the production origin without App Check returns 403, a signed browser preflight returns version 1, and unauthorized maintenance returns 401. If both routes fail before the handler starts with `ERR_REQUIRE_ESM`, verify `NODE_OPTIONS` is set in Production and redeploy. Test the signup page, verification and an event link in a second browser. Watch for unverified traffic in App Check. Do not disable attestation to make a smoke test pass.
 - Use the approved site administrator’s verified Auth UID to identify their existing `users/{uid}` profile before a project administrator assigns the Boolean `admin` field in Firestore. This grants site-wide access. Sign out and back in. Club owners and officers do not need this privilege.
 - In Settings enter a public organization name, ZIP, description and optional group email for CSV exports. A verified volunteer can create up to five active clubs. For private clubs share only the membership code. Only the owner can assign officers by an existing verified email, apart from site administration. Open clubs accept event participation without membership.
 - Review Firebase Usage, Google Cloud reCAPTCHA usage and Vercel Usage and notifications. Configure available usage alerts to reach the project owner. A quota can suspend service even when no charges are possible. Leave billing off for the competition. Keep the [offline fallback](../../README.md) available.

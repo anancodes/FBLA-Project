@@ -170,7 +170,7 @@ const Cloud = {
     this.signalAppCheck?.(true);
     this.auth = firebase.auth(); this.fs = firebase.firestore();
     // Long polling also works through school networks that buffer streaming responses.
-    if (!window.FIREBASE_EMULATOR && this.fs.settings) this.fs.settings({experimentalForceLongPolling:true});
+    if (!window.FIREBASE_EMULATOR && this.fs.settings) this.fs.settings({experimentalForceLongPolling:true,merge:true});
     if (window.FIREBASE_EMULATOR) window.FIREBASE_EMULATOR(this.auth, this.fs);   // used only for testing
     // Guests have no password, so their pass must survive closing the tab. Everyone else signs in per tab.
     let guest = false; try { guest = localStorage.getItem(GUEST_FLAG) === "1"; } catch(e){}
@@ -212,6 +212,9 @@ const Cloud = {
     this.startLoad("profile");
     const ref = this.fs.collection("users").doc(user.uid);
     if (this.verificationUser){
+      // Auth fires before the profile transaction during signup. Use its confirmed
+      // response and reserve the lookup for a returning or interrupted account.
+      if (this.creatingProfile) return;
       // Illustrative activity needs just the saved role. A short server request also works
       // on connections that delay Firestore's long-lived listener.
       ref.get({source:"server"}).then(snapshot => {
@@ -328,8 +331,7 @@ const Cloud = {
     if (coordLike) watch("sent",list.where("authorId","==",me.id),docs=>this.mergeAnnouncements("sent",docs));
     watch("notices", fs.collection("notices").where("userId", "==", me.id));
     watch("concerns", me.admin ? fs.collection("concerns") : fs.collection("concerns").where("userId", "==", me.id));
-    // Clubs: everyone sees the list. Verified coordinators see all memberships and logged hours;
-    // students see their own, plus everything for clubs they manage (see syncClubSubs).
+    // Memberships and hours are scoped to this account and the clubs it manages.
     watch("clubs", fs.collection("clubs"), docs => {
       this.data.clubs = docs;
       this.watchClubEvents();
@@ -467,7 +469,7 @@ const Cloud = {
     const clubId=ui.club ?? managedClubs(this.me)[0]?.id;
     const report=["members","hour-alerts"].includes(ui.view);
     const ids=new Set((report ? managed.filter(e=>e.clubId===clubId && e.date<=TODAY)
-      : ui.view==="events" ? managed.filter(e=>!ui.club || e.clubId===ui.club).slice(0,4) : []).map(e=>e.id));
+      : ui.view==="events" ? managed.filter(e=>(!ui.club || e.clubId===ui.club) && !Number.isInteger(e.registeredCount)).slice(0,4) : []).map(e=>e.id));
     if (ui.ciEvent && managed.some(e=>e.id===ui.ciEvent)) ids.add(ui.ciEvent);
     let removed=false;
     for (const id of this.rosters.keys()){

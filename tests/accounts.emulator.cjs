@@ -234,6 +234,9 @@ async function openClubSignUp(t,page){
   await phone.locator('#eventGuestForm [name=comments]').fill("Guest comment");
   await phone.locator('#eventGuestForm [type="submit"]').click();
   await phone.getByRole("heading",{name:"You’re signed up"}).waitFor();
+  await page.waitForFunction(()=>state.events.some(e=>e.title==="Garden planting" && e.registeredCount===1));
+  assert.equal(await page.evaluate(()=>state.regs.some(r=>r.guestEmail)),false,"An event count does not preload guest contacts");
+  await page.locator('.admin-events [data-act="goCheckin"]').click();
   await page.waitForFunction(email=>state.regs.some(r=>r.guestEmail===email && r.guestName==="Robin Park" && r.comments==="Guest comment"),account.email);
   const member = await connectedPage(t,link);
   await member.getByRole("link",{name:"Sign up with my VolunteerHub account"}).click();
@@ -251,7 +254,6 @@ async function openClubSignUp(t,page){
   await member.locator('#eventGuestForm [type="submit"]').click();
   await member.getByRole("heading",{name:"You’re signed up"}).waitFor();
   await page.waitForFunction(uid=>state.regs.some(r=>r.userId===uid && !r.guestEmail && r.comments==="Account comment"),account.uid);
-  await page.locator('.admin-events [data-act="goCheckin"]').click();
   await page.getByText("Robin Park",{exact:true}).first().waitFor();
   await page.getByText("Robin Member",{exact:true}).first().waitFor();
   await member.locator('[data-act="exitWorkspaceInvite"]').first().click();
@@ -261,6 +263,7 @@ async function openClubSignUp(t,page){
   await member.getByRole("heading",{name:"River Trail Club",exact:true}).waitFor();
   assert.deepEqual((await db.collection("memberships").where("userId","==",account.uid).get()).docs.map(doc=>doc.get("clubId")),[privateClubs[1]]);
   await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>!state.regs.some(r=>r.guestEmail) && !Cloud.rosters.size);
   assert.deepEqual(await page.evaluate(()=>Sync.history),[]);
   const memberships = await page.evaluate(()=>clubsOf(currentUser().id).map(club=>club.id).sort((a,b)=>a-b));
   assert.deepEqual(memberships,privateClubs.toSorted((a,b)=>a-b));

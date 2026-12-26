@@ -88,8 +88,12 @@ function openModal(html, {dismissOnBackdrop = true} = {}){
 }
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
-  const opener = modalOpener;
+  const opener = modalOpener, rosterId = ui.ciEvent;
   $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null; modalOpener = null; $("#app").inert = false;
+  if (rosterId && DB.live && Cloud.me && ui.view === "events"){
+    ui.csv = null;
+    Cloud.syncRosters(state.events);
+  }
   announceReadStatus();
   if (restore) queueMicrotask(() => { const target = replacementControl(opener,$("#app")) || $("#page-title") || $("#main"); if (target) target.focus(); });
 }
@@ -229,7 +233,7 @@ function trustBox(e){
   const updatedDay = e.updatedAt?.toDate ? iso(e.updatedAt.toDate()) : e.updatedAt;
   const updated = updatedDay && updatedDay !== e.postedAt ? ` · Updated ${fmtDate(updatedDay, {month:"short", day:"numeric"})}` : "";
   return p.verified
-    ? `<div class="trust ok"><b>${icon("shield")}Verified organizer</b><p>${esc(p.name)} is a verified coordinator for ${esc(p.org)} (verified ${fmtDate(p.verifiedAt, {month:"short", day:"numeric", year:"numeric"})}). Your hours from this event are recorded at check-in.</p><p class="small muted">Posted ${posted}${updated}</p></div>`
+    ? `<div class="trust ok"><b>${icon("shield")}Verified organizer</b><p>${esc(p.name)} is a verified coordinator for ${esc(p.org)}${p.verifiedAt ? ` (verified ${fmtDate(p.verifiedAt, {month:"short", day:"numeric", year:"numeric"})})` : ""}. Your hours from this event are recorded at check-in.</p><p class="small muted">Posted ${posted}${updated}</p></div>`
     : `<div class="trust warn"><b>${icon("alert")}This organizer isn't verified yet</b><p>${esc(p.name)}${p.org ? ` (${esc(p.org)})` : ""} hasn't been checked by VolunteerHub. Volunteer opportunities never ask you to pay, share bank details, or send ID numbers. Meet in public places, and tell a parent or guardian where you're going.</p><p class="small muted">Posted ${posted}${updated}</p></div>`;
 }
 
@@ -252,6 +256,13 @@ function printView(mode){
 }
 // Use the published organizer address only. Never export account or supervisor contacts as organizer addresses.
 function hoursExport(clubId){
+  const club = clubId ?? (ui.view === "members" ? ui.club : null);
+  const keys = club ? ["events",`clubEvents:${club}`,`clubHours:${club}`,`clubMembers:${club}`,
+    ...state.events.filter(e=>e.clubId===club).map(e=>`rosters:${e.id}`)] : ["regs","hourLogs","clubs"];
+  if (Sync.more(keys)){
+    ui.csv = null;
+    return '<p class="muted small" role="status">Load the remaining records below to export all hours.</p>';
+  }
   const action = clubId ? `data-act="clubCsvDownload" data-id="${esc(clubId)}"` : 'data-act="csvDownload"';
   return `<div class="row no-print hours-export">
     <label class="toggle-inline"><input type="checkbox" id="csv-organizer-email" data-scope="${esc(ui.club ?? "")}"> Include organizer email</label>

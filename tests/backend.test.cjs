@@ -51,3 +51,16 @@ test("directory backfill skips incomplete and mismatched profiles without copyin
   assert.equal(projection({id:"a",name:"Avery"},"b"),null);
   assert.equal(projection({id:"a",name:"Avery",email:{private:"value"}},"a").email,undefined);
 });
+
+test("production attestation is bound to this Firebase web app",async()=>{
+  const check=guard({origin:()=>"https://example.org",appId:"volunteerhub",local:false,
+    verify:async token=>({appId:token})});
+  const verify=async token=>{
+    const headers={origin:"https://example.org","X-Firebase-AppCheck":token};
+    const req={get:k=>headers[k],method:"POST",path:"/ready",rawBody:Buffer.from("{}"),body:{},ip:"127.0.0.1",is:()=>true};
+    const res={set(){},status(code){this.code=code;return this;},json(){}};
+    return await check(req,res) ? 200 : res.code;
+  };
+  assert.equal(await verify("different-app"),403);
+  assert.equal(await verify("volunteerhub"),200);
+});

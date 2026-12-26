@@ -58,3 +58,16 @@ test("monthly totals reconcile with approved entries",async t=>{
   await p.locator("[data-act=logout]").click();await helper.signIn(p,1);
   assert.equal(await p.locator('.rail [data-v="reports"]').count(),0);
 });
+
+test("a missing optional mailbox explains setup without offering a broken Connect button",async t=>{
+  const page=await helper.page(t);
+  await helper.signIn(page,1);
+  await page.evaluate(()=>{
+    DB.live=true;
+    GmailAlerts.request=async()=>({configured:false,connected:false});
+    handlers.nav("hour-alerts");
+  });
+  await page.getByText("Setup needed",{exact:true}).waitFor();
+  assert.equal(await page.locator("[data-act=gmailConnect]").count(),0);
+  assert.match(await page.locator(".mail-panel").textContent(),/preview alerts/);
+});

@@ -54,56 +54,73 @@ const Sync = {
       feed.clear();  // discard records when the server withdraws access
       Cloud.later();
     };
-    const list=typeof feed.reference.limit==="function";
-    const pageSize=100;
-    const reference=list?feed.reference.limit(pageSize):feed.reference;
-    feed.pages ||= [];
-    feed.stop = reference.onSnapshot({includeMetadataChanges:true}, snapshot => {
-      if (feed.attempt !== attempt) return;
-      // An empty cache snapshot cannot establish that the organization has no records.
-      if (snapshot.metadata.fromCache && feed.status !== "ready") return;
-      clearTimeout(feed.timer);
-      feed.status = "ready";
+    const list = typeof feed.reference.limit === "function";
+    const size = 100, pages = [];
+    feed.more = false;
+    feed.busy = false;
+    // Limit each live query, including pages explicitly requested by the user.
+    // If a cursor moves, drop the dependent pages instead of showing stale rows.
+    const discard = index => {
+      for (const page of pages.splice(index)){
+        clearTimeout(page.timer);
+        page.stop?.();
+      }
+      feed.busy = false;
+    };
+    feed.stop = () => discard(0);
+    const subscribe = after => {
+      const index = pages.length, page = {docs:[]};
+      pages.push(page);
+      const active = () => feed.attempt === attempt && pages[index] === page;
+      const failed = error => {
+        if (!active()) return;
+        discard(0);
+        fail(error);
+      };
+      if (index){
+        feed.busy = true;
+        page.timer = setTimeout(() => failed({code:"deadline-exceeded"}), LOAD_RECOVERY_DELAY);
+        Cloud.later();
+      }
       try {
-        if(!list) feed.receive(snapshot);
-        else {
-          feed.head=snapshot.docs;
-          const last=feed.head.at(-1);
-          if(feed.anchor!==last?.id){
-            feed.anchor=last?.id;
-            feed.pages=[];
-            feed.more=feed.head.length===pageSize;
-          }
-          feed.receive({docs:[...feed.head,...feed.pages]});
-        }
-      }
-      catch { fail({code:"data-loss"}); return; }
-      Cloud.later();
-    }, fail);
+        const ref = after ? feed.reference.startAfter(after) : feed.reference;
+        const query = list ? ref.limit(size) : ref;
+        page.stop = query.onSnapshot({includeMetadataChanges:true}, snapshot => {
+          if (!active() || snapshot.metadata.fromCache) return;
+          clearTimeout(feed.timer);
+          clearTimeout(page.timer);
+          feed.status = "ready";
+          try {
+            if (!list) feed.receive(snapshot);
+            else {
+              const docs = snapshot.docs;
+              if (page.docs.at(-1)?.id !== docs.at(-1)?.id || docs.length !== page.docs.length) discard(index+1);
+              page.docs = docs;
+              if (index === pages.length-1){
+                feed.busy = false;
+                feed.more = docs.length === size;
+              }
+              feed.receive({docs:pages.flatMap(p=>p.docs)});
+            }
+          } catch { failed({code:"data-loss"}); return; }
+          Cloud.later();
+        }, failed);
+      } catch (error){ failed(error); }
+    };
+    feed.next = () => subscribe(pages.at(-1).docs.at(-1));
+    subscribe();
   },
-  async next(key){
-    const feed=this.feeds.get(key);
-    if(!feed?.more || feed.busy) return;
-    const attempt=feed.attempt, anchor=feed.anchor;
-    feed.busy=true;
-    Cloud.later();
-    try{
-      const after=feed.pages.at(-1)||feed.head.at(-1);
-      const snapshot=await feed.reference.startAfter(after).limit(100).get({source:"server"});
-      if(feed.attempt!==attempt || anchor!==feed.anchor) return;
-      feed.pages.push(...snapshot.docs);
-      feed.more=snapshot.docs.length===100;
-      feed.receive({docs:[...feed.head,...feed.pages]});
-    }catch(err){
-      if(feed.attempt===attempt){
-        if(err.code==="permission-denied"){feed.pages=[]; feed.clear();}
-        toast(Cloud.friendly(err),"bad");
-      }
-    }finally{ feed.busy=false; Cloud.later(); }
+  next(key){
+    const feed = this.feeds.get(key);
+    if (feed?.status === "ready" && feed.more && !feed.busy) feed.next();
   },
-  pageControls(){
+  more(keys){
+    return DB.live && keys.some(key => this.feeds.get(key)?.more);
+  },
+  pageControls(onlyKey){
     if(!DB.live) return "";
-    const feeds=[...this.feeds.values()].filter(f=>f.status==="ready" && f.more);
+    const feeds=[...this.feeds.values()].filter(f=>f.status==="ready" && f.more &&
+      (onlyKey ? f.key===onlyKey : this.type(f.key)!=="rosters" || ["members","hour-alerts"].includes(ui.view)));
     return feeds.map(f=>`<button class="btn secondary sm" data-act="moreRecords" data-id="${esc(f.key)}" ${f.busy?"disabled":""}>${f.busy?"Loading":"Load more"} ${esc(feedLabels[this.type(f.key)]||"records")}</button>`).join("");
   },
   remove(key){

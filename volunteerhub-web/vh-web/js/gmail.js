@@ -65,11 +65,12 @@ const GmailAlerts = {
     const demo = !DB.live, busy = !demo && ["idle","busy"].includes(this.phase), failed = !demo && this.phase === "error";
     const connected = !demo && this.info?.connected;
     const inFlight = {connect:"Opening Gmail consent…",disconnect:"Disconnecting Gmail…",status:"Checking the Gmail connection…"};
-    const status = demo ? "Preview only" : busy ? "Pending" : failed ? "Unavailable" : connected ? "Connected" : "Disconnected";
+    const setup = !demo && !busy && !failed && this.info?.configured === false;
+    const status = setup ? "Setup needed" : demo ? "Preview only" : busy ? "Pending" : failed ? "Unavailable" : connected ? "Connected" : "Disconnected";
     const last = this.info?.last;
     const stamp = last?.at ? new Date(last.at).toLocaleString(undefined, {dateStyle:"medium",timeStyle:"short"}) : "";
     let action = "";
-    if (demo) action = "";
+    if (demo || setup) action = "";
     else if (failed) action = '<button class="btn secondary" data-act="gmailStatus">Retry connection</button>';
     else if (connected) action = (last?.error ? '<button class="btn" data-act="gmailConnect">Reconnect Gmail</button> ' : "") + '<button class="btn secondary" data-act="gmailDisconnectPrompt">Disconnect Gmail</button>';
     else action = '<button class="btn" data-act="gmailConnect"' + (busy ? " disabled" : "") + '>Connect Gmail</button>';
@@ -77,7 +78,8 @@ const GmailAlerts = {
       <div class="mail-heading"><span class="mail-symbol">${icon("mail")}</span><div><h2 id="gmail-heading">Gmail hour alerts</h2><span class="mail-status">${esc(status)}</span></div></div>
       <div class="mail-copy">
       ${busy && this.pending?.show ? `<p class="load-status load-inline" role="status">${inFlight[this.pending.action]}</p>` : ""}
-      <p>Every day at 9 a.m. Central, VolunteerHub checks clubs with alerts enabled. When a member falls behind, one email goes to the volunteer with a private copy to their club owner.</p>
+      ${setup ? '<p>Add the Gmail OAuth credentials to the Vercel project to enable email delivery. You can still preview alerts.</p>' :
+        '<p>With a connected mailbox, VolunteerHub checks progress once a day. Members who fall behind receive an email, with a private copy to their club owner.</p>'}
       ${demo ? '<p class="muted small">Connect an organization mailbox in the online workspace to send email.</p>' : ""}
       ${connected ? `<p><b>Sending account</b> ${esc(this.info.sender)}</p>` : ""}
       ${stamp ? `<p class="small"><b>Last check</b> ${esc(stamp)} · ${last.error ? esc(last.error) : `${last.checked} checked · ${last.sent} sent · ${last.review} need delivery review · ${last.missingRecipient} missing a verified recipient · ${last.failed} failed`}</p>` : ""}

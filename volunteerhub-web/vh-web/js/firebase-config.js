@@ -14,5 +14,5 @@ window.FIREBASE_CONFIG = {
 };
 
 // Required for Vercel API calls. Public reCAPTCHA Enterprise site key only.
-// Keep empty until an owner registers the website in Firebase App Check.
+// The Vercel build supplies the site key. Local and offline copies leave it empty.
 window.FIREBASE_APP_CHECK_SITE_KEY = "";

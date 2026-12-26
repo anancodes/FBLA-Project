@@ -637,3 +637,76 @@ test("preparing a QR link disables repeat requests and does not open a dialog on
   await page.evaluate(()=>receiveQR({code:"a".repeat(48)}));
   assert.equal(await page.locator("#modal .qr-code").count(),0);
 });
+
+test("large rosters require a complete live page before export and discard stale pages",async t=>{
+  const page=await livePage(t,{viewport:{width:390,height:844}});
+  await page.evaluate(initialRecords,"coordinator");
+  await page.evaluate(()=>{
+    window.paged = {listeners:[],stopped:[]};
+    const ref = after => ({
+      startAfter(doc){return ref(doc.id);},
+      limit(size){
+        return {onSnapshot(_,send){
+          paged.listeners.push({after,size,send});
+          return ()=>paged.stopped.push(after);
+        }};
+      }
+    });
+    const row=i=>({id:String(i),data:()=>({id:"r"+i,eventId:901,userId:"u"+i,participantName:"Student "+i,status:"registered",hours:0})});
+    paged.emit=(page,ids)=>paged.listeners[page].send({docs:ids.map(row),metadata:{fromCache:false}});
+    paged.first=Array.from({length:100},(_,i)=>i+1);
+    Sync.watch("rosters:901",ref(null),snap=>{
+      Cloud.rosters.set(901,snap.docs.map(d=>d.data()));
+      Cloud.apply();
+    },()=>{});
+    paged.emit(0,paged.first);
+    handlers.goCheckin(null,"901");
+  });
+  const dialog=page.getByRole("dialog");
+  assert.equal(await dialog.locator("[data-act=csvDownload]").count(),0);
+  await dialog.getByRole("button",{name:"Load more event rosters"}).click();
+  assert.deepEqual(await page.evaluate(()=>paged.listeners.map(({after,size})=>[after,size])),[[null,100],["100",100]]);
+  await page.evaluate(()=>paged.emit(1,[101]));
+  await page.clock.fastForward(250);
+  await dialog.locator("[data-act=csvDownload]").waitFor();
+  assert.ok(await page.evaluate(()=>ui.csv.build().includes("Student 101")));
+  await page.evaluate(()=>paged.emit(1,[102]));
+  await page.clock.fastForward(250);
+  assert.ok(await page.evaluate(()=>ui.csv.build().includes("Student 102") && !ui.csv.build().includes("Student 101")));
+  await page.evaluate(()=>{paged.emit(0,[0,...paged.first.slice(0,99)]);paged.emit(1,[103]);});
+  await page.clock.fastForward(250);
+  assert.deepEqual(await page.evaluate(()=>[paged.stopped,ui.csv]),[["100"],null]);
+  assert.equal(await dialog.getByText("Student 103").count(),0);
+  await dialog.getByRole("button",{name:"Load more event rosters"}).waitFor();
+});
+
+test("a verified directory entry can display event details without a private profile",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"volunteer");
+  const details=await page.evaluate(()=>{
+    const e=eventById(901);
+    firebaseMock.push("organizers",[{id:e.postedBy,name:"River Park",org:"Library",verified:true,organizer:true}]);
+    return trustBox(e);
+  });
+  assert.match(details,/Verified organizer/);
+  assert.doesNotMatch(details,/undefined|Invalid Date/);
+});
+
+test("signup uses the committed profile and does not race it with an empty Firestore read",async t=>{
+  const page=await livePage(t);
+  const result=await page.evaluate(async()=>{
+    firebaseMock.signedOut();
+    const actions=[];
+    Cloud.auth.createUserWithEmailAndPassword=async()=>{
+      firebaseMock.user("new-member",false);
+      return {user:Cloud.auth.currentUser};
+    };
+    Cloud.workspace=async(action,data)=>{
+      actions.push(action);
+      return action==="ready"?{version:1}:{...data,id:"new-member",email:"person@example.org"};
+    };
+    await Cloud.signup({email:"person@example.org",name:"Jordan River",skills:[],availability:[],phone:""},"Example8");
+    return {actions,reads:firebaseMock.singleReads,name:Cloud.previewProfile.name,creating:Cloud.creatingProfile};
+  });
+  assert.deepEqual(result,{actions:["ready","createProfile"],reads:0,name:"Jordan River",creating:false});
+});

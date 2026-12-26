@@ -85,7 +85,10 @@ async function gmail(req,res){
   try {
     const uid = await adminFromRequest(req);
     await consume(db,{ip:req.ip,uid,action:"gmail",data:{},secret});
-    if(!clientId || !clientSecret) return res.status(503).json({error:"Mailbox setup is incomplete."});
+    if(!clientId || !clientSecret){
+      if(path === "/status") return res.json({connected:false,configured:false});
+      return res.status(503).json({error:"Mailbox setup is incomplete."});
+    }
     if (path === "/connect") return res.json({url:await startConsent(uid)});
     if (path === "/status"){
       const [account, last] = await Promise.all([credentials.get(), lastCheck.get()]);

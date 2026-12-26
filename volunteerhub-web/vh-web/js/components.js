@@ -226,7 +226,8 @@ function eventFacts(e){
 // "Can I trust this?" box: who posted it, whether they're verified, and safety reminders.
 function trustBox(e){
   const p = posterOf(e), posted = fmtDate(e.postedAt, {month:"short", day:"numeric", year:"numeric"});
-  const updated = e.updatedAt && e.updatedAt !== e.postedAt ? ` · Updated ${fmtDate(e.updatedAt, {month:"short", day:"numeric"})}` : "";
+  const updatedDay = e.updatedAt?.toDate ? iso(e.updatedAt.toDate()) : e.updatedAt;
+  const updated = updatedDay && updatedDay !== e.postedAt ? ` · Updated ${fmtDate(updatedDay, {month:"short", day:"numeric"})}` : "";
   return p.verified
     ? `<div class="trust ok"><b>${icon("shield")}Verified organizer</b><p>${esc(p.name)} is a verified coordinator for ${esc(p.org)} (verified ${fmtDate(p.verifiedAt, {month:"short", day:"numeric", year:"numeric"})}). Your hours from this event are recorded at check-in.</p><p class="small muted">Posted ${posted}${updated}</p></div>`
     : `<div class="trust warn"><b>${icon("alert")}This organizer isn't verified yet</b><p>${esc(p.name)}${p.org ? ` (${esc(p.org)})` : ""} hasn't been checked by VolunteerHub. Volunteer opportunities never ask you to pay, share bank details, or send ID numbers. Meet in public places, and tell a parent or guardian where you're going.</p><p class="small muted">Posted ${posted}${updated}</p></div>`;

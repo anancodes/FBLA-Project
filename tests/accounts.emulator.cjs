@@ -19,13 +19,16 @@ test.after(helper.stop);
 
 async function connectedPage(t,invite){
   const page = await helper.page(t);
+  const errors = [];
+  page.on("console",msg=>{ if(msg.type()==="error") errors.push([msg.text().slice(0,180),new URL(msg.location().url || page.url()).pathname]); });
+  t.after(()=>assert.deepEqual(errors,[],"No console errors in the connected app"));
   const site = invite || page.url();
   await page.context().grantPermissions(["local-network-access"], {origin:site});
   await page.route(url => url.origin === new URL(site).origin && url.pathname === "/", route => route.fulfill({contentType:"text/html", body:html.replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:8875 http://127.0.0.1:9099 http://127.0.0.1:5001")}));
   await page.route("**/fixture-sdk/*", route => route.fulfill({path:path.join(sdk,path.basename(new URL(route.request().url()).pathname)),contentType:"application/javascript"}));
   await page.route("**/js/firebase-config.js", route => route.fulfill({contentType:"application/javascript",body:`
     window.FIREBASE_CONFIG = {projectId:"${project}",apiKey:"fixture-api-key",appId:"1:123:web:fixture",authDomain:"localhost"};
-    window.VOLUNTEERHUB_WORKSPACE_URL = "http://127.0.0.1:5001/demo-volunteerhub/us-central1/volunteerWorkspace";
+    window.VOLUNTEERHUB_WORKSPACE_URL = "http://127.0.0.1:5001/api";
     window.FIREBASE_SDK_BASE = "/fixture-sdk/";
     window.FIREBASE_EMULATOR = (auth, fs) => {
       auth.useEmulator("${authOrigin}", {disableWarnings:true});
@@ -64,6 +67,7 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     await page.locator('#signupForm button[type="submit"]').click();
     const heading = "Welcome to VolunteerHub";
     await page.getByRole("heading",{name:heading}).waitFor();
+    await page.waitForFunction(()=>!Cloud.creatingProfile && !!Cloud.previewProfile);
     const profile = await page.evaluate(async () => (await Cloud.fs.doc("users/" + Cloud.auth.currentUser.uid).get({source:"server"})).data());
     assert.equal(profile.name,"River Park");
     assert.equal(profile.waiverAt,undefined);
@@ -135,7 +139,7 @@ async function bookLiveShift(page,uid){
   const {doc,writeBatch} = require("firebase/firestore");
   const env = await initializeTestEnvironment({projectId:project,firestore:{host:"127.0.0.1",port:8875}});
   const date = await page.evaluate(() => ({today:TODAY, next:addDays(8)}));
-  const event = {id:701,postedBy:"fixture-organizer",postedAt:date.today,updatedAt:date.today,title:"Saturday pantry packing",
+  const event = {discoverable:true,id:701,postedBy:"fixture-organizer",postedAt:date.today,updatedAt:date.today,title:"Saturday pantry packing",
     category:"Food Pantry",date:date.next,start:"09:00",end:"10:00",location:"Pantry",slots:5,skills:[],desc:"Pack groceries for neighbors.",clubId:null};
   const fixtures = [["events/701",event],["organizers/fixture-organizer",{id:event.postedBy,name:"Pat Green",org:"Pantry",verified:true}],
     ["notices/visit",{id:"visit",userId:uid,text:"Your pantry team is ready.",at:new Date().toISOString(),read:false,clubId:null}]];
@@ -175,7 +179,7 @@ async function bookLiveShift(page,uid){
 
 // A separate phone context has no shared cookies, local sample data, or Firebase session.
 async function openClubSignUp(t,page){
-  const adminRequire = require("node:module").createRequire(require.resolve("../functions/package.json"));
+  const adminRequire = require("node:module").createRequire(require.resolve("../package.json"));
   const {initializeApp,deleteApp} = adminRequire("firebase-admin/app");
   const observer = initializeApp({projectId:project},"qr-test");
   t.after(()=>deleteApp(observer));
@@ -195,6 +199,9 @@ async function openClubSignUp(t,page){
     }
     return out;
   });
+  // The next UI flow takes place in a fresh rate window.
+  const counters=await db.collection("requestLimits").limit(300).get();
+  await Promise.all(counters.docs.map(row=>row.ref.update({minute:0})));
   const codes = await Promise.all(privateClubs.map(id=>db.doc("clubSecrets/"+id).get()));
   assert.notEqual(codes[0].get("code"),codes[1].get("code"));
   await page.locator('.rail a[data-v="manage"]').click();
@@ -224,9 +231,10 @@ async function openClubSignUp(t,page){
   await phone.getByRole("heading",{name:"Garden planting"}).waitFor();
   await phone.locator("#eg-name").fill("Robin Park");
   await phone.locator("#eg-email").fill(account.email);
+  await phone.locator('#eventGuestForm [name=comments]').fill("Guest comment");
   await phone.locator('#eventGuestForm [type="submit"]').click();
   await phone.getByRole("heading",{name:"You’re signed up"}).waitFor();
-  await page.waitForFunction(email=>state.regs.some(r=>r.guestEmail===email && r.guestName==="Robin Park"),account.email);
+  await page.waitForFunction(email=>state.regs.some(r=>r.guestEmail===email && r.guestName==="Robin Park" && r.comments==="Guest comment"),account.email);
   const member = await connectedPage(t,link);
   await member.getByRole("link",{name:"Sign up with my VolunteerHub account"}).click();
   await member.reload();
@@ -239,9 +247,10 @@ async function openClubSignUp(t,page){
   assert.equal(await member.locator("#eg-email").inputValue(),"");
   await member.getByRole("button",{name:"Sign up with my VolunteerHub account"}).click();
   await member.getByText(/Signing up as/).waitFor();
+  await member.locator('#eventGuestForm [name=comments]').fill("Account comment");
   await member.locator('#eventGuestForm [type="submit"]').click();
   await member.getByRole("heading",{name:"You’re signed up"}).waitFor();
-  await page.waitForFunction(uid=>state.regs.some(r=>r.userId===uid && !r.guestEmail),account.uid);
+  await page.waitForFunction(uid=>state.regs.some(r=>r.userId===uid && !r.guestEmail && r.comments==="Account comment"),account.uid);
   await page.locator('.admin-events [data-act="goCheckin"]').click();
   await page.getByText("Robin Park",{exact:true}).first().waitFor();
   await page.getByText("Robin Member",{exact:true}).first().waitFor();
@@ -255,4 +264,33 @@ async function openClubSignUp(t,page){
   assert.deepEqual(await page.evaluate(()=>Sync.history),[]);
   const memberships = await page.evaluate(()=>clubsOf(currentUser().id).map(club=>club.id).sort((a,b)=>a-b));
   assert.deepEqual(memberships,privateClubs.toSorted((a,b)=>a-b));
+
+  const club=privateClubs[1];
+  await member.locator('.rail a[data-v="shifts"]').click();
+  await member.locator('.subtabs a[data-v="shift-hours-'+club+'"]').click();
+  await member.waitForFunction(()=>ui.view.startsWith("shift-hours-"));
+  await page.locator('.rail a[data-v="news"]').click();
+  await page.locator('.subtabs a[data-v="updates"]').click();
+  await page.locator('[data-act=clubBroadcast][data-id="'+club+'"]').click();
+  await page.locator("#broadcast-body").fill("Please meet in the library.");
+  await page.locator("#clubBroadcastForm [type=submit]").click();
+  await page.locator("#confirm-action").click();
+  await page.locator("#clubBroadcastForm").waitFor({state:"hidden"});
+  await member.locator('.rail a[data-v=news]').click();
+  await member.getByText("Please meet in the library.",{exact:true}).first().waitFor();
+  await page.locator('.rail a[data-v=manage]').click();
+  await page.locator('.subtabs a[data-v=members]').click();
+  await page.locator('[data-act=pickClub][data-id="'+club+'"]').click();
+  const row=page.locator("tr").filter({hasText:"Robin Member"});
+  await row.locator("[data-act=clubCredit]").click();
+  await page.locator("#credit-hours").fill("2.25");
+  await page.locator("#credit-activity").fill("Sorted donations in the library.");
+  await page.locator("#clubCreditForm [type=submit]").click();
+  await page.locator("#confirm-action").click();
+  await member.waitForFunction(()=>state.hourLogs.some(r=>r.status==="approved" && r.hours===2.25));
+  await row.locator("[data-act=membershipConfirm]").click();
+  await page.locator("#confirm-action").click();
+  await member.waitForFunction(id=>!membershipOf(id,currentUser().id),club);
+  assert.equal((await db.doc("clubs/"+club).get()).get("totalHours"),2.25);
+  assert.deepEqual(await page.evaluate(()=>Sync.history),[]);
 }

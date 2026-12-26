@@ -2,6 +2,7 @@
 "use strict";
 
 function reach(a){
+  if (a.audience!=="all" && Number.isInteger(a.recipientCount)) return a.recipientCount;
   if (Array.isArray(a.recipientIds) && a.audience !== "all") return a.recipientIds.length;
   if (a.audience === "all") return state.users.length;
   return new Set([...activeRegs(+a.audience), ...waitlistFor(+a.audience)].map(r => r.userId)).size;
@@ -53,7 +54,7 @@ function volunteerInbox(u, clubUpdates = []){
   const seen = ui.newsSeen || readSet(u.id);
   const messages = announcementsFor(u).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
     .concat(clubUpdates.map(update => ({key:`club-${update.id}`, title:update.clubName,
-      body:update.body, at:update.at, sender:update.from, icon:"megaphone"})))
+      body:update.body, unread:update.read===false, at:update.at, sender:update.from, icon:"megaphone"})))
     .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:"Shift update", body:n.text, at:n.at,
       sender:"VolunteerHub", icon:"calendar", unread:!!ui.newNotices?.has(n.id)})))
     .sort((a,b) => b.at.localeCompare(a.at));
@@ -61,7 +62,7 @@ function volunteerInbox(u, clubUpdates = []){
 }
 
 function coordinatorInbox(u){
-  const messages = announcementsFor(u).map(a => {
+  const messages = announcementsFor(u).filter(a=>!DB.live || u.admin || a.authorId===u.id).map(a => {
     const total = reach(a);
     return {...announcementMessage(a), actions:`<div class="message-actions">
       <span>Reaches ${total} ${total === 1 ? "volunteer" : "volunteers"}</span>

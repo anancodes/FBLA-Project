@@ -1,6 +1,6 @@
 # VolunteerHub
 
-[Open VolunteerHub](https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/)
+[Open VolunteerHub](https://fbla-project-zeta.vercel.app/)
 
 A website that helps nonprofits recruit, organize, and manage volunteers, built for the FBLA Coding & Programming 2026–27 topic, *Serving the Community: Nonprofit Volunteer Management*.
 
@@ -14,17 +14,17 @@ For a one-time event booking, guests follow the organizer's event link or QR cod
 
 ## How to run
 
-From the repository root, run `python -m http.server 4173 --directory volunteerhub-web/vh-web` and open `http://localhost:4173`. The published app requires its configured Firebase service. The separately built offline workbook and its fictional credentials are documented in the [repository guide](../../README.md). [Firebase setup](SETUP-FIREBASE.md)
+From the repository root, run `python -m http.server 4173 --directory volunteerhub-web/vh-web` and open `http://localhost:4173`. Live sign-in needs the Vercel server, Firebase and the production App Check domain. The separately built offline workbook and its fictional credentials are documented in the [repository guide](../../README.md). [Firebase setup](SETUP-FIREBASE.md)
 
 ## Features
 
 **Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Schedule & Hours** has two tabs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
+**Schedule & Hours** has Schedule, My hours and shortcuts for your private clubs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
 
 **Clubs** is the member workspace. Join with a code, log outside service and see progress for each membership.
 
-**Admin** shows managed clubs and join codes. Each account can create four active clubs. Helping with another club does not use a slot. Event management groups upcoming and past events by club and opens rosters in a dialog. Members shows service totals and approvals. Managers cannot approve their own claims.
+**Admin** shows managed clubs and join codes. Each account can create five active clubs. Helping with another club does not use a slot. Event management groups upcoming and past events by club and opens rosters in a dialog. Members shows service totals and approvals. Managers cannot approve their own claims.
 
 **Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
 
@@ -46,8 +46,8 @@ Set a term goal in **Admin → My clubs**. Club managers configure and preview a
 | `js/geo.js` | ZIP lookup, ZIP validation, and distance math |
 | `js/data.js` | Constants and the sample (seed) data |
 | `js/firebase-config.js` | Public project identifiers for Firebase Authentication and Firestore |
-| `js/db.js` | The one place data changes; routes saves to the browser or to Firebase |
-| `js/cloud.js` | Live mode: Firebase accounts, the database, live updates, and offline support |
+| `js/db.js` | Local demo records and confirmed API changes |
+| `js/cloud.js` | Firebase Auth, scoped Firestore reads and authenticated Vercel writes |
 | `js/store.js` | App data, saving/loading with localStorage, waitlist logic, query helpers |
 | `js/validation.js` | Input validation and error display |
 | `js/components.js` | Reusable pieces: calendar, progress, dialogs, messages, CSV export and printing |
@@ -71,7 +71,7 @@ Set a term goal in **Admin → My clubs**. Club managers configure and preview a
 
 | File | What it does |
 |---|---|
-| `firestore.rules` | Database security rules (paste into Firebase) |
+| `firestore.rules` | Read-only client policy deployed alongside the root index definitions |
 | `SETUP-FIREBASE.md` | Step-by-step guide to turning on live mode |
 
 ## Credits

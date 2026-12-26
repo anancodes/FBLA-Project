@@ -169,11 +169,13 @@ function adminClubRow(c,u){
     <div class="row">
       <button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">${isOpenClub(c) ? "Volunteers" : "Members"}</button>
       ${c.archived ? "" : `<button class="btn secondary sm" data-act="clubEvents" data-id="${c.id}">Events</button>`}
+      ${DB.live && !c.archived && !owner ? `<button class="btn secondary sm" data-act="clubHistory" data-id="${c.id}" aria-haspopup="dialog">History</button>` : ""}
       ${owner ? `<details class="overflow-menu club-menu"><summary class="btn secondary sm">Club actions</summary><div class="overflow-panel">
         ${c.archived ? "" : `<button data-act="editClub" data-id="${c.id}">Edit club</button>
           ${isOpenClub(c) ? "" : `<button data-act="clubGoal" data-id="${c.id}">Set hour goal</button>
           <button data-act="rotateClubCode" data-id="${c.id}">New join code</button>`}
-          <button data-act="addOfficer" data-id="${c.id}">Add officer</button>`}
+          <button data-act="addOfficer" data-id="${c.id}">Add officer</button>
+          ${DB.live ? `<button data-act="clubHistory" data-id="${c.id}" aria-haspopup="dialog">Activity history</button>` : ""}`}
         ${c.createdBy === u.id || u.admin ? `<button data-act="archiveClub" data-id="${c.id}">${c.archived ? "Restore" : "Archive"} club</button>` : ""}
       </div></details>` : ""}
     </div></section>`;

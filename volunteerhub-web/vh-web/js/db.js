@@ -1,16 +1,5 @@
-/*
- * db.js
- * The one place where saved data changes. Every screen calls DB.add / DB.update /
- * DB.remove instead of editing `state` directly.
- *
- *   Demo mode: changes stay in this browser (localStorage), using sample data.
- *   Live mode: changes are also sent to the Firebase database (see cloud.js), and
- *              changes made on other people's devices flow back in automatically.
- *
- * Changes are applied to `state` right away so the screen updates instantly
- * ("optimistic update"). If the database refuses a change, Firebase sends the
- * real data back and the screen corrects itself.
- */
+/* Local demo changes stay in the browser. Live writes wait for the API,
+ * then merge confirmed updates with the read-only Firestore subscriptions. */
 "use strict";
 
 // Older profiles retain their organization approval through their original marker.
@@ -25,18 +14,18 @@ const DB = {
   },
   registrationId(eventId, userId){ return this.live ? `${eventId}_${userId}` : this.newId("regs"); },
   add(coll, obj){
+    if (this.live) throw new Error("Use a confirmed server action.");
     state[coll].push(obj);
-    if (this.live) Cloud.set(coll, obj);
     return obj;
   },
   update(coll, obj, fields){
+    if (this.live) throw new Error("Use a confirmed server action.");
     Object.assign(obj, fields);
-    if (this.live) Cloud.update(coll, obj.id, fields);
     return obj;
   },
   remove(coll, id){
+    if (this.live) throw new Error("Use a confirmed server action.");
     state[coll] = state[coll].filter(x => x.id !== id);
-    if (this.live) Cloud.remove(coll, id);
   },
   setOrg(org){
     state.org = org;

@@ -4,6 +4,8 @@ const {createHash, randomBytes} = require("node:crypto");
 const {FieldValue, Timestamp} = require("firebase-admin/firestore");
 const {getAuth} = require("firebase-admin/auth");
 
+const {schemas} = require("./schema");
+const {consume,meteredTransaction} = require("./limits");
 const {windowLimit} = require("./guard");
 const waitlistLimit = 50;
 const holdsSpot = new Set(["registered", "attended", "no-show"]);
@@ -17,7 +19,7 @@ const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const validId = id => Number.isSafeInteger(id) && id > 0;
 const validUid = id => typeof id === "string" && /^[\w-]{1,128}$/.test(id);
 const requireValue = (ok, message, status = 400) => {
-  if (!ok) throw Object.assign(new Error(message), {status});
+  if (!ok) throw Object.assign(new Error(message), {status,public:true});
 };
 const validDay = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v || "") &&
   Number.isFinite(Date.parse(v + "T00:00Z")) && new Date(v + "T00:00Z").toISOString().slice(0,10) === v;
@@ -34,7 +36,7 @@ function email(value, optional = false){
   return normalized;
 }
 
-function workspace(db){
+function workspace(db,{secret}={}){
   const limit = windowLimit();
   const doc = (collection,id) => db.collection(collection).doc(String(id));
   const query = (collection,key,value) => db.collection(collection).where(key,"==",value);
@@ -43,11 +45,11 @@ function workspace(db){
   const member = (id,uid,tx) => value(doc("memberships",id + "_" + uid),tx);
   const profile = (uid,tx) => value(doc("users",uid),tx);
   const orgManager = p => !!p && !p.guest && (p.admin || ((p.organizer || p.role === "coordinator") && p.verified));
-  const isManager = async (club,actor,tx) => !!club && !!actor && !actor.guest &&
+  const isManager = async (club,actor,tx) => !!club && !club.archived && !!actor && !actor.guest &&
     (actor.admin || club.createdBy === actor.id || (await member(club.id,actor.id,tx))?.role === "officer");
   const canManageOwnership = (club,actor) => !!club && !!actor && !actor.guest && (actor.admin || club.createdBy === actor.id);
   const managesEvent = async (event,actor,tx) => event.clubId
-    ? isManager(await value(doc("clubs",event.clubId),tx),actor,tx) : orgManager(actor);
+    ? isManager(await value(doc("clubs",event.clubId),tx),actor,tx) : orgManager(actor) && (actor.admin || event.postedBy === actor.id);
   const authenticated = actor => requireValue(actor, "Sign in to continue.", 401);
   const fullAccount = actor => {
     authenticated(actor);
@@ -58,25 +60,28 @@ function workspace(db){
     return doc("events",id);
   };
 
-  async function actorFor(req){
+  async function actorFor(req,action){
     const bearer = req.get("authorization");
     if (!bearer) return null;
     requireValue(/^Bearer \S+$/.test(bearer), "Sign in again to continue.", 401);
     let auth;
     try { auth = await getAuth().verifyIdToken(bearer.slice(7),true); }
     catch { requireValue(false, "Sign in again to continue.", 401); }
-    requireValue(auth.email_verified || auth.firebase?.sign_in_provider === "anonymous", "Verify your email to continue.", 403);
+    requireValue(action === "createProfile" && auth.email || auth.email_verified || auth.firebase?.sign_in_provider === "anonymous", "Verify your email to continue.", 403);
     requireValue(validUid(auth.uid),"Invalid account.",403);
     requireValue(limit(auth.uid,90),"Too many requests. Wait one minute and try again.",429);
+    if (action === "createProfile") return {id:auth.uid,verifiedEmail:email(auth.email),creating:true};
     const p = await profile(auth.uid);
     requireValue(p && p.id === auth.uid && (!auth.firebase || auth.firebase.sign_in_provider !== "anonymous" || p.guest === true), "Finish setting up your profile first.", 403);
-    return {...p, id:auth.uid, guest:auth.firebase?.sign_in_provider === "anonymous", verifiedEmail:auth.email || ""};
+    requireValue(!p.guest || action==="upgradeGuest" || action==="deleteCheck" || action==="deleteProfile","Verify your email first.",403);
+    return {...p, id:auth.uid,authTime:auth.auth_time, verifiedEmail:auth.email || ""};
   }
 
   async function activeClubCount(tx,uid){
     const count = (await tx.get(doc("clubQuotas",uid))).get("activeCount");
     if (Number.isInteger(count) && count >= 0) return count;
-    const owned = await tx.get(query("clubs","createdBy",uid));
+    const owned = await tx.get(query("clubs","createdBy",uid).limit(101));
+    requireValue(owned.size<=100,"Ask an administrator to reconcile this account.",409);
     return owned.docs.filter(club => !club.get("archived")).length;
   }
 
@@ -103,19 +108,19 @@ function workspace(db){
     const id = input.id;
     const lock = doc("clubQuotas",actor.id);
     const code = input.visibility === "private" ? short + "-" + randomBytes(6).toString("hex").toUpperCase() : null;
-    await db.runTransaction(async tx => {
+    await transact(actor,async tx => {
       const existing = await tx.get(doc("clubs",id));
       if (existing.exists){
         requireValue(existing.get("createdBy") === actor.id, "Try creating this club again.", 409);
         return;
       }
-      requireValue(!input.createdBy || input.createdBy === actor.id,"Invalid club owner.",403);
+
       const count = await activeClubCount(tx,actor.id);
-      requireValue(count < 4, "You can have up to four active clubs you created.", 409);
+      requireValue(count < 5, "You can have up to five active clubs you created.", 409);
       tx.set(lock,{activeCount:count+1,updatedAt:FieldValue.serverTimestamp()});
-      tx.create(doc("clubs",id),{id,name,about,short,contact,visibility:input.visibility,req,createdBy:actor.id});
+      tx.create(doc("clubs",id),{id,name,about,short,contact,visibility:input.visibility,req,createdBy:actor.id,createdAt:stamp(),memberCount:1,totalHours:0});
       tx.create(doc("memberships",id + "_" + actor.id),
-        {id:id + "_" + actor.id,clubId:id,userId:actor.id,role:"owner",name:actor.name,email:actor.email,joinedAt:day()});
+        {id:id + "_" + actor.id,clubId:id,userId:actor.id,role:"owner",name:actor.name,email:actor.email,joinedAt:day(),createdAt:stamp()});
       if (code){
         tx.create(doc("clubSecrets",id),{code});
         tx.create(doc("joinCodes",code),{clubId:id});
@@ -127,14 +132,15 @@ function workspace(db){
   async function archiveClub({clubId,archived}, actor){
     fullAccount(actor);
     requireValue(validId(clubId) && typeof archived === "boolean", "Choose a club.");
-    await db.runTransaction(async tx => {
+    await transact(actor,async tx => {
       const ref = doc("clubs",clubId), club = await value(ref,tx);
       requireValue(club && (club.createdBy === actor.id || actor.admin), "Only the club owner can archive or restore it.", 403);
       if (!!club.archived === archived) return;
       const count = await activeClubCount(tx,club.createdBy);
-      if (!archived) requireValue(count < 4, "Archive another club before restoring this one.", 409);
+      if (!archived) requireValue(count < 5, "Archive another club before restoring this one.", 409);
       tx.set(doc("clubQuotas",club.createdBy),{activeCount:Math.max(0,count+(archived ? -1 : 1)),updatedAt:FieldValue.serverTimestamp()});
-      tx.update(ref,{archived});
+      tx.update(ref,{archived,deletedAt:archived?stamp():FieldValue.delete(),updatedAt:stamp()});
+      audit(tx,actor,clubId,archived?"archiveClub":"restoreClub",clubId);
     });
     return {ok:true};
   }
@@ -149,7 +155,7 @@ function workspace(db){
       "Enter 0.25 to 24 hours in quarter-hour increments.");
     const description = text(activity,10,400,"Describe the service in 10 to 400 characters.",true);
     const ref = doc("hourLogs",id);
-    return db.runTransaction(async tx => {
+    return transact(actor,async tx => {
       const club = await value(doc("clubs",clubId),tx);
       requireValue(club && club.visibility !== "public" && !club.archived && await isManager(club,actor,tx), "Only active club managers can add hours.",403);
       const recipient = await member(clubId,userId,tx);
@@ -158,15 +164,17 @@ function workspace(db){
       if (previous){
         requireValue(previous.creditedBy === actor.id && previous.clubId === clubId && previous.userId === userId &&
           previous.hours === hours && previous.date === date && previous.activity === description, "This hour entry already exists.",409);
-        return previous;
+        return {ok:true};
       }
       const at = new Date().toISOString(), noticeId = "club-credit-" + id;
       const record = {id,clubId,userId,name:recipient.name,date,hours,place:club.name,activity:description,supervisor:actor.name,
         contact:club.contact || "",status:"approved",at,source:"coordinator",creditedBy:actor.id,reviewedBy:actor.name,reviewedAt:today};
-      tx.create(ref,record);
+      tx.create(ref,{...record,createdAt:stamp()});
+      tally(tx,clubId,userId,hours);
+      audit(tx,actor,clubId,"creditClubHours",id,hours);
       tx.create(doc("notices",noticeId),{id:noticeId,userId,clubId,read:false,at,
         text:`${club.name} added ${hours} approved hours for ${description}`.slice(0,1000)});
-      return record;
+      return {ok:true};
     });
   }
 
@@ -174,7 +182,7 @@ function workspace(db){
     fullAccount(actor);
     requireValue(validId(id) && ["approved","rejected"].includes(status),"Choose an hour entry and decision.");
     const reason = text(note,status === "rejected" ? 5 : 0,240,"Enter a reason from 5 to 240 characters.",true);
-    return db.runTransaction(async tx => {
+    return transact(actor,async tx => {
       const ref = doc("hourLogs",id), entry = await value(ref,tx);
       requireValue(entry && entry.userId !== actor.id,"Choose someone else’s hour entry.",403);
       const club = await value(doc("clubs",entry.clubId),tx);
@@ -183,7 +191,10 @@ function workspace(db){
         requireValue(entry.status === status && entry.reviewerId === actor.id && entry.note === reason,"This entry was already reviewed.",409);
         return {ok:true};
       }
-      tx.update(ref,{status,reviewerId:actor.id,reviewedBy:actor.name,reviewedAt:day(),note:reason});
+      requireValue(status!=="approved" || await member(club.id,entry.userId,tx),"This volunteer has left the club.",409);
+      if (status==="approved") tally(tx,club.id,entry.userId,entry.hours);
+      audit(tx,actor,club.id,"reviewHours",id,status==="approved"?entry.hours:0);
+      tx.update(ref,{status,updatedAt:stamp(),reviewerId:actor.id,reviewedBy:actor.name,reviewedAt:day(),note:reason});
       const key = "log-" + id + "-" + status;
       const message = club.name + (status === "approved" ? " approved " : " declined ") + entry.hours +
         " hours at " + entry.place + (reason ? ". " + reason : ".");
@@ -194,19 +205,21 @@ function workspace(db){
 
   async function createLink({eventId}, actor){
     fullAccount(actor);
-    const code = token(), ref = doc("workspaceLinks",hash(code));
-    return db.runTransaction(async tx => {
+    const nonce = token();
+    return transact(actor,async tx => {
       const event = await value(eventDoc(eventId),tx);
       requireValue(event && await managesEvent(event,actor,tx), "You can share events you manage.", 403);
       requireValue(!expiredEvent(event), "This event has ended.", 409);
       const club = event.clubId && await value(doc("clubs",event.clubId),tx);
       requireValue(!club?.archived, "Restore this club before sharing an event.", 409);
       const pointer = doc("eventLinks",eventId), existing = await value(pointer,tx);
-      const previous = existing && await value(doc("workspaceLinks",hash(existing.code)),tx);
+      const makeCode = seed => require("node:crypto").createHmac("sha256",secret).update("link:"+eventId+":"+seed).digest("hex").slice(0,48);
+      const code = makeCode(nonce), ref=doc("workspaceLinks",hash(code));
+      const previous = existing?.digest && await value(doc("workspaceLinks",existing.digest),tx);
       if (previous && !previous.revoked && previous.expiresAt.toMillis() > Date.now() &&
-          await managesEvent(event,await profile(previous.createdBy,tx),tx)) return {code:existing.code};
-      if (previous && !previous.revoked) tx.update(doc("workspaceLinks",hash(existing.code)),{revoked:true});
-      tx.set(pointer,{code});
+          await managesEvent(event,await profile(previous.createdBy,tx),tx) && hash(makeCode(existing.nonce))===existing.digest) return {code:makeCode(existing.nonce)};
+      if (previous && !previous.revoked) tx.update(doc("workspaceLinks",existing.digest),{revoked:true});
+      tx.set(pointer,{nonce,digest:hash(code)});
       tx.create(ref,{kind:"event",eventId,createdBy:actor.id,expiresAt:Timestamp.fromMillis(Date.now()+365*86400000)});
       return {code};
     });
@@ -227,17 +240,20 @@ function workspace(db){
       if (error.code !== "auth/user-not-found") throw error;
       requireValue(false,missing,404);
     }
-    return db.runTransaction(async tx => {
+    return transact(actor,async tx => {
       const latest = await value(clubRef,tx);
       requireValue(latest && !latest.archived && canManageOwnership(latest,actor), "Only the club owner can add officers.",403);
       const user = await profile(account.uid,tx);
-      requireValue(user && !user.guest && !account.disabled && user.email?.toLowerCase() === addressToAdd,missing,404);
+      requireValue(user && !user.guest && !account.disabled && account.emailVerified && user.email?.toLowerCase() === addressToAdd,missing,404);
       requireValue(latest.createdBy !== account.uid,"This account already owns the club.",409);
       const id = clubId + "_" + account.uid;
       const existing = await member(clubId,account.uid,tx);
+      requireValue(existing || latest.memberCount<240,"The club has reached its member limit.",409);
       if (existing?.role !== "officer") tx.set(doc("memberships",id),{
-        id,clubId,userId:account.uid,role:"officer",name:user.name,email:user.email,joinedAt:existing?.joinedAt || day()
+        id,clubId,userId:account.uid,role:"officer",name:user.name,email:user.email,unread:existing?.unread||0,joinedAt:existing?.joinedAt || day(),createdAt:existing?.createdAt || stamp()
       });
+      if (!existing) tx.update(clubRef,{memberCount:FieldValue.increment(1)});
+      if (existing?.role !== "officer") audit(tx,actor,clubId,"addOfficer",id);
       return {name:user.name};
     });
   }
@@ -253,33 +269,23 @@ function workspace(db){
     fullAccount(actor);
     requireValue(typeof code === "string" && /^[0-9a-f]{48}$/.test(code), "This link is incomplete.");
     const ref = doc("workspaceLinks",hash(code));
-    const link = await value(ref);
-    const event = link?.kind === "event" && await value(eventDoc(link.eventId));
-    requireValue(link?.createdBy === actor.id || event && await managesEvent(event,actor) || actor.admin && link, "You can revoke links you created.", 403);
-    await ref.update({revoked:true});
-    return {ok:true};
+    return transact(actor,async tx=>{
+      const link = await value(ref,tx);
+      const event = link?.kind === "event" && await value(eventDoc(link.eventId),tx);
+      requireValue(event && await managesEvent(event,actor,tx),"Only active event organizers can revoke a link.",403);
+      tx.update(ref,{revoked:true});
+      return {ok:true};
+    });
   }
 
-  async function linkedEvent(input, tx){
-    const {code, legacyEventId, legacyKind} = input;
-    requireValue(typeof code === "string" && (!legacyKind || validId(legacyEventId)), "Invalid event link.",404);
-    let link;
-    if (legacyKind === "club" && /^[A-Z0-9]{2,6}-([A-Z0-9]{6}|[A-Z0-9]{12})$/.test(code)){
-      const old = await value(doc("joinCodes",code),tx);
-      const secret = old && await value(doc("clubSecrets",old.clubId),tx);
-      if (secret?.code === code) link = {eventId:legacyEventId,clubId:old.clubId};
-    } else if (legacyKind === "organization" && /^[A-Z0-9]{12}$/.test(code)){
-      const old = await value(doc("invites",code),tx);
-      if (old?.active) link = {eventId:legacyEventId,createdBy:old.createdBy};
-    } else link = await readLink(input,"event",tx);
+  async function linkedEvent(input,tx){
+    const link = await readLink(input,"event",tx);
     requireValue(link && validId(link.eventId), "This event link has expired or was turned off.",404);
     const event = await value(eventDoc(link.eventId),tx);
     const club = event?.clubId && await value(doc("clubs",event.clubId),tx);
     requireValue(event && !expiredEvent(event) && !club?.archived, "This event is no longer accepting sign-ups.", 404);
     requireValue(!event.clubId || club, "This club is unavailable.",404);
-    requireValue(legacyKind !== "club" || club?.visibility !== "public", "This code is no longer available.",404);
-    requireValue(legacyKind !== "organization" || !event.clubId, "This link is for organization events.",404);
-    const valid = link.clubId ? event.clubId === link.clubId : await managesEvent(event,await profile(link.createdBy,tx),tx);
+    const valid = await managesEvent(event,await profile(link.createdBy,tx),tx);
     requireValue(valid, "This invitation is unavailable.", 404);
     return event;
   }
@@ -287,12 +293,12 @@ function workspace(db){
   async function eventPreview(input){
     const event = await linkedEvent(input);
     const {id,title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge} = event;
-    return {event:{id,title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge}};
+    return {event:{title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge}};
   }
 
   // Only active rows count. A cancelled registration history must not amplify every request.
   const roster = async (tx,id) => list(await tx.get(query("regs","eventId",id)
-    .where("status","in",[...holdsSpot,"waitlist"])));
+    .where("status","in",[...holdsSpot,"waitlist"]).limit(250)));
   // Find overlapping events once per transaction, regardless of the number of candidates.
   // Scope this read to the event day so a member's entire history isn't retrieved.
   function conflictCheck(tx,event){
@@ -348,11 +354,12 @@ function workspace(db){
   async function register(input,actor){
     const viaLink = typeof input.code === "string", guest = !actor;
     if (guest) requireValue(viaLink, "Use an event link to sign up as a guest.", 403);
-    else authenticated(actor);
+    else { authenticated(actor); requireValue(!input.name && !input.email,"Use the signed-in account for this booking."); }
     const comments = text(input.comments,0,500,"Use 500 characters or fewer for comments.",true);
+    requireValue(!guest || (input.name && input.email),"Enter a name and email address.");
     const guestEmail = guest ? email(input.email) : "";
     const guestName = guest ? text(input.name,2,80,"Enter your full name.") : "";
-    return db.runTransaction(async tx => {
+    return transact(actor,async tx => {
       const event = viaLink ? await linkedEvent(input,tx) : await value(eventDoc(input.eventId),tx);
       requireValue(event && !expiredEvent(event), "This event is no longer accepting sign-ups.", 404);
       const club = event.clubId && await value(doc("clubs",event.clubId),tx);
@@ -363,34 +370,38 @@ function workspace(db){
       const uid = guest ? "guest_" + hash(event.id + ":" + guestEmail).slice(0,32) : actor.id;
       const lock = !guest && doc("bookingLocks",uid);
       if (lock) await tx.get(lock);
-      const records = await roster(tx,event.id);
-      const existing = records.find(r => r.userId === uid && r.status !== "cancelled");
+      const cached = Number.isInteger(event.registeredCount) && Number.isInteger(event.waitlistCount);
+      const prior = await value(doc("regs",event.id+"_"+uid),tx);
+      const records = !cached || event.waitlistCount && event.registeredCount<event.slots || prior?.status==="waitlist" ? await roster(tx,event.id) : null;
+      const existing = prior?.status!=="cancelled" && prior;
       if (existing){
         requireValue(existing.status === "registered" || existing.status === "waitlist", "You already have a record for this event.",409);
-        return {status:existing.status, position:existing.status === "waitlist" ? waiters(records).indexOf(existing)+1 : 0};
+        return {status:existing.status, position:existing.status === "waitlist" ? waiters(records).findIndex(r=>r.id===existing.id)+1 : 0};
       }
-      requireValue(occupied(records) < event.slots || waiters(records).length < waitlistLimit,
+      const used = records ? occupied(records) : event.registeredCount;
+      const waiting = records ? waiters(records).length : event.waitlistCount;
+      requireValue(used < event.slots || waiting < waitlistLimit,
         "This shift and its waitlist are full.",409);
       const conflict = conflictCheck(tx,event);
       if (!guest) requireValue(!await conflict(uid), "This event overlaps another sign-up on your schedule.", 409);
-      const promoted = await promote(tx,event,records,conflict);
-      const count = occupied(records) + promoted.length;
+      const promoted = records ? await promote(tx,event,records,conflict) : [];
+      const count = used + promoted.length;
       const status = count < event.slots ? "registered" : "waitlist";
       const id = event.id + "_" + uid;
       tx.set(doc("regs",id),{id,userId:uid,eventId:event.id,status,hours:0,comments,linked:viaLink,
         ...(guest ? {guestName,guestEmail} : {participantName:actor.name,participantEmail:actor.email}),
         createdAt:FieldValue.serverTimestamp()});
-      tx.update(eventDoc(event.id),{registeredCount:count + Number(status === "registered")});
+      tx.update(eventDoc(event.id),{registeredCount:count + Number(status === "registered"),waitlistCount:waiting-promoted.length+Number(status==="waitlist"),version:(event.version||0)+1});
       if (lock) tx.set(lock,{updatedAt:FieldValue.serverTimestamp()});
       applyPromotions(tx,event,promoted);
-      return {status,position:status === "waitlist" ? waiters(records).length - promoted.length + 1 : 0};
+      return {status,position:status === "waitlist" ? waiting - promoted.length + 1 : 0};
     });
   }
 
   async function walkIn({eventId,userId,hours}, actor){
     fullAccount(actor);
     requireValue(validUid(userId) && userId !== actor.id,"Choose another volunteer.",403);
-    return db.runTransaction(async tx => {
+    return transact(actor,async tx => {
       const event = await value(eventDoc(eventId),tx);
       requireValue(event && await managesEvent(event,actor,tx),"This roster is unavailable.",403);
       const toMinutes = time => Number(time.slice(0,2))*60 + Number(time.slice(3));
@@ -412,7 +423,9 @@ function workspace(db){
       const id = eventId + "_" + userId;
       tx.set(doc("regs",id),{id,userId,eventId,status:"attended",hours:earned,
         participantName:user.name,participantEmail:user.email || "",createdAt:FieldValue.serverTimestamp()});
-      tx.update(eventDoc(eventId),{registeredCount:count+1});
+      tx.update(eventDoc(eventId),{registeredCount:count+1,waitlistCount:waiters(records).length-Number(!!existing),version:(event.version||0)+1});
+      tally(tx,event.clubId,userId,earned);
+      audit(tx,actor,event.clubId,"walkIn",id,earned);
       return {ok:true};
     });
   }
@@ -422,7 +435,7 @@ function workspace(db){
     const removing = userId !== undefined;
     const uid = removing ? userId : actor.id;
     requireValue(validUid(uid),"Choose a volunteer.");
-    return db.runTransaction(async tx => {
+    return transact(actor,async tx => {
       const event = await value(eventDoc(eventId),tx);
       if (removing){
         fullAccount(actor);
@@ -437,22 +450,10 @@ function workspace(db){
       const promoted = await promote(tx,event,remaining);
       tx.update(current.ref,{status:"cancelled"});
       tx.set(lock,{updatedAt:FieldValue.serverTimestamp()});
-      tx.update(eventDoc(eventId),{registeredCount:occupied(remaining)+promoted.length});
+      tx.update(eventDoc(eventId),{registeredCount:occupied(remaining)+promoted.length,waitlistCount:waiters(remaining).length-promoted.length,version:(event.version||0)+1});
+      if (removing) audit(tx,actor,event.clubId,"removeRegistrant",current.id);
       applyPromotions(tx,event,promoted);
       return {ok:true};
-    });
-  }
-
-  async function reconcile(eventId){
-    if (!validId(eventId)) return;
-    await db.runTransaction(async tx => {
-      const ref = eventDoc(eventId), event = await value(ref,tx);
-      if (!event) return;
-      const records = await roster(tx,eventId);
-      const promoted = await promote(tx,event,records);
-      const count = occupied(records) + promoted.length;
-      if (count !== event.registeredCount) tx.update(ref,{registeredCount:count});
-      applyPromotions(tx,event,promoted);
     });
   }
 
@@ -461,33 +462,52 @@ function workspace(db){
     requireValue(Array.isArray(eventIds) && eventIds.length <= 50 && eventIds.every(validId), "Invalid waitlist request.");
     const requested = new Set(eventIds);
     if (!requested.size) return {};
-    const ids = [], input = [...requested];
-    for (let i=0;i<input.length;i+=30){
-      const mine = await query("regs","userId",actor.id).where("status","==","waitlist")
-        .where("eventId","in",input.slice(i,i+30)).select("eventId").get();
-      ids.push(...mine.docs.map(r=>r.get("eventId")));
-    }
-    return Object.fromEntries(await Promise.all(ids.map(async id => {
-      const records = list(await query("regs","eventId",id).where("status","==","waitlist")
-        .select("createdAt","userId","id","status").get());
-      return [id,waiters(records).findIndex(record => record.userId === actor.id)+1];
-    })));
+    const input=[...requested];
+    return transact(actor,async tx=>{
+      const positions={};
+      for(let i=0;i<input.length;i+=30){
+        const mine=await tx.get(query("regs","userId",actor.id).where("status","==","waitlist")
+          .where("eventId","in",input.slice(i,i+30)).select("eventId").limit(30));
+        const ids=mine.docs.map(r=>r.get("eventId"));
+        if(!ids.length) continue;
+        const records=new Map(ids.map(id=>[id,[]]));
+        const waiting=query("regs","status","waitlist").where("eventId","in",ids)
+          .select("eventId","createdAt","userId","id","status");
+        let anchor;
+        for(let count=0;count<ids.length*waitlistLimit;count+=100){
+          const page=await tx.get((anchor?waiting.startAfter(anchor):waiting).limit(100));
+          for(const row of page.docs) records.get(row.get("eventId")).push(row.data());
+          if(page.size<100) break;
+          anchor=page.docs.at(-1);
+        }
+        for(const [id,rows] of records) positions[id]=waiters(rows).findIndex(r=>r.userId===actor.id)+1;
+      }
+      return positions;
+    });
   }
+
   async function myEvents({eventIds},actor){
     authenticated(actor);
-    requireValue(Array.isArray(eventIds) && eventIds.length <= 50 && eventIds.every(validId), "Invalid bookings request.");
-    const ids = [...new Set(eventIds)], found = [];
-    for (let i=0;i<ids.length;i+=30){
-      const records = list(await query("regs","userId",actor.id).where("eventId","in",ids.slice(i,i+30)).get());
-      for (const r of records) if (r.status !== "cancelled") found.push(r.eventId);
-    }
-    return (await Promise.all([...new Set(found)].map(id=>value(eventDoc(id))))).filter(Boolean);
+    const ids=[...new Set(eventIds)];
+    return transact(actor,async tx=>{
+      const found=[];
+      for(let i=0;i<ids.length;i+=30){
+        const records=await tx.get(query("regs","userId",actor.id).where("eventId","in",ids.slice(i,i+30)).limit(30));
+        for(const r of records.docs) if(r.get("status")!=="cancelled") found.push(r.get("eventId"));
+      }
+      if(!found.length) return [];
+      const events=await tx.getAll(...[...new Set(found)].map(eventDoc));
+      return events.filter(d=>d.exists).map(d=>{
+        const {signature,createdAt,updatedAt,...data}=d.data();
+        return data;
+      });
+    });
   }
 
   async function deleteEvent({eventId}, actor){
     fullAccount(actor);
     const ref = eventDoc(eventId), deletion = doc("eventDeletions",eventId);
-    await db.runTransaction(async tx=>{
+    await transact(actor,async tx=>{
       const event = await value(ref,tx);
       if (!event){
         const previous = await value(deletion,tx);
@@ -496,71 +516,69 @@ function workspace(db){
       }
       requireValue(await managesEvent(event,actor,tx), "You can only delete events you manage.",403);
       requireValue(!expiredEvent(event), "Past events cannot be deleted.",409);
-      tx.create(deletion,{title:event.title,date:event.date,clubId:event.clubId || null,removedBy:actor.id,upcoming:event.date>=day(),at:new Date().toISOString()});
+      const rows=await roster(tx,eventId);
+      requireValue(!rows.some(r=>r.status==="attended"),"An attended shift cannot be deleted.",409);
+      const at=new Date().toISOString();
+      // Keep cancelled seats on the tombstone. Even a full 200 + 50 waitlist
+      // fits because guests have no inbox and notices are limited to 200 seats.
+      tx.create(deletion,{event,removedBy:actor.id,deletedAt:stamp()});
+      for (const r of rows) {
+        tx.update(r.ref,{status:"cancelled",deletedAt:stamp()});
+        if (r.guestEmail || r.status==="waitlist") continue;
+        const id="cancelled-"+r.id;
+        tx.set(doc("notices",id),{id,userId:r.userId,clubId:event.clubId||null,read:false,at,
+          text:`The organizer cancelled ${event.title} on ${event.date}.`});
+      }
+      audit(tx,actor,event.clubId,"deleteEvent",eventId);
       tx.delete(ref);
     });
     return {ok:true};
   }
-  function eventNotice(record,event,id,message,at){
-    return {id,userId:record.userId,text:message,at,read:false,clubId:event.clubId || null};
-  }
-  async function cleanEvent(eventId,deletion){
-    const [registrations,announcements] = await Promise.all([
-      query("regs","eventId",eventId).get(),query("announcements","audience",String(eventId)).get()
-    ]);
-    for (let i=0;i<registrations.size;i+=200){
-      const batch = db.batch();
-      for (const snapshot of registrations.docs.slice(i,i+200)){
-        const r = snapshot.data(), noticeId = "cancelled-" + r.id;
-        if (deletion.upcoming && !r.guestEmail && (holdsSpot.has(r.status) || r.status==="waitlist")){
-          batch.set(doc("notices",noticeId),
-            eventNotice(r,deletion,noticeId,`The organizer cancelled ${deletion.title} on ${deletion.date}.`,deletion.at));
-        }
-        batch.delete(snapshot.ref);
+  function transact(actor,fn,options){
+    return meteredTransaction(db,async tx=>{
+      if(actor && !actor.creating){
+        const current=await profile(actor.id,tx);
+        requireValue(current && ["id","admin","organizer","role","verified","guest","email","name"].every(k=>current[k]===actor[k]),
+          "Your account changed. Refresh and try again.",403);
       }
-      await batch.commit();
-    }
-    for (let i=0;i<announcements.size;i+=400){
-      const batch = db.batch();
-      for (const snapshot of announcements.docs.slice(i,i+400)) batch.delete(snapshot.ref);
-      await batch.commit();
-    }
+      return fn(tx);
+    },options);
   }
-  async function notifyEventChanges(event,eventVersion){
-    const current = await value(eventDoc(event.id));
-    if (!current || ["date","start","end","location","zip"].some(k => current[k] !== event[k])) return;
-    const at = new Date().toISOString(), registrations = await query("regs","eventId",event.id)
-      .where("status","in",["registered","waitlist"]).get();
-    const recipients = list(registrations).filter(r => !r.guestEmail && ["registered","waitlist"].includes(r.status));
-    const writer = db.bulkWriter();
-    const notices = recipients.map(r => {
-      const id = "updated-" + hash(eventVersion + ":" + r.id).slice(0,32);
-      const message = `${event.title} changed. It now takes place on ${event.date} from ${event.start} to ${event.end} at ${event.location}.`;
-      return writer.create(doc("notices",id),eventNotice(r,event,id,message,at)).catch(error => {
-        if (error.code !== 6) throw error;
-      });
-    });
-    await Promise.all([...notices,writer.close()]);
+  const stamp=()=>FieldValue.serverTimestamp();
+  function audit(tx,actor,clubId,action,subject,hours=0){
+    tx.create(db.collection("audit").doc(),{actor:actor.id,actorName:actor.name,clubId:clubId||null,action,subject:String(subject),hours,createdAt:stamp()});
+  }
+  function tally(tx,clubId,uid,delta){
+    if(!clubId || !delta) return;
+    tx.update(doc("clubs",clubId),{totalHours:FieldValue.increment(delta)});
+    if(!uid.startsWith("guest_")) tx.set(doc("clubTotals",clubId+"_"+uid),
+      {clubId,userId:uid,hours:FieldValue.increment(delta),updatedAt:stamp()},{merge:true});
   }
 
+  const context={secret,db,doc,query,list,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile,
+    transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash};
   const {discussionActions} = require("./workspace-discussions");
   const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
-    ...discussionActions({db,doc,query,list,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile})};
-  return {reconcile,cleanEvent,notifyEventChanges, async request(req,res){
+    ...discussionActions(context),...require("./records")(context)};
+  return {async request(req,res){
     res.set("Cache-Control","no-store");
     try {
       requireValue(req.method === "POST","Use POST for this request.",405);
       const action = req.path.replace(/^\/+|\/+$/g,"");
       requireValue(Object.hasOwn(operations,action),"Unknown action.",404);
-      requireValue(req.body && typeof req.body === "object" && !Array.isArray(req.body),"Invalid request.");
-      const actor = ["eventPreview","ready"].includes(action) ? null : await actorFor(req);
-      if (actor && ["register","positions","myEvents","clubAnnouncementList","addOfficer","postClubAnnouncement","postAnnouncement"].includes(action)){
-        requireValue(limit(action+":"+actor.id,20),"Too many requests. Wait one minute and try again.",429);
+      const parsed = schemas[action].safeParse(req.body);
+      if (!parsed.success){
+        const field=parsed.error.issues[0]?.path?.filter(p=>/^[a-zA-Z]+$/.test(p)).join(" ");
+        requireValue(false,field?"Check the "+field+" field and try again.":"Check the fields and try again.");
       }
-      res.json(await operations[action](req.body,actor));
+      const actor = ["eventPreview","ready"].includes(action) ? null : await actorFor(req,action);
+      if (!["eventPreview","ready","register"].includes(action)) authenticated(actor);
+      await consume(db,{ip:req.ip,uid:actor?.id,action,data:parsed.data,secret});
+      res.json(await operations[action](parsed.data,actor));
     } catch (err){
       if (!err.status) console.error("VolunteerHub workspace request failed",err.code || err.name);
-      res.status(err.status || 503).json({error:err.status ? err.message : "VolunteerHub could not complete that request. Try again."});
+      if(err.status===429 && !err.daily) res.set("Retry-After","60");
+      res.status(err.public ? err.status : 503).json({error:err.public ? err.message : "VolunteerHub could not complete that request. Try again."});
     }
   }};
 }

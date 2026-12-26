@@ -17,7 +17,7 @@ function windowLimit(maxKeys = 2048, now = Date.now){
   };
 }
 
-function guard({local, origin, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
+function guard({local, origin, appId, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
   return async (req,res) => {
     res.set({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"});
     const deny = (status,error) => { res.status(status).json({error}); return false; };
@@ -45,7 +45,7 @@ function guard({local, origin, verify = token => getAppCheck().verifyToken(token
     }
     const token = req.get("X-Firebase-AppCheck");
     if (token && token.length <= 4096) {
-      try { await verify(token); return true; } catch { /* do not log tokens or SDK error details */ }
+      try { const verified=await verify(token); if (!appId || verified.appId===appId) return true; } catch { /* do not log tokens or SDK error details */ }
     }
     return deny(403,"Couldn’t verify this browser. Refresh VolunteerHub and try again.");
   };

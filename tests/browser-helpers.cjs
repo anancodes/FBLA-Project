@@ -29,7 +29,7 @@ exports.start = async () => {
         }
         res.setHeader('Content-Length',data.length);
       }
-      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mp4':'video/mp4','.webp':'image/webp','.woff2':'font/woff2'})[path.extname(file)] || 'application/octet-stream'); res.end(data);
+      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mp4':'video/mp4','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)] || 'application/octet-stream'); res.end(data);
     });
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));

@@ -305,7 +305,7 @@ function saveEventGuest(form){
       : Cloud.friendly(error);
   };
   if (!localInvitation(invite)) return runPending("event-guest","Saving your sign-up…",form.querySelector('[type="submit"]'),
-    () => Cloud.workspace("register",{...inviteInput(invite),name,email,comments},{publicAccess:!signed}),done,failure);
+    () => Cloud.workspace("register",{...inviteInput(invite),...(signed?{}:{name,email}),comments},{publicAccess:!signed}),done,failure);
   try {
     const {event,data} = localEventInvite(invite);
     const existing = data.regs.find(r => r.eventId === event.id && (signed ? r.userId === u.id : r.guestEmail === email) && r.status !== "cancelled");

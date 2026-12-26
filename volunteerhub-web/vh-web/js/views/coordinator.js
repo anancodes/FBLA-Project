@@ -24,6 +24,10 @@ function rosterOutstanding(eventId){
 }
 
 function staffingText(e){
+  if (DB.live && Number.isInteger(e.registeredCount)){
+    const waiting=e.waitlistCount||0;
+    return `<span class="staffing-text small muted">${e.registeredCount} of ${esc(e.slots)} signed up${waiting?`, ${waiting} waiting`:""}</span>`;
+  }
   if (rosterOutstanding(e.id).length){
     return `<span class="staffing-text small muted">${Number.isInteger(e.registeredCount) ? `${e.registeredCount} of ${esc(e.slots)} signed up` : "Roster count unavailable"}</span>`;
   }

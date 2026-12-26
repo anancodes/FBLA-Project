@@ -27,6 +27,7 @@ function render(){
     if (!Cloud.loadPhase) ui.requestedRoute = null;
   }
   if (confirmation && (confirmation.userId !== u?.id || confirmation.view !== ui.view)) closeConfirmation(false);
+  if (DB.live && u && !Cloud.loadPhase && Cloud.rosters) Cloud.syncRosters(state.events);
   GmailAlerts.observe(u);
   const previousViewKey = ui.renderKey;
   const csvOption = document.getElementById("csv-organizer-email");
@@ -152,7 +153,8 @@ function menuFor(u){
 }
 function tabsFor(u, sec){
   const manager = managedClubs(u).length > 0 || DB.isVerifiedCoordinator(u);
-  if (sec === "shifts") return [["shifts","Schedule"],["hours","My hours"]];
+  if (sec === "shifts") return [["shifts","Schedule"],["hours","My hours"],
+    ...clubsOf(u.id).map(c=>[`shift-hours-${c.id}`,c.name,c.short])];
   if (sec === "clubs") return [["clubs","Memberships"],
     ...clubsOf(u.id).map(club => [`club-hours-${club.id}`,club.name,club.short])];
   if (sec === "manage" && manager){
@@ -171,10 +173,10 @@ function tabsFor(u, sec){
   if (sec === "settings" && u.admin) return [["settings","Settings"],["organizers","Organizers"]];
   return [];
 }
-function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
+function clubHoursRoute(view){ return /^(?:club|shift)-hours-[1-9]\d*$/.test(view || ""); }
 function sectionOf(u, view){
   if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
-    if (clubHoursRoute(view)) return "clubs";
+    if (clubHoursRoute(view)) return view.startsWith("shift-")?"shifts":"clubs";
     if (canCreateClub(u) && ["members","events"].includes(view)) return "manage";
     if (canCreateClub(u) && ["updates","hour-alerts"].includes(view)) return "news";
   }

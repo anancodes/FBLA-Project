@@ -2,9 +2,9 @@
 
 VolunteerHub helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes a shared member workspace, club management, event guest sign-up, announcements and scheduled Gmail check-ins. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Gmail setup](docs/GMAIL-ALERTS.md)
 
-GitHub Pages publishes the website from `main`. [Open VolunteerHub](https://anancodes.github.io/FBLA-Project/volunteerhub-web/vh-web/)
+Vercel builds the production site and API from `main`. [Open VolunteerHub](https://fbla-project-zeta.vercel.app/)
 
-During backend setup, choose **Create an account → Open demo**. [Owner release steps](volunteerhub-web/vh-web/SETUP-FIREBASE.md#release-the-shared-workspace) · [Security and cost controls](docs/SECURITY.md)
+For fictional records, choose **Create an account → Open demo**. [Owner release steps](volunteerhub-web/vh-web/SETUP-FIREBASE.md#release-the-shared-workspace) · [Security and cost controls](docs/SECURITY.md)
 
 After activation, create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. A site administrator approves requests to publish organization events outside clubs.
 
@@ -14,21 +14,23 @@ Open `volunteerhub-web/vh-web/index.html` with your local preview workflow. For 
 
 For the competition’s offline fallback, run `node scripts/build-demo.cjs VolunteerHub-offline.html` and open the file directly. Choose **Create an account → Open demo** to enter one fictional workspace with volunteer and coordinator tools. Sample records are stored on that device. Hosted accounts always use Firebase. [Firebase setup](volunteerhub-web/vh-web/SETUP-FIREBASE.md)
 
+Run `npm ci` and `npm test` with Node 22 at the repository root. `npm run build` generates `public/`. See [test instructions](tests/README.md) for the local API and the Firebase emulators. Only Vercel runs the production API. A static server alone cannot save live changes.
+
 ## Why this stack fits the event
 
-Volunteers need to search and join shifts from an ordinary browser, including on phones. Vanilla JavaScript and semantic HTML support native forms, links, focus and browser history. The interface has no runtime build service. Self-hosted assets and the optional offline workbook let the sample workspace run without internet access. Firestore provides shared records and atomic changes to live data. Firebase Authentication establishes account identity and server-enforced permissions.
+Volunteers need to search and join shifts from an ordinary browser, including on phones. Vanilla JavaScript and semantic HTML support native forms, links, focus and browser history. Vercel serves a static interface and a small set of Node.js functions. Self-hosted assets and the optional offline workbook let the sample workspace run without internet access. Firestore provides shared records and atomic changes to live data. Firebase Authentication establishes account identity and server-enforced permissions.
 
-Time passes even when nobody visits the app. A scheduled Node.js function therefore calculates expected club hours independently of the browser. The browser and worker import the same policy. A private Gmail OAuth credential authorizes the sending account, and a persisted draft ID lets a retry address the same message. [Delivery design and setup](docs/GMAIL-ALERTS.md)
+Time passes even when nobody visits the app. A scheduled Node.js function therefore calculates expected club hours independently of the browser. Vercel Cron runs the worker once a day. The browser and worker import the same policy. A private Gmail OAuth credential authorizes the sending account, and a persisted draft ID lets a retry address the same message. [Delivery design and setup](docs/GMAIL-ALERTS.md)
 
 ## Features
 
 **Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Schedule & Hours** has two tabs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
+**Schedule & Hours** has Schedule, My hours and shortcuts for your private clubs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
 
 **Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 
-**Admin** lists the clubs you manage. You can create four active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. Open clubs show checked-in account holders and their hours. Guest service appears in the club total. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
+**Admin** lists the clubs you manage. You can create five active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. Open clubs show checked-in account holders and their hours. Guest service appears in the club total. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
 
 **Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
 
@@ -60,7 +62,10 @@ Club managers set a term goal in **Admin → My clubs** and configure email deli
 | `js/actions.js` | What each button does |
 | `js/app.js` | Starts the app, draws screens and routes interaction |
 | `js/pace.js`, `js/gmail.js` | Shared pace and message logic, Gmail status and preview UI |
-| `functions/` (repository root) | OAuth consent, scheduled checks, Gmail transport and persistent delivery records |
+| `api/` | Vercel workspace, Gmail and maintenance entry points |
+| `functions/` | Validation, authorization, Firestore transactions, quota checks and optional mail delivery |
+| `js/cloud.js`, `js/sync.js` | Auth, attested requests, scoped listeners, pagination and recovery |
+| `scripts/build-vercel.cjs` | Copies public files and injects the public reCAPTCHA site key |
 | `scripts/build-demo.cjs` (repository root) | Packages the full offline single-file demo |
 
 ## Credits
@@ -68,7 +73,7 @@ Club managers set a term goal in **Admin → My clubs** and configure email deli
 - Public Sans and Source Serif 4 are self-hosted. The SIL Open Font Licenses are in the web application's `fonts/` directory.
 - The public page uses a public-domain photograph of Maryland Food Bank volunteers by Robert Brazzell, U.S. Coast Guard. [Image record](volunteerhub-web/vh-web/images/food-bank-volunteers.webp.json)
 - Offline locations use Sean Pianka's Zipcodes data. [Project source](https://github.com/seanpianka/Zipcodes) · [Bundled MIT license](volunteerhub-web/vh-web/licenses/zipcodes-MIT.txt)
-- The live website uses the Firebase JavaScript SDK. The optional worker uses Firebase Admin, Firebase Functions and Google's Auth Library. Reproducible dependency versions are in `functions/package-lock.json`.
+- The live website uses the Firebase JavaScript SDK. The server uses the Firebase Admin SDK, Zod, and Google Auth Library on Vercel. Locked dependencies are in `package-lock.json`.
 - The original project credits Claude. This branch used Codex, Impeccable and UI UX Designer for implementation and review.
 
 ## Design assistance in Codex

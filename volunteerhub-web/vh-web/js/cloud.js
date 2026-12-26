@@ -1,11 +1,10 @@
 /*
  * cloud.js
  * Live mode: connects VolunteerHub to a Firebase project so everyone shares the same data.
- *   - Firebase Authentication handles accounts and passwords (this site never sees them).
+ *   - Only the Firebase Auth SDK receives passwords from the form.
  *   - Cloud Firestore stores users, events, sign-ups, announcements, notices, and concerns.
  *   - Live listeners (onSnapshot) push changes from other devices into `state` instantly.
- *   - firestore.rules decides who may read or change what; the app mirrors those rules
- *     in DB.canManageReg() so it never tries something the database will refuse.
+ *   - Firestore rules allow scoped reads. Vercel validates and commits every shared change.
  * Account access on the hosted site requires a working Firebase connection.
  */
 "use strict";
@@ -27,7 +26,7 @@ const Cloud = {
   previewProfile:null, needsProfile:false, creatingProfile:false,
   clubEvents:new Map(), announcementParts:{general:[], targeted:[]},
   loadPhase:"", loadStatus:"", loadTimers:[], retryAt:0,
-  authEpoch:0, pendingWrites:new Map(),
+  authEpoch:0,
   meSub:null, roleKey:"", me:null,
   data:{users:[], events:[], regs:[], announcements:[], notices:[], concerns:[], clubs:[], memberships:[], hourLogs:[], clubCodes:{}, invites:[]},
   parts:{coords:[], all:null},
@@ -39,9 +38,7 @@ const Cloud = {
   },
 
   workspaceURL(){
-    const project = window.FIREBASE_CONFIG?.projectId;
-    return window.VOLUNTEERHUB_WORKSPACE_URL ||
-      (project && !window.FIREBASE_EMULATOR ? "https://us-central1-" + project + ".cloudfunctions.net/volunteerWorkspace" : "");
+    return window.VOLUNTEERHUB_WORKSPACE_URL || "/api";
   },
   // Include attestation even on guest links. A slow SDK must never dispatch a
   // write after the user was told the request had timed out.
@@ -70,7 +67,10 @@ const Cloud = {
       sent = true;
       const response = await fetch(url,{method:"POST",headers,body:JSON.stringify(data),signal:controller.signal,
         cache:"no-store",redirect:"error",credentials:"omit"});
-      if (response.status === 429) throw {retryable:true,workspaceMessage:"Too many requests. Wait a minute and try again."};
+      if (response.status === 429) {
+        const limit=await response.json().catch(()=>({}));
+        throw {retryable:true,workspaceMessage:limit.error || "Too many requests. Wait a minute and try again."};
+      }
       if (response.status >= 500) throw unavailable();
       const result = await response.json();
       if (!response.ok) throw {workspaceMessage:result.error || "Couldn’t complete this request."};
@@ -88,7 +88,7 @@ const Cloud = {
   async workspace(action, data = {}, {publicAccess = false} = {}){
     const config = this.workspaceURL();
     if (!config) throw {workspaceMessage:"The workspace service is unavailable."};
-    const read = ["positions","myEvents","clubAnnouncementList","eventPreview","ready"].includes(action);
+    const read = ["deleteCheck","audit","positions","myEvents","clubAnnouncementList","eventPreview","ready"].includes(action);
     return this.post(config + "/" + action,data,{publicAccess,read});
   },
 
@@ -197,7 +197,6 @@ const Cloud = {
     clearTimeout(this.profileProbe);
     if (this.meSub){ this.meSub(); this.meSub = null; }
     this.me = null; this.previewProfile = null; this.needsProfile = false; this.roleKey = ""; DB.live = false;
-    this.pendingWrites = new Map();
     this.verificationUser = user && !user.isAnonymous && !user.emailVerified ? user : null;   // guests have no email to verify
     this.clearLoad();
     this.data = {users:[], events:[], regs:[], announcements:[], notices:[], concerns:[], clubs:[], memberships:[], hourLogs:[], clubCodes:{}, invites:[]};
@@ -215,7 +214,7 @@ const Cloud = {
     if (this.verificationUser){
       // Illustrative activity needs just the saved role. A short server request also works
       // on connections that delay Firestore's long-lived listener.
-      this.fs.runTransaction(tx => tx.get(ref)).then(snapshot => {
+      ref.get({source:"server"}).then(snapshot => {
         if (this.authEpoch !== epoch || this.verificationUser !== user || this.previewProfile) return;
         if (snapshot.exists || !this.creatingProfile) this.showAccountProfile(user, snapshot.exists ? snapshot.data() : null);
       }, error => {
@@ -253,7 +252,7 @@ const Cloud = {
       // A guest who added an email and verified it: switch the profile to that email (see firestore.rules).
       if (me.guest && !user.isAnonymous && user.emailVerified && user.email && !d.metadata.fromCache && !this.finishingGuest){
         this.finishingGuest = true;
-        d.ref.update({guest:false, email:user.email.toLowerCase()}).then(() => {
+        this.workspace("upgradeGuest").then(() => {
           try { localStorage.removeItem(GUEST_FLAG); } catch(e){}
           toast("Your hours are saved to your email. Sign in with it on any device.");
         }).catch(err => this.loadError("your account", err)).finally(() => { this.finishingGuest = false; });
@@ -262,7 +261,7 @@ const Cloud = {
       if (key !== this.roleKey){
         this.roleKey = key;
         this.attach(me);
-        if (isOrganizationOrganizer(me) && !d.metadata.fromCache) this.ensureOrganizer(me).catch(err => this.loadError("organizer listing", err));
+
       }
       this.mergeUsers();
     };
@@ -276,7 +275,7 @@ const Cloud = {
     // can establish the same profile first. Keep the listener for revocations and changes.
     this.profileProbe = setTimeout(() => {
       if (this.authEpoch !== epoch || this.me || this.needsProfile || this.loadStatus === "retry") return;
-      this.fs.runTransaction(tx => tx.get(ref)).then(snapshot => {
+      ref.get({source:"server"}).then(snapshot => {
         if (!this.me && !this.needsProfile && this.loadStatus !== "retry") receive(snapshot);
       }, err => {
         if (this.authEpoch === epoch && !this.me) Sync.report("read", "profile", err);
@@ -287,7 +286,7 @@ const Cloud = {
   // Subscribe to what this person is allowed to see (matches firestore.rules).
   attach(me){
     this.detach();
-    const fs = this.fs, coordLike = DB.isVerifiedCoordinator(me), scoped = !!this.workspaceURL();
+    const fs = this.fs, coordLike = DB.isVerifiedCoordinator(me);
     this.clearLoad();
     closeModal(false);
     state = this.emptyState();
@@ -299,15 +298,14 @@ const Cloud = {
     const watch = (key, query, onDocs) => {
       const set = onDocs || (docs => { this.data[key] = docs; this.apply(); });
       Sync.watch(key, query, snapshot => {
-        const pending = this.pendingWrites.get(key);
-        const previous = new Map(pending ? this.data[key].map(record => [String(record.id), record]) : []);
-        set(snapshot.docs.map(doc => pending?.has(doc.id) && doc.metadata.hasPendingWrites
+        const previous = new Map((this.data[key]||[]).map(record => [String(record.id),record]));
+        set(snapshot.docs.map(doc => doc.metadata.hasPendingWrites
           ? previous.get(doc.id) : doc.data()).filter(Boolean));
       }, () => set([]));
     };
     // Only public events need the public organizer directory. Coordinators already have
     // the authorized member directory. An empty organization needs neither lookup.
-    watch("events", coordLike && !scoped ? fs.collection("events") : fs.collection("events").where("clubId","==",null), docs => {
+    watch("events", fs.collection("events").where("discoverable","==",true), docs => {
       this.data.events = docs;
       if (!coordLike && docs.length && !Sync.feeds.has("organizers")){
         watch("organizers", fs.collection("organizers").where("verified","==",true), organizers => {
@@ -319,31 +317,26 @@ const Cloud = {
       }
       this.apply();
     });
-    watch("regs", scoped ? fs.collection("regs").where("userId","==",me.id) : fs.collection("regs"), docs => {
+    watch("regs", fs.collection("regs").where("userId","==",me.id), docs => {
       this.data.regs = docs;
       this.apply();
-      if (scoped) this.queueBookings();
+      this.queueBookings();
     });
-    if (coordLike) watch("announcements", fs.collection("announcements"));
-    else {
-      const list = fs.collection("announcements");
-      watch("announcements", list.where("audience", "==", "all"), docs => this.mergeAnnouncements("general", docs));
-      watch("targetedAnnouncements", list.where("recipientIds", "array-contains", me.id), docs => this.mergeAnnouncements("targeted", docs));
-    }
+    const list = fs.collection("announcements");
+    watch("announcements", list.where("audience","==","all"), docs=>this.mergeAnnouncements("general",docs));
+    watch("targetedAnnouncements",fs.collection("users/"+me.id+"/eventMail"),docs=>this.mergeAnnouncements("targeted",docs.map(item=>({...item,delivered:true}))));
+    if (coordLike) watch("sent",list.where("authorId","==",me.id),docs=>this.mergeAnnouncements("sent",docs));
     watch("notices", fs.collection("notices").where("userId", "==", me.id));
     watch("concerns", me.admin ? fs.collection("concerns") : fs.collection("concerns").where("userId", "==", me.id));
     // Clubs: everyone sees the list. Verified coordinators see all memberships and logged hours;
     // students see their own, plus everything for clubs they manage (see syncClubSubs).
     watch("clubs", fs.collection("clubs"), docs => {
       this.data.clubs = docs;
-      if (scoped) this.watchClubEvents();
+      this.watchClubEvents();
       this.apply();
     });
     const C = this.club; C.key = ""; C.allM = C.allL = null; C.myM = []; C.myL = [];
-    if (coordLike && !scoped){
-      watch("memberships", fs.collection("memberships"), docs => { C.allM = docs; this.mergeClubs(); });
-      watch("hourLogs", fs.collection("hourLogs"), docs => { C.allL = docs; this.mergeClubs(); });
-    } else {
+    {
       watch("memberships", fs.collection("memberships").where("userId", "==", me.id), docs => {
         C.myM = docs;
         this.watchClubEvents();
@@ -351,7 +344,7 @@ const Cloud = {
       });
       watch("hourLogs", fs.collection("hourLogs").where("userId", "==", me.id), docs => { C.myL = docs; this.mergeClubs(); });
     }
-    if (coordLike) watch("users", fs.collection(me.admin || !scoped ? "users" : "directory"), docs => { this.parts.all = docs; this.mergeUsers(); });
+    if (coordLike) watch("users", fs.collection("directory"), docs => { this.parts.all = docs; this.mergeUsers(); });
     else this.parts.all = null;
   },
   detach(){
@@ -366,7 +359,7 @@ const Cloud = {
 
   mergeAnnouncements(part, docs){
     this.announcementParts[part] = docs;
-    const announcements = [...this.announcementParts.general, ...this.announcementParts.targeted];
+    const announcements = [...this.announcementParts.general, ...this.announcementParts.targeted,...(this.announcementParts.sent || [])];
     this.data.announcements = [...new Map(announcements.map(doc => [doc.id, doc])).values()];
     this.apply();
   },
@@ -374,7 +367,8 @@ const Cloud = {
   watchClubEvents(){
     const ids = new Set(this.club.myM.map(membership => membership.clubId));
     if (this.workspaceURL()) for (const club of this.data.clubs){
-      if (this.me.admin || (club.visibility === "public" && !club.archived)) ids.add(club.id);
+      if (club.visibility === "public") ids.delete(club.id);
+      else if (this.me.admin) ids.add(club.id);
     }
     for (const id of ids){
       if (this.clubEvents.has(id)) continue;
@@ -469,17 +463,26 @@ const Cloud = {
     this.later();
   },
   syncRosters(events){
-    const ids = new Set(events.filter(canManageEvent).map(event => event.id));
+    const managed=events.filter(canManageEvent);
+    const clubId=ui.club ?? managedClubs(this.me)[0]?.id;
+    const report=["members","hour-alerts"].includes(ui.view);
+    const ids=new Set((report ? managed.filter(e=>e.clubId===clubId && e.date<=TODAY)
+      : ui.view==="events" ? managed.filter(e=>!ui.club || e.clubId===ui.club).slice(0,4) : []).map(e=>e.id));
+    if (ui.ciEvent && managed.some(e=>e.id===ui.ciEvent)) ids.add(ui.ciEvent);
+    let removed=false;
     for (const id of this.rosters.keys()){
       if (ids.has(id)) continue;
-      this.rosters.delete(id);
+      this.rosters.delete(id); removed=true;
       Sync.remove("rosters:" + id);
     }
+    if(removed) state.regs=state.regs.filter(r=>r.userId===this.me.id || ids.has(r.eventId));
     for (const id of ids){
       if (this.rosters.has(id)) continue;
       this.rosters.set(id,[]);
       const receive = records => { this.rosters.set(id,records); this.apply(); };
-      Sync.watch("rosters:" + id,this.fs.collection("regs").where("eventId","==",id), snapshot => {
+      let ref=this.fs.collection("regs").where("eventId","==",id);
+      if(typeof ref.limit==="function") ref=ref.where("status","in",["registered","waitlist","attended","no-show"]);
+      Sync.watch("rosters:" + id,ref, snapshot => {
         const confirmed = new Map(this.rosters.get(id).map(reg => [String(reg.id),reg]));
         receive(snapshot.docs.map(doc => doc.metadata.hasPendingWrites ? confirmed.get(doc.id) : doc.data()).filter(Boolean));
       }, () => receive([]));
@@ -529,95 +532,60 @@ const Cloud = {
   },
   later(){
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => { render(); this.autoPromote(); }, 30);
+    this.timer = setTimeout(render, 30);
   },
 
-  // Keeps every upcoming event consistent after each live update:
-  //  1. If two people took the last spot at the same moment, move the later one to the waitlist.
-  //  2. If a spot opened while someone was offline, fill it from the waitlist.
-  // Volunteers can only change their own sign-ups; managers can change any for their events.
-  autoPromote(){
-    if (!DB.live || this.workspaceURL() || !this.online || this.loadPhase || Sync.outstanding(requiredFeeds("shifts")).length || this.pendingWrites.size || this.promoting || !currentUser()) return;
-    this.promoting = true;
-    try {
-      const upcoming = state.events.filter(e => e.date >= TODAY);
-      upcoming.filter(e => spotsLeft(e) < 0).forEach(e => fixOverbooking(e));
-      upcoming.filter(e => spotsLeft(e) > 0 && waitlistFor(e.id).length).forEach(e => fillFromWaitlist(e));
-    }
-    finally { this.promoting = false; }
+  // Every live mutation is a named operation. Strip presentation-only values
+  // before strict validation. The server computes identity, authority and totals.
+  person({name,phone,skills,availability,zip,emergency}){
+    return {name,phone,skills,availability,zip:zip||"",emergency:emergency||""};
   },
-
-  /* ----- Writing ----- */
-  commit(coll, changes){
-    const batch = this.fs.batch();
-    for (const {id, fields, record} of changes){
-      const ref = this.fs.collection(coll).doc(String(id));
-      if (record) batch.set(ref, this.writeData(coll, record));
-      else batch.update(ref, clean(fields));
-    }
-    const writes = this.pendingWrites;
-    const pending = writes.get(coll) || new Map();
-    for (const {id} of changes) pending.set(String(id), (pending.get(String(id)) || 0) + 1);
-    writes.set(coll, pending);
-    return batch.commit().catch(err => { Sync.report("write", coll, err); throw err; }).finally(() => {
-      for (const {id} of changes){
-        const key = String(id), count = pending.get(key) - 1;
-        if (count) pending.set(key, count); else pending.delete(key);
+  commit(coll,changes){
+    const {id,record,fields}=changes[0];
+    switch(coll){
+      case "users":
+        if (fields.toured) return this.workspace("finishTour");
+        if (fields.organizer) return this.workspace("requestOrganizer");
+        return this.workspace("saveProfile",this.person(fields));
+      case "hourLogs": {
+        const {name,userId,status,at,...entry}=record;
+        return this.workspace("submitHours",entry);
       }
-      if (!pending.size) writes.delete(coll);
-    });
-  },
-  writeData(coll, record){
-    const data = clean(record);
-    if (coll === "regs") data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-    return data;
-  },
-  write(coll, promise){
-    const epoch = this.authEpoch;
-    promise.catch(err => {
-      if (this.authEpoch !== epoch) return;
-      Sync.report("write", coll, err);
-      toast(`That change didn't save. ${this.friendly(err)}`, "bad");
-    });
-  },
-  set(coll, obj){ this.write(coll, this.fs.collection(coll).doc(String(obj.id)).set(this.writeData(coll, obj))); },
-  update(coll, id, fields){ this.write(coll, this.fs.collection(coll).doc(String(id)).update(clean(fields))); },
-  remove(coll, id){ this.write(coll, this.fs.collection(coll).doc(String(id)).delete()); },
-  setOrg(org){ return this.fs.doc("settings/org").set(clean(org)); },
-  // Join codes: clubSecrets shows managers the code; joinCodes lets members look one up.
-  createClub(club, owner, code){
-    if (this.workspaceURL()) return this.workspace("createClub",club);
-    const batch = this.fs.batch();
-    batch.set(this.fs.collection("clubs").doc(String(club.id)), clean(club));
-    batch.set(this.fs.collection("memberships").doc(owner.id), clean(owner));
-    if (!isOpenClub(club)){
-      batch.set(this.fs.collection("clubSecrets").doc(String(club.id)), {code});
-      batch.set(this.fs.collection("joinCodes").doc(code), {clubId:club.id});
+      case "clubs": return this.workspace("req" in fields?"setGoal":"editClub",{clubId:id,...fields});
+      case "memberships": {
+        const {userId,clubId}=state.memberships.find(m=>m.id===id);
+        return this.workspace("demoteOfficer",{userId,clubId});
+      }
+      case "events": {
+        const {postedBy,postedAt,updatedAt,...event}=record||fields;
+        event.id=id;
+        if (record) return this.workspace("createEvents",{event,repeat:changes.length-1});
+        return this.workspace("editEvent",{event,requestId:crypto.randomUUID()});
+      }
+      case "regs": {
+        const row=state.regs.find(r=>r.id===id);
+        if (!row) throw {workspaceMessage:"Review the latest roster and try again."};
+        if (changes.length>1) return this.workspace("checkInAll",{eventId:row.eventId,expected:changes.length,
+          rosterVersion:String(eventById(row.eventId).version),hours:fields.hours});
+        return this.workspace("attendance",{eventId:row.eventId,userId:row.userId,...fields});
+      }
+      case "concerns": {
+        const {eventId,reason,details}=record;
+        return this.workspace("reportEvent",{id,eventId,reason,details});
+      }
+      default: throw {workspaceMessage:"This change is unavailable."};
     }
-    return batch.commit();
   },
-  setClubCode(clubId, code){
-    const ref = this.fs.collection("clubSecrets").doc(String(clubId)), codes = this.fs.collection("joinCodes");
-    return this.fs.runTransaction(async transaction => {
-      const previous = await transaction.get(ref);
-      transaction.set(ref, {code});
-      transaction.set(codes.doc(code), {clubId});
-      if (previous.exists) transaction.delete(codes.doc(previous.data().code));
-    });
-  },
-  findClubByCode(code){
-    return this.fs.collection("joinCodes").doc(code).get({source:"server"}).then(d => {
-      if (!d.exists) throw {code:"not-found"};
-      return d.data().clubId;
-    });
-  },
+  setOrg(org){ return this.workspace("saveSettings",org); },
+  createClub({createdBy,...club}){ return this.workspace("createClub",club); },
+  setClubCode(clubId){ return this.workspace("rotateCode",{clubId}); },
 
   /* ----- Accounts ----- */
   login(email, password){
     return this.auth.signInWithEmailAndPassword(email, password).then(() => { ui.view = "dashboard"; });
   },
   async signup(profile, password){
-    // Avoid orphaned Auth users during the Pages → Functions release window.
+    // Verify the server can accept a new profile before creating a Firebase login.
     if (this.workspaceURL()){
       const ready = await this.workspace("ready",{},{publicAccess:true});
       if (ready.version !== 1) throw {workspaceMessage:"Account setup is temporarily unavailable. Try the demo on this page."};
@@ -638,15 +606,7 @@ const Cloud = {
     }
   },
   async saveNewProfile(user, profile){
-    const ref = this.fs.collection("users").doc(user.uid);
-    // Retried setup or a second tab must keep the profile and role already saved.
-    const saved = await this.fs.runTransaction(async transaction => {
-      const existing = await transaction.get(ref);
-      if (existing.exists) return existing.data();
-      const record = clean({...profile, id:user.uid, email:user.email});
-      transaction.set(ref, record);
-      return record;
-    });
+    const saved=await this.workspace("createProfile",this.person(profile));
     if (!user.emailVerified) this.showAccountProfile(user, saved);
   },
   showAccountProfile(user, profile){
@@ -720,17 +680,8 @@ const Cloud = {
     await user.getIdToken(true);
     if (this.auth.currentUser?.uid === user.uid) this.onAuth(user);
   },
-  organizerRecord(profile){
-    return {id:profile.id, name:profile.name, org:profile.org || "", verified:!!profile.verified};
-  },
-  ensureOrganizer(profile){
-    return this.fs.collection("organizers").doc(profile.id).set(this.organizerRecord(profile));
-  },
   setOrganizerVerification(profile, fields){
-    const batch = this.fs.batch();
-    batch.update(this.fs.collection("users").doc(profile.id), fields);
-    batch.set(this.fs.collection("organizers").doc(profile.id), this.organizerRecord({...profile, ...fields}));
-    return batch.commit();
+    return this.workspace("reviewOrganizer",{userId:profile.id,approve:fields.verified});
   },
   async deleteAccount(password, shifts){
     const user = this.auth.currentUser, guest = user.isAnonymous;
@@ -738,14 +689,11 @@ const Cloud = {
       await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, password));
       await user.getIdToken(true);
     }
-    if (this.workspaceURL()) {
-      for (const shift of shifts) await this.workspace("cancel",{eventId:shift.eventId});
-    } else for (let i = 0; i < shifts.length; i += 100){
-      await this.commit("regs", shifts.slice(i, i + 100).map(shift => ({id:shift.id, fields:{status:"cancelled"}})));
-    }
+    await this.workspace("deleteCheck");
+    for (const shift of shifts) await this.workspace("cancel",{eventId:shift.eventId});
     this.deletingUid = user.uid;
     try {
-      await this.fs.collection("users").doc(user.uid).delete();
+      await this.workspace("deleteProfile",{confirm:true});
       try {
         await user.delete();
         try { localStorage.removeItem(GUEST_FLAG); } catch(e){}

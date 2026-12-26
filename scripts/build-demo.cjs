@@ -9,7 +9,7 @@ const target = path.resolve(process.argv[2] || "VolunteerHub-demo.html");
 const read = file => fs.readFileSync(path.join(web, file), "utf8");
 const asset = (file, mime) => "data:" + mime + ";base64," + fs.readFileSync(path.join(web,file)).toString("base64");
 const hashes = [];
-let html = read("index.html");
+let html = read("index.html").replace("images/volunteerhub.svg", asset("images/volunteerhub.svg","image/svg+xml"));
 html = html.replace(/<link rel="preload"[^>]+>\s*/g, "");
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,url) => {
   const file = url.split("?")[0];

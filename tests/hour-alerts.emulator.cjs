@@ -6,20 +6,22 @@ process.env.GCLOUD_PROJECT = "demo-volunteerhub";
 process.env.GMAIL_CLIENT_ID = "fixture.apps.googleusercontent.com";
 process.env.GMAIL_CLIENT_SECRET = "local-fixture";
 process.env.VOLUNTEERHUB_URL = "https://example.org/hub/";
-const runtime = createRequire(require.resolve("../functions/package.json"));
-const {gmailConnector} = require("../functions");
+const runtime = createRequire(require.resolve("../package.json"));
+runtime("firebase-admin/app").initializeApp({projectId:"demo-volunteerhub"});
 const {getFirestore} = runtime("firebase-admin/firestore");
 const {getAuth} = runtime("firebase-admin/auth");
 const {OAuth2Client} = runtime("google-auth-library");
 const {runChecks} = require("../functions/worker");
 const db = getFirestore();
+const {gmail:gmailConnector,daily}=require("../functions")({db,secret:"fixture",site:process.env.VOLUNTEERHUB_URL,
+  check:require("../functions/guard").guard({local:false,origin:()=>"https://example.org"})});
 
 test("scheduled worker reads Firestore, uses verified account addresses and re-arms on recovery",async t=>{
   const club = {id:78, name:"Garden Club", short:"GC", createdBy:"lead", req:{start:"2026-11-01",end:"2026-11-21",hours:20,label:"Fall",emailAlerts:true}};
   const seed = db.batch();
   Object.entries({
     "clubs/78":club,
-    "memberships/78_lead":{clubId:78,userId:"lead",role:"adviser"},
+    "memberships/78_lead":{clubId:78,userId:"lead",role:"owner"},
     "memberships/78_member":{clubId:78,userId:"member",name:"Maya",role:"officer"},
     "memberships/78_unverified":{clubId:78,userId:"unverified",name:"Alex",role:"member"},
     "events/781":{id:781,clubId:78,date:"2026-11-03"},
@@ -75,16 +77,16 @@ test("admin consent, callback replay, status and disconnect work through the HTT
 });
 
 test("the scheduled function delivers one Gmail draft across two unattended runs",async t=>{
-  const scheduler = require("../functions").checkServiceHours;
+  const schedule=require("../vercel.json").crons[0];
   const pace = require("../volunteerhub-web/vh-web/js/pace");
-  assert.equal(scheduler.__endpoint.scheduleTrigger.schedule,"0 9 * * *");
-  assert.equal(scheduler.__endpoint.scheduleTrigger.timeZone,pace.timeZone);
+  assert.equal(schedule.schedule,"0 15 * * *");
+  assert.equal(schedule.path,"/api/maintenance");
   const day = new Date(pace.today() + "T12:00:00Z");
   const offset = n => new Date(day.getTime() + n * 86400000).toISOString().slice(0,10);
   const req = {start:offset(-10),end:offset(10),hours:20,label:"Current term",emailAlerts:true};
   const batch = db.batch();
   batch.set(db.doc("clubs/91"),{id:91,name:"Service Club",short:"SC",createdBy:"adviser",req});
-  for (const [uid,role] of [["student","member"],["adviser","adviser"]]){
+  for (const [uid,role] of [["student","member"],["adviser","owner"]]){
     batch.set(db.doc("memberships/91_" + uid),{clubId:91,userId:uid,name:uid,role});
   }
   batch.set(db.doc("mailPrivate/gmail"),{mailbox:"test-sender",sender:"team@example.org",refresh:"fixture",version:"test-v1"});
@@ -98,9 +100,9 @@ test("the scheduled function delivers one Gmail draft across two unattended runs
     calls.push({url,body:JSON.parse(options.body)});
     return Response.json({id:"draft1"});
   });
-  await scheduler.run({});
+  await daily();
   assert.equal((await db.doc("mailPrivate/lastCheck").get()).get("sent"),1);
-  await scheduler.run({});
+  await daily();
   assert.equal((await db.doc("mailPrivate/lastCheck").get()).get("sent"),0);
   assert.equal(calls.length,2);
   assert.match(Buffer.from(calls[0].body.message.raw,"base64url").toString(),/To: student@example.org\r\nBcc: adviser@example.org/);

@@ -25,7 +25,7 @@ function clubRole(m){
   return m.role === "officer" ? "officer" : "member";
 }
 const clubMembers = clubId => state.memberships.filter(m => m.clubId === clubId).map(m => ({...m,role:clubRole(m)}));
-const CLUB_LIMIT = 4;
+const CLUB_LIMIT = 5;
 const canCreateClub = u => !!u && !u.guest;
 const clubsCreatedBy = u => state.clubs.filter(club => club.createdBy === u.id && !club.archived);
 function createClubButton(u){
@@ -70,6 +70,7 @@ function clubReportOutstanding(club){
     ...state.events.filter(e => e.clubId === club.id).map(e => `rosters:${e.id}`)]);
 }
 function clubTotalHours(club){
+  if(DB.live && !club.req && Number.isFinite(club.totalHours)) return club.totalHours;
   const totals = HourPace.totals(club,state.events,state.regs,state.hourLogs);
   return sum([...totals.values()].map(entry => entry.eventHours + entry.approved));
 }
@@ -102,13 +103,7 @@ function joinClub(form){
   if (DB.live){
     let joined;
     const request = async () => {
-      const id = await Cloud.findClubByCode(code);
-      joined = clubById(id);
-      if (currentUser()?.id !== u.id) throw {workspaceMessage:"Sign in again before joining a club."};
-      if (!joined || joined.archived || isOpenClub(joined)) throw {workspaceMessage:"This join code is no longer available."};
-      if (membershipOf(id,u.id)) throw {workspaceMessage:`You already belong to ${joined.name}.`};
-      const record = newMembership(id);
-      await DB.commit("memberships", [{id:record.id, record}]);
+      joined = await Cloud.workspace("joinClub",{code});
     };
     return runPending("join-club", "Joining club…", form.querySelector('[type="submit"]'), request,
       () => { render(); toast(`Welcome to ${joined.name}!`); },
@@ -181,7 +176,7 @@ function confirmHourWithdrawal(id,opener){
   openConfirmation({title:"Withdraw these hours?",subject:log.activity,detail:"This removes the entry from the club’s review queue.",
     label:"Withdraw hours",key,opener,compact:true}, trigger => {
     const remove = () => { state.hourLogs = state.hourLogs.filter(record => record.id !== id); save(); render(); toast("Hours withdrawn."); };
-    if (DB.live) return runPending(key,"Withdrawing hours…",trigger,() => Cloud.fs.doc(`hourLogs/${id}`).delete(),remove,
+    if (DB.live) return runPending(key,"Withdrawing hours…",trigger,() => Cloud.workspace("withdrawHours",{id}),remove,
       error => confirmationError(trigger,Cloud.friendly(error)));
     const latest = state.hourLogs.find(record => record.id === id);
     if (latest?.status !== "pending") return confirmationError(trigger,"These hours have already been reviewed.");
@@ -194,7 +189,7 @@ function saveClub(form, trigger, draftId){
   const u = currentUser(), isNew = !id, goalOnly = form.id === "clubGoalForm";
   if (id && !old) return confirmationError(trigger,"This club is unavailable.");
   if (isNew && (!canCreateClub(u) || clubsCreatedBy(u).length >= CLUB_LIMIT)){
-    return confirmationError(trigger,"You can have up to four active clubs you created.");
+    return confirmationError(trigger,"You can have up to five active clubs you created.");
   }
   if (isNew){
     const draft = ui.clubDraft;
@@ -335,7 +330,7 @@ function confirmMembershipChange(mode,id,opener){
       save(); render(); toast(leaving ? `You left ${club.name}.` : `${membership.name} was removed.`);
     };
     if (DB.live) return runPending(`membership:${id}`,"Saving membership…",trigger,
-      () => Cloud.fs.collection("memberships").doc(id).delete(),done,error => confirmationError(trigger,Cloud.friendly(error)));
+      () => Cloud.workspace("removeMember",{clubId:club.id,userId:membership.userId,confirm:true}),done,error => confirmationError(trigger,Cloud.friendly(error)));
     done();
   });
 }
@@ -347,7 +342,7 @@ function confirmArchiveClub(id,opener){
   openConfirmation({
     title:`${verb} this club?`,subject:club.name,key:`archive-club:${id}`,label:`${verb} club`,opener,
     detail:archived ? "This hides new sign-ups, invitations, and public listings for the club. Existing records stay available. An active club slot opens up."
-      : "This uses one of your four active club slots and reopens the club to members.",
+      : "This uses one of your five active club slots and reopens the club to members.",
   }, trigger => {
     const done = () => { club.archived = archived; save(); render(); toast(`Club ${archived ? "archived" : "restored"}.`); };
     if (!archived && clubsCreatedBy(user).length >= CLUB_LIMIT && club.createdBy === user.id){
@@ -439,4 +434,40 @@ function saveClubCredit(form){
     notify(member.userId,`${club.name} added ${fmtH(amount)} approved hours.`,key,club.id);
     save(); done();
   });
+}
+
+function showHistory(clubId){
+  if (!DB.live || !isClubManager(clubId)) return;
+  openModal(`<div class="spread"><h2>Activity history</h2><button class="btn secondary sm" data-act="close">Close</button></div>
+    <p class="muted">${esc(clubById(clubId).name)}</p>
+    <ol id="history-items" class="stack" aria-live="polite"></ol>
+    <button id="history-more" class="btn secondary" data-act="olderHistory" data-id="${clubId}">Load activity</button>`);
+  loadHistory(clubId,document.getElementById("history-more"));
+}
+
+async function loadHistory(clubId,button){
+  const labels={removeMember:"Removed a membership",addOfficer:"Granted officer access",demoteOfficer:"Removed officer access",
+    deleteEvent:"Cancelled an event",removeRegistrant:"Removed a registration",rotateCode:"Replaced the join code",
+    attendance:"Updated attendance",checkInAll:"Checked in volunteers",walkIn:"Added a walk-in",
+    creditClubHours:"Added approved hours",reviewHours:"Reviewed a service entry",postClubAnnouncement:"Sent a club announcement",
+    postAnnouncement:"Sent an event announcement",archiveClub:"Archived the club",restoreClub:"Restored the club"};
+  const user=currentUser()?.id;
+  if (!button || button.disabled || !DB.live || !isClubManager(clubId)) return;
+  button.disabled=true;
+  button.textContent="Loading activity…";
+  try{
+    const page=await Cloud.workspace("audit",{clubId,limit:20,cursor:button.dataset.cursor});
+    if(!button.isConnected || user!==currentUser()?.id || !isClubManager(clubId)) return;
+    const list=document.getElementById("history-items");
+    for(const row of page.items){
+      const item=document.createElement("li");
+      item.textContent=`${labels[row.action]||"Updated club records"}${row.hours ? " ("+fmtH(row.hours)+" hrs)" : ""} · ${row.by} · ${new Date(row.at).toLocaleString()}`;
+      list.append(item);
+    }
+    if(!list.children.length) list.textContent="No activity recorded yet.";
+    if(!page.cursor) button.remove();
+    else {button.dataset.cursor=page.cursor;button.textContent="Older activity";button.disabled=false;}
+  }catch(err){
+    if(button.isConnected){button.disabled=false; button.textContent="Try again"; toast(Cloud.friendly(err),"bad");}
+  }
 }

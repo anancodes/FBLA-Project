@@ -5,9 +5,9 @@
 function projection(user,uid=user?.id){
   if (!user || typeof uid !== "string" || user.id !== uid || !/^[\w-]{1,128}$/.test(uid) ||
       typeof user.name !== "string" || !user.name.trim() || user.name.length > 80) return null;
-  const email = typeof user.email === "string" && user.email.length <= 254 ? user.email : "";
+
   const org = typeof user.org === "string" && user.org.length <= 100 ? user.org : "";
-  return {id:uid,name:user.name,email,verified:user.verified === true,
+  return {id:uid,name:user.name,verified:user.verified === true,
     org,organizer:user.organizer === true || user.role === "coordinator"};
 }
 async function refreshDirectory(db,uid){

@@ -13,6 +13,6 @@ window.FIREBASE_CONFIG = {
   appId: "1:1095597784809:web:587e9813ad4381a703ba78",
 };
 
-// Required for production Functions. Public reCAPTCHA Enterprise site key only.
+// Required for Vercel API calls. Public reCAPTCHA Enterprise site key only.
 // Keep empty until an owner registers the website in Firebase App Check.
 window.FIREBASE_APP_CHECK_SITE_KEY = "";

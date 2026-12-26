@@ -1,7 +1,7 @@
 "use strict";
 
 const {createHash} = require("node:crypto");
-const Pace = require("./pace.cjs");
+const Pace = require("../volunteerhub-web/vh-web/js/pace.js");
 const {checkMember} = require("./delivery");
 const records = snap => snap.docs.map(d => d.data());
 function batches(list, size){
@@ -24,15 +24,28 @@ function firestoreLedger(db){
 async function runChecks({db, auth, mailbox, sender, site, date = Pace.today()}){
   const counts = {checked:0, sent:0, review:0, missingRecipient:0, failed:0, busy:0};
   const ledger = firestoreLedger(db);
-  const clubs = records(await db.collection("clubs").where("req.emailAlerts", "==", true).get());
+  let remaining=3500;
+  const read=async query=>{
+    const rows=[];
+    let anchor;
+    for(;;){
+      if(remaining<100) throw new Error("Daily alert scan budget reached");
+      const page=await (anchor?query.startAfter(anchor):query).limit(100).get();
+      remaining-=Math.max(1,page.size);
+      rows.push(...records(page));
+      if(page.size<100) return rows;
+      anchor=page.docs.at(-1);
+    }
+  };
+  const clubs = await read(db.collection("clubs").where("req.emailAlerts", "==", true));
   for (const club of clubs){
     if (club.archived || club.visibility === "public" || !club.req || date < club.req.start || date > club.req.end) continue;
-    const forClub = coll => db.collection(coll).where("clubId", "==", club.id).get().then(records);
+    const forClub = coll => read(db.collection(coll).where("clubId", "==", club.id));
     const [members, events, logs] = await Promise.all([forClub("memberships"), forClub("events"), forClub("hourLogs")]);
     const eventIds = events.filter(e => e.date >= club.req.start && e.date <= date).map(e => e.id);
     const regs = [];
     for (const ids of batches(eventIds, 30)){
-      regs.push(...records(await db.collection("regs").where("eventId", "in", ids).get()));
+      regs.push(...await read(db.collection("regs").where("eventId", "in", ids)));
     }
     const totals = Pace.totals(club, events, regs, logs, date);
     const owner = members.find(m => m.userId === club.createdBy);
@@ -46,6 +59,7 @@ async function runChecks({db, auth, mailbox, sender, site, date = Pace.today()})
       for (const user of result.users) if (user.emailVerified && !user.disabled) addresses.set(user.uid, user.email);
     }
     for (const member of volunteers){
+      if(counts.checked>=250 || counts.sent>=50) throw new Error("Daily mail budget reached");
       const hours = totals.get(member.userId), earned = hours ? hours.eventHours + hours.approved : 0;
       const pace = Pace.progress(club.req, earned, date);
       const key = createHash("sha256").update(JSON.stringify([club.id, member.userId, club.req.start, club.req.end])).digest("hex");

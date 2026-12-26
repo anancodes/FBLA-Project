@@ -1,14 +1,14 @@
 "use strict";
 
 // The browser only asks for consent and reads connection health. The sending
-// credential and the scheduled job live in Firebase, outside the Pages site.
+// credential remains server-only and the daily job runs on Vercel.
 const GmailAlerts = {
   owner:null, phase:"idle", info:null, note:"",
 
   async request(action){
     const user = Cloud.auth?.currentUser;
     if (!DB.live || !currentUser()?.admin || !user) throw new Error("Sign in as a site admin.");
-    const url = "https://us-central1-" + window.FIREBASE_CONFIG.projectId + ".cloudfunctions.net/gmailConnector/" + action;
+    const url = "/api/gmail?action=" + action;
     return Cloud.post(url,{},{read:action === "status"});
   },
 
@@ -54,7 +54,7 @@ const GmailAlerts = {
       if (this.pending !== pending || this.owner !== owner) return;
       Sync.report("connector", "gmail", {code:error.name === "TimeoutError" ? "deadline-exceeded" : error.message === "Site admin access is required." ? "permission-denied" : "unavailable"});
       this.phase = "error";
-      this.note = (error.message === "Site admin access is required." ? error.message : "Couldn’t reach the Gmail service. Check your connection and that the Firebase functions are deployed.");
+      this.note = (error.message === "Site admin access is required." ? error.message : "Couldn’t connect to Gmail. Check the mailbox setup on Vercel and try again.");
     } finally {
       clearTimeout(feedback);
     }

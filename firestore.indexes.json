@@ -1,25 +1,162 @@
 {
   "indexes": [
     {
-      "collectionGroup": "regs", "queryScope": "COLLECTION",
-      "fields": [{"fieldPath":"eventId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]
+      "collectionGroup": "regs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "eventId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
     },
     {
-      "collectionGroup": "regs", "queryScope": "COLLECTION",
-      "fields": [{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"eventId","order":"ASCENDING"}]
+      "collectionGroup": "regs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "eventId",
+          "order": "ASCENDING"
+        }
+      ]
     },
     {
-      "collectionGroup": "regs", "queryScope": "COLLECTION",
-      "fields": [{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"eventId","order":"ASCENDING"}]
+      "collectionGroup": "regs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "eventId",
+          "order": "ASCENDING"
+        }
+      ]
     },
     {
-      "collectionGroup": "regs", "queryScope": "COLLECTION",
-      "fields": [{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]
+      "collectionGroup": "regs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "audit",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "clubId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "events",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "postedBy",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "events",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "discoverable",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "events",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "clubId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
-    {"collectionGroup":"users","fieldPath":"reads","indexes":[]},
-    {"collectionGroup":"mailPrivate","fieldPath":"refresh","indexes":[]},
-    {"collectionGroup":"regs","fieldPath":"comments","indexes":[]}
+    {
+      "collectionGroup": "users",
+      "fieldPath": "reads",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mailPrivate",
+      "fieldPath": "refresh",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "regs",
+      "fieldPath": "comments",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "requestLimits",
+      "fieldPath": "counts",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "announcements",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "clubMail",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "eventMail",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "announcementTargets",
+      "fieldPath": "recipients",
+      "indexes": []
+    }
   ]
 }

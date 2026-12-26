@@ -27,7 +27,7 @@ function clearDiscussionClub(id){
   discussionState.clubUpdates = discussionState.clubUpdates.filter(update => update.clubId !== id);
 }
 
-async function refreshDiscussions(){
+async function refreshDiscussions(more=false){
   const user = currentUser();
   if (ui.view !== "news" || !user || user.guest || Cloud.previewProfile) return;
   if (discussionState.pending === user.id || (DB.live && document.hidden)) return;
@@ -38,8 +38,12 @@ async function refreshDiscussions(){
   },LOADING_DELAY);
   const current = () => discussionState.request === request && currentUser()?.id === user.id;
   try {
-    const updates = await requestDiscussion("clubAnnouncementList");
-    if (current()) Object.assign(discussionState,{uid:user.id, clubUpdates:updates, error:""});
+    const result = await requestDiscussion("clubAnnouncementList",more?{cursor:discussionState.cursor}:{});
+    const updates=Array.isArray(result)?result:result.items;
+    if (current()){
+      Object.assign(discussionState,{uid:user.id,clubUpdates:more?[...discussionState.clubUpdates,...updates]:updates,cursor:result.cursor,error:""});
+      if(DB.live && ui.view==="news") readNotices([],[],updates.filter(u=>!u.read).map(u=>u.id));
+    }
   } catch(error){
     if (current()) Object.assign(discussionState,{uid:user.id,clubUpdates:[],error:Cloud.friendly(error)});
   }
@@ -57,7 +61,8 @@ function discussionsView(user){
   return `<header class="head"><h1>Inbox</h1></header>
     ${discussionState.pending === user.id && discussionState.loading ? '<p class="load-status load-inline">Checking club announcements…</p>'
       : feed?.error ? `<p class="formerr" role="alert">Club announcements unavailable. ${esc(feed.error)}</p><button class="btn secondary" data-act="retryInbox">Try again</button>` : ""}
-    ${volunteerInbox(user,updates)}`;
+    ${volunteerInbox(user,updates)}
+    ${feed?.cursor?'<button class="btn secondary" data-act="moreClubUpdates">Older club announcements</button>':""}`;
 }
 
 function updatesView(user){

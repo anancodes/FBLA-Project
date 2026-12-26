@@ -54,16 +54,57 @@ const Sync = {
       feed.clear();  // discard records when the server withdraws access
       Cloud.later();
     };
-    feed.stop = feed.reference.onSnapshot({includeMetadataChanges:true}, snapshot => {
+    const list=typeof feed.reference.limit==="function";
+    const pageSize=100;
+    const reference=list?feed.reference.limit(pageSize):feed.reference;
+    feed.pages ||= [];
+    feed.stop = reference.onSnapshot({includeMetadataChanges:true}, snapshot => {
       if (feed.attempt !== attempt) return;
       // An empty cache snapshot cannot establish that the organization has no records.
       if (snapshot.metadata.fromCache && feed.status !== "ready") return;
       clearTimeout(feed.timer);
       feed.status = "ready";
-      try { feed.receive(snapshot); }
+      try {
+        if(!list) feed.receive(snapshot);
+        else {
+          feed.head=snapshot.docs;
+          const last=feed.head.at(-1);
+          if(feed.anchor!==last?.id){
+            feed.anchor=last?.id;
+            feed.pages=[];
+            feed.more=feed.head.length===pageSize;
+          }
+          feed.receive({docs:[...feed.head,...feed.pages]});
+        }
+      }
       catch { fail({code:"data-loss"}); return; }
       Cloud.later();
     }, fail);
+  },
+  async next(key){
+    const feed=this.feeds.get(key);
+    if(!feed?.more || feed.busy) return;
+    const attempt=feed.attempt, anchor=feed.anchor;
+    feed.busy=true;
+    Cloud.later();
+    try{
+      const after=feed.pages.at(-1)||feed.head.at(-1);
+      const snapshot=await feed.reference.startAfter(after).limit(100).get({source:"server"});
+      if(feed.attempt!==attempt || anchor!==feed.anchor) return;
+      feed.pages.push(...snapshot.docs);
+      feed.more=snapshot.docs.length===100;
+      feed.receive({docs:[...feed.head,...feed.pages]});
+    }catch(err){
+      if(feed.attempt===attempt){
+        if(err.code==="permission-denied"){feed.pages=[]; feed.clear();}
+        toast(Cloud.friendly(err),"bad");
+      }
+    }finally{ feed.busy=false; Cloud.later(); }
+  },
+  pageControls(){
+    if(!DB.live) return "";
+    const feeds=[...this.feeds.values()].filter(f=>f.status==="ready" && f.more);
+    return feeds.map(f=>`<button class="btn secondary sm" data-act="moreRecords" data-id="${esc(f.key)}" ${f.busy?"disabled":""}>${f.busy?"Loading":"Load more"} ${esc(feedLabels[this.type(f.key)]||"records")}</button>`).join("");
   },
   remove(key){
     const feed = this.feeds.get(key);

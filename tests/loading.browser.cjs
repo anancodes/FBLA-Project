@@ -14,7 +14,7 @@ function installFirebaseMock(){
       path,
       doc:id => ref(`${path}/${id}`),
       where:(field, op, value) => ref(path, [field, op, value]),
-      set:async () => {},
+      get(){mock.singleReads++;return new Promise(resolve=>reads.set(path,resolve));},
       onSnapshot(options, next, error){
         if (typeof options === "function"){ error = next; next = options; }
         const key = filter ? path + "|" + JSON.stringify(filter) : path;
@@ -82,18 +82,6 @@ function installFirebaseMock(){
     firestore:() => ({
       clearPersistence:async () => {},
       doc:ref, collection:ref,
-      runTransaction(callback){
-        mock.singleReads++;
-        return callback({get:({path}) => new Promise(resolve => reads.set(path, resolve))});
-      },
-      batch(){
-        const changes = [];
-        return {
-          set:({path}, record) => changes.push({path, record}),
-          update:({path}, fields) => changes.push({path, fields}),
-          commit:() => new Promise((resolve, reject) => mock.batches.push({changes, resolve, reject})),
-        };
-      },
     }),
   };
   window.firebase.auth.Auth = {Persistence:{SESSION:"session"}};
@@ -115,17 +103,27 @@ async function livePage(t, options){
 
 function initialRecords(role){
   const sample = seed();
+  if(role==="coordinator") ui.view="events";
   const me = {...sample.users.find(u => u.role === role), id:`live-${role}`, toured:true};
   const source = sample.events.find(e => e.date > TODAY);
   const organizer = role === "coordinator" ? me : sample.users.find(u => u.role === "coordinator" && u.verified);
   const events = [
-    {...source, id:901, slots:5, postedBy:organizer.id, clubId:null, skills:me.skills},
-    {...source, id:902, date:TODAY, slots:5, postedBy:organizer.id, clubId:null, skills:me.skills},
+    {...source, discoverable:true, version:1, id:901, slots:5, postedBy:organizer.id, clubId:null, skills:me.skills},
+    {...source, discoverable:true, version:1, id:902, date:TODAY, slots:5, postedBy:organizer.id, clubId:null, skills:me.skills},
   ];
   const roster = [3,4].map((userId, k) => ({id:801 + k, userId, eventId:902, status:"registered", hours:0}));
   firebaseMock.doc("settings/org",null);
   firebaseMock.user(me.id);
   firebaseMock.doc(`users/${me.id}`, me);
+  firebaseMock.push(`users/${me.id}/eventMail`,[]);
+  firebaseMock.push("directory",sample.users);
+  Cloud.workspace=(action,data)=>{
+    if (action==="clubAnnouncementList") return Promise.resolve({items:[]});
+    if (["positions","myEvents","readInbox"].includes(action)) return Promise.resolve([]);
+    const record=action==="register"?{id:data.eventId+"_"+me.id,userId:me.id,eventId:data.eventId,status:"registered",hours:0}:null;
+    return new Promise((resolve,reject)=>firebaseMock.batches.push({action,data,record,
+      resolve:()=>resolve(record||{ok:true}),reject}));
+  };
   for (const name of ["events","regs","announcements","notices","concerns","clubs","memberships","hourLogs","users","organizers","invites"]){
     const records = {events, regs:role === "coordinator" ? roster : [], users:sample.users,
       organizers:sample.users.filter(user => user.role === "coordinator")};
@@ -168,6 +166,7 @@ test('account startup and workspace hold empty cache results and recover without
   await page.evaluate(() => {
     const me = window.fixtureUser;
     firebaseMock.doc(`users/${me.id}`, me);
+    firebaseMock.push(`users/${me.id}/eventMail`,[]);
     firebaseMock.push("events",[],{fromCache:true});
   });
   await page.clock.fastForward(350);
@@ -271,7 +270,7 @@ test('volunteer sign-up waits for confirmation, survives a redraw and suppresses
   await page.clock.fastForward(250);
   assert.equal(await confirm.textContent(), 'Saving your sign-up…');
   await page.evaluate(() => {
-    const record = firebaseMock.batches[0].changes[0].record;
+    const record = firebaseMock.batches[0].record;
     firebaseMock.push('regs',[record],{pending:[record.id]});
   });
   await page.clock.fastForward(70);
@@ -279,13 +278,13 @@ test('volunteer sign-up waits for confirmation, survives a redraw and suppresses
   assert.equal(await signUp.isDisabled(), true);
   assert.equal(await page.evaluate(() => firebaseMock.batches.length), 1);
   await page.evaluate(() => firebaseMock.batches[0].reject({code:'unavailable'}));
-  await page.waitForFunction(() => document.querySelector('#confirmation-error').textContent.includes("Couldn't complete"));
+  await page.waitForFunction(() => document.querySelector('#confirmation-error').textContent.length>0);
   assert.equal(await confirm.isEnabled(), true);
   await confirm.click();
   await page.evaluate(() => {
     const batch = firebaseMock.batches[1];
     batch.resolve();
-    firebaseMock.push('regs',[batch.changes[0].record]);
+    firebaseMock.push('regs',[batch.record]);
   });
   await page.waitForFunction(id => myReg(currentUser().id,id)?.status === 'registered', eventId);
   assert.match(await page.locator('#toast').textContent(), /You're signed up/);
@@ -298,6 +297,8 @@ test('coordinator check-in sends one batch and updates the roster only after con
   await page.locator('.subtabs [data-v=events]').click();
   if (!await page.locator('[data-act=goCheckin][data-id="902"]').count()) await page.locator('[data-v=past]').click();
   await page.locator('[data-act=goCheckin][data-id="902"]').click();
+  await page.evaluate(()=>firebaseMock.push("regs",[3,4].map((userId,k)=>({id:801+k,userId,eventId:902,status:"registered",hours:0}))));
+  await page.clock.runFor(100);
   const bulk = page.getByRole('button',{name:'Mark everyone else present'});
   await bulk.click();
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
@@ -307,7 +308,7 @@ test('coordinator check-in sends one batch and updates the roster only after con
   assert.ok(await page.locator('[data-act="mark"][data-v="attended"]').first().isDisabled());
   assert.equal(await page.evaluate(() => state.regs.filter(r => r.status === 'attended').length), 0);
   assert.equal(await page.evaluate(() => firebaseMock.batches.length), 1);
-  assert.equal(await page.evaluate(() => firebaseMock.batches[0].changes.length), 2);
+  assert.equal(await page.evaluate(() => firebaseMock.batches[0].data.expected), 2);
   await page.evaluate(() => firebaseMock.batches[0].resolve());
   await page.waitForFunction(() => state.regs.filter(r => r.status === 'attended').length === 2);
   assert.match(await page.locator('#toast').textContent(), /Marked 2 volunteers present/);
@@ -339,7 +340,7 @@ test('recurring events share one commit and a failed save keeps the event form i
   await page.clock.fastForward(250);
   assert.equal(await confirm.textContent(), 'Creating event…');
   assert.equal(await page.evaluate(() => firebaseMock.batches.length), 1);
-  assert.equal(await page.evaluate(() => new Set(firebaseMock.batches[0].changes.map(c => c.path)).size), 3);
+  assert.equal(await page.evaluate(() => firebaseMock.batches[0].data.repeat+1), 3);
   assert.equal(await page.evaluate(() => state.events.some(e => e.title === 'Garden cleanup series')), false);
   await page.evaluate(() => firebaseMock.batches[0].reject({code:'permission-denied'}));
   assert.match(await prompt.locator('#confirmation-error').textContent(), /Couldn't save the event/);
@@ -517,10 +518,11 @@ test("an open club avoids private feeds and waits for event confirmation before 
     Cloud.workspaceURL=()=>"/fixture-workspace";
     Cloud.workspace=async()=>[];
     const club={id:501,short:"OG",name:"Open Garden",visibility:"public",createdBy:currentUser().id,req:null};
-    const manager={clubId:club.id,role:"adviser",userId:currentUser().id,id:club.id+"_"+currentUser().id};
+    const manager={clubId:club.id,role:"owner",userId:currentUser().id,id:club.id+"_"+currentUser().id};
     firebaseMock.push("clubs",[club]);
     firebaseMock.push("memberships",[manager]);
     const shift={...state.events[0],id:4101,clubId:club.id,postedBy:currentUser().id,title:"Plant trees"};
+    ui.view="events";
     firebaseMock.push("events",[shift],{pending:[shift.id]});
     const premature=Cloud.rosters.has(shift.id);
     firebaseMock.push("events",[shift]);

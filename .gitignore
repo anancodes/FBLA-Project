@@ -19,6 +19,9 @@ firestore-debug*.log
 # Local tooling, Firebase credentials and caches
 **/__pycache__/
 .env*
+!.env.example
+/.vercel/
+/public/
 .secret.local
 **/node_modules/
 .firebase/

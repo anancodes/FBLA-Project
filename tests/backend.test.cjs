@@ -43,11 +43,11 @@ test("production HTTP guard checks origins, size and attestation, including gues
 
 test("the coordinator projection omits a volunteer's private fields",()=>{
   const p=projection({id:"sample",name:"Alex",email:"alex@example.org",role:"volunteer",phone:"555",emergency:"Private",admin:true,zip:"01234"});
-  assert.deepEqual(p,{id:"sample",name:"Alex",email:"alex@example.org",verified:false,org:"",organizer:false});
+  assert.deepEqual(p,{id:"sample",name:"Alex",verified:false,org:"",organizer:false});
 });
 
 test("directory backfill skips incomplete and mismatched profiles without copying nested data",()=>{
   assert.equal(projection({admin:true},"admin"),null);
   assert.equal(projection({id:"a",name:"Avery"},"b"),null);
-  assert.equal(projection({id:"a",name:"Avery",email:{private:"value"}},"a").email,"");
+  assert.equal(projection({id:"a",name:"Avery",email:{private:"value"}},"a").email,undefined);
 });

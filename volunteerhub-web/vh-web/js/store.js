@@ -166,7 +166,7 @@ const noticesFor = uid => state.notices.filter(n => n.userId === uid).sort((a, b
 // Announcements go to everyone, or only to people signed up for one event.
 function announcementsFor(u){
   return state.announcements
-    .filter(a => DB.isVerifiedCoordinator(u) || a.audience === "all" ||
+    .filter(a => DB.isVerifiedCoordinator(u) || a.audience === "all" || a.delivered ||
       (a.recipientIds ? a.recipientIds.includes(u.id) : !DB.live &&
         [...activeRegs(+a.audience), ...waitlistFor(+a.audience)].some(r => r.userId === u.id)))
     .sort((a, b) => b.at.localeCompare(a.at));
@@ -174,10 +174,15 @@ function announcementsFor(u){
 const readSet = uid => new Set(userById(uid).reads || []);
 function unreadCount(u){
   const seen = readSet(u.id);
-  return announcementsFor(u).filter(a => !seen.has(a.id)).length + noticesFor(u.id).filter(n => !n.read).length;
+  return membershipsOf(u.id).reduce((n,m)=>n+Math.max(0,m.unread||0),0) + announcementsFor(u).filter(a => !seen.has(a.id)).length + noticesFor(u.id).filter(n => !n.read).length;
+}
+function readNotices(notices=[],announcements=[],clubs=[]){
+  if (!notices.length && !announcements.length && !clubs.length) return;
+  return Cloud.workspace("readInbox",{notices,announcements,clubs}).catch(err=>toast(Cloud.friendly(err),"bad"));
 }
 function markAllRead(u){
   const ids = announcementsFor(u).map(a => a.id), seen = readSet(u.id);
+  if (DB.live) return readNotices(noticesFor(u.id).filter(n=>!n.read).slice(0,100).map(n=>n.id),ids.filter(id=>!seen.has(id)).slice(0,100));
   if (ids.some(id => !seen.has(id))) DB.update("users", u, {reads:ids.slice(0, 1000)});
   noticesFor(u.id).filter(n => !n.read).forEach(n => DB.update("notices", n, {read:true}));
 }

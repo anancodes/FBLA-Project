@@ -155,7 +155,7 @@ function verificationSummary(clubs, reviews, own){
       if (!logs.length) return "";
       const label = index ? "Awaiting approval" : "To review";
       const link = index ? `href="#club-hours-${club.id}" data-act="nav" data-v="club-hours-${club.id}"`
-        : `href="#members" data-act="manageClub" data-id="${club.id}"`;
+        : `href="#review-hours" data-act="reviewClub" data-id="${club.id}"`;
       return `<li><div><strong>${esc(club.name)}</strong><small>${label} · ${logs.length} ${logs.length === 1 ? "entry" : "entries"}</small></div>
         <span class="num">${fmtH(sum(logs.map(log => log.hours)))} hrs</span>
         ${index ? `<a class="linkbtn" ${link} aria-label="View my hours for ${esc(club.name)}">View</a>`

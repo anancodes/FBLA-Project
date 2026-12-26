@@ -106,6 +106,37 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
     check(data.date<=day() && data.date>=plusDays(day(),-365),"Choose a date in the past year.");
     tx.create(doc("hourLogs",data.id),{...data,userId:actor.id,name:actor.name,status:"pending",createdAt:stamp(),at:new Date().toISOString()});
   }
+  async function importSchoolinksHours({clubId,entries},actor,tx){
+    const club=await value(doc("clubs",clubId),tx);
+    check(club && club.visibility==="private" && !club.archived && await member(clubId,actor.id,tx),
+      "Join this club to import hours.",403);
+    const today=day(), earliest=plusDays(today,-365), unique=new Map();
+    for(const row of entries){
+      check(row.date>=earliest && row.date<=today,"All service dates must be within the past year.");
+      // Ignore edits to contact fields when checking whether the same service was imported.
+      const signature=hash(JSON.stringify([actor.id,clubId,row.date,row.hours,
+        ...[row.place,row.activity].map(value=>value.toLowerCase().replace(/\s+/g," "))]));
+      const id=parseInt(signature.slice(0,13),16)+1;
+      check(!unique.has(id) || unique.get(id).signature===signature,"An entry conflicts with another record.",409);
+      if(!unique.has(id)) unique.set(id,{row,signature});
+    }
+    const records=await tx.getAll(...[...unique.keys()].map(id=>doc("hourLogs",id)));
+    const at=new Date().toISOString();
+    let imported=0;
+    for(const [index,[id,{row,signature}]] of [...unique].entries()){
+      const ref=records[index];
+      if(ref.exists){
+        check(ref.get("importSignature")===signature && ref.get("userId")===actor.id && ref.get("clubId")===clubId,
+          "An entry conflicts with another record.",409);
+        continue;
+      }
+      tx.create(ref.ref,{...row,id,clubId,userId:actor.id,name:actor.name,status:"pending",source:"schoolinks",
+        importSignature:signature,createdAt:stamp(),at});
+      imported++;
+    }
+    return {imported,duplicates:entries.length-imported};
+  }
+
   async function eventAction({event:e,repeat,requestId},actor,tx){
     const ref=doc("events",e.id), old=await value(ref,tx);
     const club=e.clubId && await manager(tx,actor,e.clubId);
@@ -170,7 +201,7 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
   }
 
   const actions={
-    joinClub,rotateCode,removeMember,submitHours,createEvents:eventAction,editEvent:eventAction,attendance,checkInAll:attendance,
+    joinClub,rotateCode,removeMember,submitHours,importSchoolinksHours,createEvents:eventAction,editEvent:eventAction,attendance,checkInAll:attendance,
     demoteOfficer:(d,a,tx)=>removeMember(d,a,tx,true),
     async editClub({clubId,...updates},a,tx){
       const club=await manager(tx,a,clubId,true);

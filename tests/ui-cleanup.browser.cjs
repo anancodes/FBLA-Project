@@ -160,16 +160,16 @@ test('officer approvals appear in Admin and persist through updates',async t => 
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="clubs"]').click();
   assert.equal(await p.locator('.subtabs [data-v="manage"]').count(),0);
   await p.locator('.rail [data-v="manage"]').click();
-  await p.locator('.subtabs [data-v="members"]').click();
-  assert.equal(await p.locator('.club-management').count(),1);
-  const action = p.locator('.club-management [data-act="approveLog"]').first(), id = await action.getAttribute('data-id');
+  await p.locator('.subtabs [data-v="review-hours"]').click();
+  assert.equal(await p.locator('.hour-review-list').count(),1);
+  const action = p.locator('.hour-review-list [data-act="approveLog"]').first(), id = await action.getAttribute('data-id');
   await action.click();
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === asId(id)).status,id),'pending');
   await p.locator('#confirm-action').click();
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === asId(id)).status,id),'approved');
-  assert.equal(await p.locator('.club-management').isVisible(),true);
+  assert.equal(await p.locator('.hour-review-list').isVisible(),true);
   await p.evaluate(() => { state.hourLogs.push({id:999,clubId:2,userId:2,name:currentUser().name,date:TODAY,hours:2,place:'Library',activity:'Helping readers',supervisor:'Test person',contact:'test@example.org',status:'pending'}); render(); });
-  assert.equal(await p.locator('.club-management [data-act="approveLog"][data-id="999"]').count(),0);
+  assert.equal(await p.locator('.hour-review-list [data-act="approveLog"][data-id="999"]').count(),0);
   await p.evaluate(() => reviewLog(999,'approved'));
   assert.equal(await p.evaluate(() => state.hourLogs.find(l => l.id === 999).status),'pending');
   await p.locator('.rail [data-v="clubs"]').click();
@@ -365,7 +365,7 @@ test('a new member can join, log outside service, and receive approved hours thr
   assert.equal(await p.evaluate(id => state.hourLogs.find(l => l.id === id).status,logId),'pending');
   await p.evaluate(() => handlers.logout()); await helper.signIn(p,1);
   await p.locator('.rail [data-v="clubs"]').click(); await p.locator('.rail [data-v="manage"]').click();
-  await p.locator('.subtabs [data-v="members"]').click();
+  await p.locator('.subtabs [data-v="review-hours"]').click();
   await p.locator('[data-act="approveLog"][data-id="'+logId+'"]').click();
   await p.locator('#confirm-action').click();
   assert.equal(await p.evaluate(id => clubHours(1,id).approved,userId),2.5);
@@ -485,4 +485,36 @@ test('a club announcement reaches its members and ordinary volunteers have only 
   assert.equal(await p.locator('.message-body').filter({hasText:'Meet outside the gym at noon.'}).isVisible(),true);
   await p.evaluate(()=>handlers.nav('updates'));
   assert.equal(await p.locator('#clubBroadcastForm,[data-act=clubBroadcast],#inbox-compose').count(),0);
+});
+
+test('SchooLinks CSV waits for confirmation and officers can approve per member or across one club', async t => {
+  const p = await helper.page(t,{viewport:{width:390,height:844}});
+  await helper.signIn(p);
+  await p.evaluate(()=>handlers.nav("club-hours-1"));
+  await p.getByRole("button",{name:"Import SchooLinks hours"}).click();
+  const date=await p.evaluate(()=>TODAY);
+  await p.locator("#schoolinks-file").setInputFiles({
+    name:"schoolinks.csv",mimeType:"text/csv",
+    buffer:Buffer.from(`Date,Hours,Organization,Activity\r\n${date},2.33,Library,"Packed books, sorted donations"\r\n`)
+  });
+  await p.getByRole("button",{name:"Review import"}).click();
+  await p.getByRole("dialog",{name:"Submit imported hours?"}).waitFor();
+  assert.equal(await p.evaluate(()=>state.hourLogs.some(row=>row.source==="schoolinks")),false);
+  await p.locator("#confirm-action").click();
+  const imported = p.getByRole("row",{name:/Packed books, sorted donations/});
+  assert.match(await imported.textContent(),/SchooLinks import.*Awaiting confirmation/s);
+  await p.evaluate(()=>{
+    state.session.userId=1; ui.club=1;
+    const other=clubMembers(1).find(m=>m.userId!==1 && m.userId!==2);
+    state.hourLogs.push({id:90100,clubId:1,userId:other.userId,name:other.name,date:TODAY,
+      hours:2,place:"Library",activity:"Bulk approval fixture",status:"pending"});
+    handlers.nav("review-hours");
+  });
+  await p.getByRole("button",{name:"Approve all for Maya Chen"}).click();
+  await p.locator("#confirm-action").click();
+  assert.equal(await p.evaluate(()=>state.hourLogs.find(row=>row.source==="schoolinks").status),"approved");
+  await p.getByRole("button",{name:"Approve all member hours"}).click();
+  await p.locator("#confirm-action").click();
+  assert.equal(await p.evaluate(()=>state.hourLogs.find(row=>row.id===90100).status),"approved");
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });

@@ -45,7 +45,7 @@ function progressPercent(value, max){ return Number.isFinite(value) && Number.is
 function progressMeter(value, max, label, role = "meter", text = ""){
   const pct = progressPercent(value,max), low = pct <= 50, mix = low ? pct * 2 : (pct - 50) * 2;
   const color = `color-mix(in oklch, var(--progress-${low ? "low" : "mid"}) ${100-mix}%, var(--progress-${low ? "mid" : "full"}) ${mix}%)`;
-  return `<div class="meter" role="${role}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${esc(text || `${fmtH(value)} of ${max}`)}" style="--progress-color:${color}"><span style="width:${pct}%"></span></div>`;
+  return `<div class="meter" role="${role}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${esc(text || `${fmtH(value)} of ${max}`)}" ${role === "progressbar" ? `style="--progress-color:${color}"` : ""}><span style="width:${pct}%"></span></div>`;
 }
 function fillMeter(e){ return progressMeter(activeRegs(e.id).length,e.slots,`Spots filled for ${e.title}`); }
 function toast(msg, kind = ""){

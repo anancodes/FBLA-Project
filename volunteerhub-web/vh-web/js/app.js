@@ -133,7 +133,7 @@ function render(){
 // so the menu stays short (5–7 items) while every screen is still one click away.
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, "club-opportunities":vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
-  manage:manageClubsView, members:clubMembersView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
+  manage:manageClubsView, members:clubMembersView, "review-hours":hourReviewView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
   profile:vProfile, help:helpView, events:cEvents, settings:cSettings, organizers:cOrganizers};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
   manage:"shield", settings:"sliders"};
@@ -154,6 +154,7 @@ function tabsFor(u, sec){
     const clubs = managedClubs(u);
     const tabs = [["manage","My clubs"],["events","Event management","Events"]];
     if (clubs.length) tabs.push(["members",clubs.every(isOpenClub) ? "Volunteers" : clubs.some(isOpenClub) ? "Members & volunteers" : "Members"]);
+    if (reviewClubs(u).length) tabs.push(["review-hours","Review hours"]);
     return tabs;
   }
   if (sec === "news"){
@@ -172,7 +173,7 @@ function canonicalWorkspaceView(view){
 function sectionOf(u, view){
   if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
     if (clubHoursRoute(view)) return "clubs";
-    if (canCreateClub(u) && ["members","events"].includes(view)) return "manage";
+    if (canCreateClub(u) && ["members","events","review-hours"].includes(view)) return "manage";
     if (canCreateClub(u) && ["updates","hour-alerts"].includes(view)) return "news";
   }
   const sections = menuFor(u).map(n => n[0]);
@@ -246,6 +247,8 @@ function handleSubmit(form){
   if (form.id === "orgForm") saveOrgSettings(form);
   if (form.id === "joinForm") joinClub(form);
   if (form.id === "logForm") saveHourLog(form);
+  if (form.id === "schoolinksForm") previewSchoolinksImport(form);
+  if (form.id === "declineHourForm") submitHourDecline(form);
   if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
   if (form.id === "clubCreditForm") saveClubCredit(form);
   if (form.id === "hourAlertsForm") saveHourAlertSettings(form);

@@ -301,7 +301,7 @@ body.open-agenda .hours-overview{background:var(--surface-2);border:0;border-blo
 body.open-agenda .hours-overview h2{font-family:var(--f-body);font-size:var(--t-small);font-weight:600;color:var(--muted)}
 body.open-agenda .hours-total strong{font-family:var(--f-display);font-size:3rem;font-weight:600}
 body.open-agenda :is(.hours-goal,.club-progress) .meter{background:var(--surface-3);border:0}
-body.open-agenda .club-progress .meter>span{background:var(--accent)}
+
 body.open-agenda .mail-panel,body.open-agenda .club-alert-panel,body.open-agenda .alert-options{border:1px solid var(--line-strong);border-radius:var(--radius-pop);background:var(--surface);color:var(--ink);grid-template-columns:minmax(0,1fr);min-width:0}
 body.open-agenda .mail-symbol{width:auto;height:auto;background:none;border-radius:0;color:var(--accent)}
 body.open-agenda :is(.mail-status,.club-alert-panel h3 .icon){color:var(--accent)}
@@ -787,4 +787,27 @@ body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
   .service-table tbody td:nth-child(4)::after{content:" hrs"}
   .service-table tbody td:nth-child(6){justify-self:end}
   .service-table tbody td:nth-child(3)::before{content:"Organizer email: ";color:var(--muted)}
+}
+
+/* The club review queue follows the same reading order as other record lists. */
+.hour-review-title[tabindex="-1"]:focus{outline:none}
+.hour-review-list{display:grid;gap:var(--s4)}
+.hour-review-member{padding-block-start:var(--s3);border-block-start:1px solid var(--line-strong)}
+.hour-review-heading{gap:var(--s2) var(--s4);align-items:start}
+.hour-review-heading h2{overflow-wrap:anywhere}
+.hour-review-member ul,.import-preview{list-style:none;margin:0;padding:0}
+.hour-review-entry{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(8rem,auto);
+  gap:var(--s2) var(--s4);align-items:start;overflow-wrap:anywhere;
+  padding-block:var(--s3);border-block-end:1px solid var(--line)
+}
+.hour-review-entry > .num{text-align:end}
+.hour-review-action .row{justify-content:flex-end}
+.import-preview{max-block-size:15rem;overflow:auto;overscroll-behavior:contain}
+.import-preview li{display:grid;gap:var(--s1);padding-block:var(--s2);border-block-end:1px solid var(--line)}
+.import-preview li span{color:var(--muted);font-size:var(--t-small)}
+@media(max-width:620px){
+  .hour-review-entry{grid-template-columns:minmax(0,1fr) max-content}
+  .hour-review-action{grid-column:1/-1}
+  .hour-review-action .row{justify-content:flex-start}
 }

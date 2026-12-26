@@ -47,7 +47,7 @@ function clubLogRow(log, clubName){
   return {
     date:log.date,title:log.activity,hours:log.hours,status:label,tone,note:log.note,
     email:credited ? clubById(log.clubId)?.contact : !V.email(log.contact || "") ? log.contact : "",
-    source:clubName || (credited ? "Officer credit" : log.place + " · Outside service"),
+    source:clubName || (credited ? "Officer credit" : log.place + (log.source === "schoolinks" ? " · SchooLinks import" : " · Outside service")),
     action:log.status === "pending" ? `<button type="button" class="btn secondary sm" data-act="withdrawLog"
       data-id="${esc(log.id)}" aria-label="Withdraw hours for ${esc(log.activity)}" aria-haspopup="dialog">Withdraw</button>` : ""
   };
@@ -57,7 +57,10 @@ function vClubHours(u,id){
   const club = clubById(id);
   if (!club || isOpenClub(club) || !membershipOf(id,u.id)) return '<h1>Club hours</h1><p class="empty">Hours are available for clubs you belong to.</p>';
   const header = `<header class="head"><h1>${esc(club.name)} hours</h1>
-    ${club.archived ? "" : `<button class="btn" data-act="logHours" data-id="${esc(club.id)}" aria-haspopup="dialog">Log outside hours</button>`}</header>`;
+    ${club.archived ? "" : `<div class="row">
+      <button class="btn" data-act="logHours" data-id="${esc(club.id)}" aria-haspopup="dialog">Log outside hours</button>
+      <button class="btn secondary" data-act="schoolinksImport" data-id="${esc(club.id)}" aria-haspopup="dialog">Import SchooLinks hours</button>
+    </div>`}</header>`;
   const missing = DB.live ? Sync.outstanding(["regs","hourLogs","bookings",`clubEvents:${id}`]) : [];
   if (missing.length) return header + feedFeedback(missing,"your club service record",2);
   const events = state.regs.filter(reg => reg.userId === u.id && reg.status === "attended")
@@ -108,8 +111,7 @@ function downloadClubCSV(id){
     [[`${c.name}: member hours${req ? ` (${req.label}, ${req.hours} required)` : ""}`],[]]);
   downloadCSV(`${c.short.toLowerCase()}-member-hours.csv`,data);
 }
-function adminScope(u, events = false){
-  const clubs = managedClubs(u);
+function adminScope(u, events = false, clubs = managedClubs(u)){
   const choices = clubs.map(c => ({id:c.id, label:c.short, name:c.name}));
   if (events && DB.isVerifiedCoordinator(u)) choices.unshift({id:null,label:"All events",name:"All events you manage"});
   if (!choices.some(option => option.id === ui.club)) ui.club = choices[0]?.id;
@@ -127,20 +129,75 @@ function clubMembersView(u){
     ${feedFeedback(missing,"service and attendance for " + c.name,2,"roster")}`;
   if (isOpenClub(c)) return picker + openVolunteers(c,u);
   const req = c.req, rows = clubReportRows(c,true);
-  const pending = state.hourLogs.filter(l => l.clubId === c.id && l.status === "pending").sort((a,b) => a.date.localeCompare(b.date));
   return `${picker}<header class="head"><h1>${esc(c.name)}</h1></header>
     <div class="club-management stack">
-
-    <section class="section"><h2>Hours waiting for approval (${pending.length})</h2>
-      ${pending.length ? pending.map(l => `<div class="approval"><div class="stack"><strong>${esc(l.name)} · ${fmtH(l.hours)} hrs · ${fmtDate(l.date,{month:"short",day:"numeric"})}</strong><p>${esc(l.place)}: ${esc(l.activity)}</p><p class="muted small">Supervisor: ${esc(l.supervisor)} · ${esc(l.contact)}</p></div>
-        <form class="row approve-actions" data-log="${esc(l.id)}" novalidate>${l.userId === u.id ? `<span class="muted small">Another officer needs to review your own hours.</span>` : `<input name="note" id="note-${esc(l.id)}" placeholder="Reason, if not approving" maxlength="160" aria-label="Reason for ${esc(l.name)}"><button type="button" class="btn secondary sm" data-act="rejectLog" data-id="${esc(l.id)}" aria-haspopup="dialog">Don't approve</button><button type="button" class="btn sm" data-act="approveLog" data-id="${esc(l.id)}" aria-haspopup="dialog">Approve</button>`}</form></div>`).join("") : `<p class="muted">Nothing waiting for review.</p>`}
-    </section>
     <section class="section"><h2>Members (${rows.length})</h2>
       <p class="club-hours-total"><strong>${fmtH(clubTotalHours(c))} total club hours</strong> <span class="muted">including guests checked in at events${req ? " this term" : ""}</span></p>
       <div class="spread"><p class="muted small">Approved member hours${req ? " within the current club term" : ""}. ${c.contact ? `Organizer email: ${emailLink(c.contact)}` : "Organizer email unavailable."}</p>${hoursExport(c.id)}</div>
       <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th>Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${emailLink(m.email)}</span></td><td>${m.role === "owner" ? "Owner" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div></td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${canManageOwnership(c.id,u) && m.userId !== u.id && m.role === "officer" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">Remove officer access</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
       ${m.userId !== u.id && (m.role === "member" || m.role === "officer" && canManageOwnership(c.id,u)) ? `<button type="button" class="btn secondary sm" data-act="membershipConfirm" data-v="remove" data-id="${esc(m.id)}" aria-haspopup="dialog">Remove</button>` : ""}</div></td></tr>`).join("") : `<tr><td colspan="5">No members yet. Share the club's join code.</td></tr>`}</tbody></table></div>
     </section>
+    </div>`;
+}
+
+function reviewClubs(user){
+  return managedClubs(user).filter(club => !club.archived && !isOpenClub(club));
+}
+
+function pendingClubReviews(clubId){
+  return state.hourLogs.filter(log => log.clubId === clubId && log.status === "pending");
+}
+
+function reviewFeeds(clubId){
+  return [`clubMembers:${clubId}`,`clubHours:${clubId}`];
+}
+
+function hourReviewEntry(log,user){
+  const own = log.userId === user.id, active = membershipOf(log.clubId,log.userId);
+  const date = fmtDate(log.date,{month:"short",day:"numeric",year:"numeric"});
+  return `<li class="hour-review-entry">
+    <div>
+      <strong>${esc(log.activity)}</strong>
+      <p class="muted small">${esc(date)} · ${esc(log.place)} · ${log.source === "schoolinks" ? "SchooLinks import" : "Outside service"}</p>
+      ${log.supervisor || log.contact ? `<p class="muted small">Supervisor: ${esc(log.supervisor)} ${emailLink(log.contact)}</p>` : ""}
+    </div>
+    <strong class="num">${fmtH(log.hours)} hrs</strong>
+    <div class="hour-review-action">${own ? '<p class="muted small">Another officer must review your hours.</p>' :
+      `<div class="row">
+        ${active ? `<button type="button" class="btn secondary sm" data-act="approveLog" data-id="${esc(log.id)}" aria-haspopup="dialog">Approve</button>` : '<span class="muted small">Former member</span>'}
+        <button type="button" class="linkbtn small" data-act="declineHourEntry" data-id="${esc(log.id)}" aria-haspopup="dialog">Decline</button>
+      </div>`}</div>
+  </li>`;
+}
+
+function hourReviewView(user){
+  const {club,picker} = adminScope(user,false,reviewClubs(user));
+  if (!club) return '<header class="head"><h1>Review hours</h1></header><p class="empty">No active private clubs to review.</p>';
+  const missing = DB.live ? Sync.outstanding(reviewFeeds(club.id)) : [];
+  const heading = '<h1 class="hour-review-title">Review hours</h1>';
+  if (missing.length) return picker + `<header class="head">${heading}</header>` + feedFeedback(missing,"pending hours",2);
+  const complete = !Sync.more(reviewFeeds(club.id));
+  const groups = new Map();
+  const pending = pendingClubReviews(club.id).sort((a,b)=>a.name.localeCompare(b.name) || a.date.localeCompare(b.date));
+  for (const entry of pending){
+    if (!groups.has(entry.userId)) groups.set(entry.userId,[]);
+    groups.get(entry.userId).push(entry);
+  }
+  const canApprove = uid => uid !== user.id && !!membershipOf(club.id,uid);
+  const eligible = [...groups.keys()].some(canApprove);
+  return `${picker}<header class="head">${heading}
+    ${complete && eligible ? `<button class="btn" type="button" data-act="approveHourBatch" aria-haspopup="dialog">Approve all member hours</button>` : ""}
+    </header>
+    <div class="hour-review-list">
+      <p class="muted">${esc(club.name)} · ${pending.length} pending ${pending.length === 1 ? "entry" : "entries"}${complete ? "" : " loaded"}</p>
+      ${!complete ? '<p class="muted small">Load the remaining club records to use bulk approval.</p>' : ""}
+      ${groups.size ? [...groups].map(([uid,entries]) => `<section class="hour-review-member">
+        <div class="spread hour-review-heading"><div><h2>${esc(entries[0].name)}</h2>
+          <p class="muted small">${entries.length} ${entries.length === 1 ? "entry" : "entries"} · ${fmtH(sum(entries.map(row=>row.hours)))} hrs</p></div>
+          ${complete && canApprove(uid) ? `<button class="btn secondary sm" type="button" data-act="approveHourBatch" data-v="${esc(uid)}"
+            aria-label="Approve all for ${esc(entries[0].name)}" aria-haspopup="dialog">Approve all</button>` : ""}</div>
+        <ul>${entries.map(log=>hourReviewEntry(log,user)).join("")}</ul>
+      </section>`).join("") : '<p class="empty">No hours waiting for approval.</p>'}
     </div>`;
 }
 
@@ -159,6 +216,7 @@ function adminClubRow(c,u){
     ${c.archived || isOpenClub(c) ? "" : `<div class="club-code"><span class="small muted">Join code</span>${codeValue}</div>`}
     <div class="row">
       <button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">${isOpenClub(c) ? "Volunteers" : "Members"}</button>
+      ${!c.archived && !isOpenClub(c) ? `<button class="btn secondary sm" data-act="reviewClub" data-id="${c.id}">Review hours</button>` : ""}
       ${c.archived ? "" : `<button class="btn secondary sm" data-act="clubEvents" data-id="${c.id}">Events</button>`}
       ${DB.live && !c.archived && !owner ? `<button class="btn secondary sm" data-act="clubHistory" data-id="${c.id}" aria-haspopup="dialog">History</button>` : ""}
       ${owner ? `<details class="overflow-menu club-menu"><summary class="btn secondary sm">Club actions</summary><div class="overflow-panel">

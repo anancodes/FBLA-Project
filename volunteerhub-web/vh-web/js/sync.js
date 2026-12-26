@@ -187,6 +187,7 @@ function requiredFeeds(view, role){
     case "club-opportunities": return ["memberships","clubs","clubEvents","regs","bookings"];
     case "events": return ["events","clubs","memberships","clubEvents"];
     case "hours": return service;
+    case "review-hours":
     case "hour-alerts":
     case "members": return ["clubs","memberships"];
     case "clubs": return service;

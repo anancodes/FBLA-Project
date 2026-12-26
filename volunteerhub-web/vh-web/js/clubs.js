@@ -157,6 +157,7 @@ function reviewLog(id, status, note = "", trigger){
   const fields = {status,reviewedBy:u.name,reviewedAt:TODAY,note};
   const done = () => {
     if (!DB.live || !Cloud.workspaceURL()) notify(l.userId, status === "approved" ? `${clubById(l.clubId).name} approved your ${fmtH(l.hours)} hours at ${l.place}.` : `${clubById(l.clubId).name} didn't approve your ${fmtH(l.hours)} hours at ${l.place}${note ? `: ${note}` : "."}`, `log-${l.id}-${status}`, l.clubId);
+    if (status === "rejected") closeModal();
     save(); toast(status === "approved" ? `Approved ${fmtH(l.hours)} hours for ${l.name}.` : `Hours not approved. ${l.name} was told why.`);
   };
   if (DB.live && Cloud.workspaceURL()) return runPending(`review-hours:${id}`,"Saving review…",trigger,
@@ -467,4 +468,180 @@ async function loadHistory(clubId,button){
   }catch(err){
     if(button.isConnected){button.disabled=false; button.textContent="Try again"; toast(Cloud.friendly(err),"bad");}
   }
+}
+
+// Import a student's own records. Only normalized service fields are sent to the API.
+function schoolinksCSV(text){
+  const records = [];
+  let row = [], value = "", quoted = false, afterQuote = false;
+  const endField = () => { row.push(value.trim()); value = ""; afterQuote = false; };
+  const endRow = () => { endField(); if (row.some(Boolean)) records.push(row); row = []; };
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (quoted){
+      if (c !== '"'){ value += c; continue; }
+      if (text[i+1] === '"'){ value += '"'; i++; continue; }
+      quoted = false; afterQuote = true;
+    } else if (c === ",") endField();
+    else if (c === "\r" || c === "\n"){
+      if (c === "\r" && text[i+1] === "\n") i++;
+      endRow();
+    } else if (c === '"' && !afterQuote && !value) quoted = true;
+    else if (afterQuote || c === '"') throw new Error("Check for missing or misplaced quotes in the CSV.");
+    else value += c;
+  }
+  if (quoted) throw new Error("A quoted CSV field is missing its closing quote.");
+  endRow();
+
+  const columns = records.shift()?.map(word => word.toLowerCase().replace(/[^a-z]/g,"")) || [];
+  const fields = {
+    date:["date","servicedate","experiencedate","startdate"],
+    hours:["hours","servicehours","volunteerhours","totalhours","hourslogged"],
+    place:["organization","organisation","location","site","organizationname","place"],
+    activity:["activity","description","experience","experiencename","title"],
+    supervisor:["supervisor","supervisorname"],
+    contact:["supervisoremail","supervisorphone","supervisorcontact","contact"],
+  };
+  const index = Object.fromEntries(Object.entries(fields).map(([field,names]) =>
+    [field,columns.findIndex(name => names.includes(name))]));
+  if (["date","hours","place","activity"].some(field => index[field] < 0)){
+    throw new Error("Use a CSV with Date, Hours, Organization, and Activity columns. You can copy records into the template.");
+  }
+  if (!records.length || records.length > 15) throw new Error("Include 1 to 15 records per file.");
+  return records.map((cells,i) => {
+    const fail = msg => { throw new Error(`Record ${i+1}: ${msg}`); };
+    if (cells.length !== columns.length) fail("Check for missing columns or extra commas.");
+    const entry = Object.fromEntries(Object.entries(index).map(([field,n]) => [field,cells[n] || ""]));
+    const usDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(entry.date);
+    if (usDate) entry.date = [usDate[3],usDate[1].padStart(2,"0"),usDate[2].padStart(2,"0")].join("-");
+    if (!Number.isFinite(HourPace.day(entry.date)) || entry.date > TODAY || entry.date < addDays(-365)){
+      fail("Use a valid service date within the past year.");
+    }
+    if (!/^\d+(?:\.\d{1,2})?$/.test(entry.hours) || +entry.hours < .01 || +entry.hours > 24){
+      fail("Enter 0.01 to 24 hours as a number with up to two decimal places.");
+    }
+    entry.hours = Number(entry.hours);
+    const invalid = V.text(entry.place,"the organization",2,160) || V.text(entry.activity,"the activity",3,350,true) ||
+      V.text(entry.supervisor,"the supervisor’s name",0,80);
+    if (invalid) fail(invalid);
+    if (entry.contact && V.email(entry.contact) && V.phone(entry.contact)) fail("Enter an email or ten-digit phone for the supervisor.");
+    return entry;
+  });
+}
+
+function openSchoolinksImport(id){
+  const club = clubById(id), user = currentUser();
+  if (!club || club.archived || isOpenClub(club) || !user || !membershipOf(id,user.id)) return;
+  openModal(`<form id="schoolinksForm" data-club="${esc(id)}" class="stack" novalidate>
+    <h2>Import SchooLinks hours</h2>
+    <p>Use a CSV of your own SchooLinks service records for ${esc(club.name)}. If your school gives you a report in another format, copy the entries into the template.</p>
+    <div><button class="linkbtn" type="button" data-act="schoolinksTemplate">Download CSV template</button></div>
+    <div class="field"><label for="schoolinks-file">Service records CSV</label>
+      <input type="file" id="schoolinks-file" name="file" accept=".csv,text/csv" aria-describedby="schoolinks-hint e-file">
+      <small class="muted" id="schoolinks-hint">Up to 15 records from the past year. An officer reviews them before they count.</small>
+      <span class="ferr" id="e-file" role="alert"></span></div>
+    <div class="row"><button class="btn secondary" type="button" data-act="close">Cancel</button>
+      <button class="btn" type="submit" aria-haspopup="dialog">Review import</button></div></form>`,{dismissOnBackdrop:false});
+}
+
+async function previewSchoolinksImport(form){
+  const file = form.elements.file.files[0], clubId = asId(form.dataset.club), user = currentUser();
+  if (!file || file.size > 64*1024) return showErrors(form,{file:"Choose a CSV file under 64 KB."});
+  let entries;
+  try {
+    const contents = await file.text();
+    entries = schoolinksCSV(contents.replace(/^\uFEFF/,""));
+  } catch(error){ if (form.isConnected) showErrors(form,{file:error.message}); return; }
+  if (!form.isConnected || !user || user.id !== currentUser()?.id || file !== form.elements.file.files[0]) return;
+  const payload = {clubId,entries};
+  if (new TextEncoder().encode(JSON.stringify(payload)).length > 16*1024){
+    return showErrors(form,{file:"This file has too much text. Split the records into two files and try again."});
+  }
+  showErrors(form,{});
+  const club = clubById(clubId), key = "schoolinks-import:"+clubId;
+  if (!club || club.archived || !membershipOf(clubId,user.id)) return;
+  openConfirmation({title:"Submit imported hours?",subject:club.name,key,opener:form.querySelector('[type="submit"]'),
+    detail:`${entries.length} ${entries.length === 1 ? "entry" : "entries"} for review. Your officer can compare them with your SchooLinks record.`,
+    content:`<ul class="import-preview">${entries.map(row=>`<li><strong>${esc(row.activity)}</strong><span>${esc(row.place)} · ${fmtDate(row.date)} · ${fmtH(row.hours)} hrs</span></li>`).join("")}</ul>`,
+    label:"Submit for approval"}, trigger => runPending(key,"Submitting hours…",trigger,async () => {
+      if (DB.live) return Cloud.workspace("importSchoolinksHours",payload);
+      if (!membershipOf(clubId,user.id) || clubById(clubId)?.archived) throw {workspaceMessage:"Join this club to import hours."};
+      const fingerprint = row => JSON.stringify([row.date,row.hours,...[row.place,row.activity].map(v=>v.toLowerCase().replace(/\s+/g," "))]);
+      const known = new Set(state.hourLogs.filter(log=>log.clubId===clubId && log.userId===user.id && log.source==="schoolinks").map(fingerprint));
+      let imported = 0;
+      for (const row of entries){
+        const key = fingerprint(row);
+        if (known.has(key)) continue;
+        DB.add("hourLogs",{...row,id:DB.newId("hourLogs"),clubId,userId:user.id,name:user.name,
+          status:"pending",source:"schoolinks",at:new Date().toISOString()});
+        known.add(key);
+        imported++;
+      }
+      return {imported,duplicates:entries.length-imported};
+    }, result => {
+      save(); closeModal(); render();
+      const summary = result.imported ? `${result.imported} ${result.imported === 1 ? "entry" : "entries"} sent for approval.` : "No new entries imported.";
+      toast(summary + (result.duplicates ? ` ${result.duplicates} already included.` : ""));
+    }, error => confirmationError(trigger,Cloud.friendly(error))));
+}
+
+function openHourDecline(id){
+  const log = state.hourLogs.find(row=>row.id===id);
+  const user = currentUser();
+  if (!log || log.status !== "pending" || log.userId === user?.id ||
+      !reviewClubs(user).some(club=>club.id===log.clubId)) return;
+  openModal(`<form id="declineHourForm" class="stack" data-id="${esc(id)}" novalidate>
+    <h2>Decline hours</h2>
+    <p>${esc(log.name)} · ${esc(log.activity)} · ${fmtH(log.hours)} hrs</p>
+    <div class="field"><label for="hour-decline-note">Reason for declining</label>
+      <textarea id="hour-decline-note" name="note" rows="3" maxlength="240" aria-describedby="e-note" required></textarea>
+      <span id="e-note" class="ferr"></span></div>
+    <div class="row"><button class="btn secondary" type="button" data-act="close">Cancel</button>
+      <button class="btn" type="submit" aria-haspopup="dialog">Review decision</button></div>
+  </form>`,{dismissOnBackdrop:false});
+}
+
+function submitHourDecline(form){
+  const note = form.elements.note.value.trim();
+  if (showErrors(form,{note:V.text(note,"the reason",5,240,true)})){
+    confirmHourReview(asId(form.dataset.id),"rejected",note,form.querySelector('[type="submit"]'));
+  }
+}
+
+function confirmClubHourBatch(uid,opener){
+  const user = currentUser(), club = reviewClubs(user).find(record=>record.id===ui.club);
+  if (ui.view !== "review-hours" || !club || Sync.more(reviewFeeds(club.id))) return;
+  // Capture exactly what the officer sees. Rows arriving after confirmation stay pending.
+  const entries = pendingClubReviews(club.id).filter(row =>
+    row.userId !== user.id && (uid == null || String(row.userId) === String(uid)) &&
+    membershipOf(club.id,row.userId));
+  if (!entries.length) return;
+  const ids = entries.map(row=>row.id), key = "approve-club-hours:"+club.id;
+  const people = new Set(entries.map(row=>row.userId)).size;
+  const title = uid != null ? "Approve all hours for this member?" : "Approve all eligible member hours?";
+  let completed = 0;
+  openConfirmation({title,subject:uid != null ? entries[0].name : club.name,key,opener,
+    detail:`Approve ${entries.length} ${entries.length === 1 ? "entry" : "entries"} for ${people} ${people === 1 ? "member" : "members"} totaling ${fmtH(sum(entries.map(row=>row.hours)))} hours. Your own hours still need another reviewer.`,
+    label:"Confirm approval"}, trigger => runPending(key,"Approving hours…",trigger,async () => {
+      if (DB.live){
+        while (completed < ids.length){
+          const batch = ids.slice(completed,completed+80);
+          await Cloud.workspace("approveHourBatch",{clubId:club.id,ids:batch,confirm:true});
+          completed += batch.length;
+        }
+      } else {
+        const latest = pendingClubReviews(club.id);
+        if (!reviewClubs(currentUser()).some(row=>row.id===club.id) ||
+            !ids.every(id=>latest.some(row=>row.id===id && row.userId!==currentUser()?.id && membershipOf(club.id,row.userId)))){
+          throw {workspaceMessage:"The queue changed. Review the entries again."};
+        }
+        for (const row of latest.filter(row=>ids.includes(row.id))){
+          DB.update("hourLogs",row,{status:"approved",reviewedBy:user.name,reviewedAt:TODAY,note:""});
+          notify(row.userId,`${club.name} approved your ${fmtH(row.hours)} hours at ${row.place}.`,`log-${row.id}-approved`,club.id);
+        }
+      }
+    }, () => {
+      save(); render();
+      toast(`Approved ${ids.length} ${ids.length === 1 ? "entry" : "entries"}.`);
+    }, error => confirmationError(trigger,(completed ? `${completed} entries processed. ` : "")+Cloud.friendly(error))));
 }

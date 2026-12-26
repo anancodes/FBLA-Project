@@ -9,6 +9,11 @@ const zip = z.string().regex(/^\d{5}$/);
 const address = line(5,254).regex(/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/).toLowerCase();
 const phone = line(0,30).refine(v => !v || /^\d{10}$/.test(v.replace(/[\s\-().]/g,"")));
 const date = z.iso.date();
+const importedHour = object({
+  date,hours:z.number().min(.01).max(24).refine(n => Math.abs(n*100-Math.round(n*100))<1e-8),
+  place:line(2,160),activity:body(3,350),supervisor:line(0,80).default(""),
+  contact:address.or(phone).default("")
+});
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const quarter = z.number().min(.25).multipleOf(.25);
 const skills = z.array(z.enum(["Lifting","Driving","Spanish","Tutoring","Cooking","Tech","First Aid"])).max(7);
@@ -40,6 +45,8 @@ const schemas = {
   creditClubHours:object({id,clubId:id,userId:uid,date,hours:quarter.max(24),activity:body(10,400)}),
   submitHours:object({id,clubId:id,date,hours:quarter.max(24),place:line(2,160),activity:body(10,1000),
     supervisor:line(2,80),contact:address.or(phone.refine(Boolean))}),
+  importSchoolinksHours:object({clubId:id,entries:z.array(importedHour).min(1).max(15)}),
+  approveHourBatch:object({clubId:id,ids:z.array(id).min(1).max(80),confirm:z.literal(true)}),
   withdrawHours:object({id}),reviewHours:object({id,status:z.enum(["approved","rejected"]),note:body(0,240).optional()}),
   createEvents:object({event:object(event),repeat:z.int().min(0).max(12).default(0)}),
   editEvent:object({event:object(event),requestId}),deleteEvent:object({eventId:id,confirm:z.literal(true)}),

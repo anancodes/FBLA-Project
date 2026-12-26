@@ -193,13 +193,46 @@ function workspace(db,{secret}={}){
       }
       requireValue(status!=="approved" || await member(club.id,entry.userId,tx),"This volunteer has left the club.",409);
       if (status==="approved") tally(tx,club.id,entry.userId,entry.hours);
-      audit(tx,actor,club.id,"reviewHours",id,status==="approved"?entry.hours:0);
-      tx.update(ref,{status,updatedAt:stamp(),reviewerId:actor.id,reviewedBy:actor.name,reviewedAt:day(),note:reason});
-      const key = "log-" + id + "-" + status;
-      const message = club.name + (status === "approved" ? " approved " : " declined ") + entry.hours +
-        " hours at " + entry.place + (reason ? ". " + reason : ".");
-      tx.create(doc("notices",key),{id:key,userId:entry.userId,clubId:club.id,read:false,at:new Date().toISOString(),text:message});
+      applyHourReview(tx,actor,club,{...entry,id},status,reason);
       return {ok:true};
+    });
+  }
+
+  function applyHourReview(tx,actor,club,entry,status,note){
+    const approved=status==="approved", id=entry.id;
+    audit(tx,actor,club.id,"reviewHours",id,approved?entry.hours:0);
+    tx.update(doc("hourLogs",id),{status,updatedAt:stamp(),reviewerId:actor.id,
+      reviewedBy:actor.name,reviewedAt:day(),note});
+    const key="log-"+id+"-"+status;
+    const message=club.name+(approved?" approved ":" declined ")+entry.hours+
+      " hours at "+entry.place+(note?". "+note:".");
+    tx.create(doc("notices",key),{id:key,userId:entry.userId,clubId:club.id,
+      read:false,at:new Date().toISOString(),text:message});
+  }
+
+  async function approveHourBatch({clubId,ids},actor){
+    fullAccount(actor);
+    return transact(actor,async tx=>{
+      const club=await value(doc("clubs",clubId),tx);
+      requireValue(club && club.visibility!=="public" && !club.archived && await isManager(club,actor,tx),
+        "Only this club’s managers can approve hours.",403);
+      const entries=await tx.getAll(...[...new Set(ids)].map(id=>doc("hourLogs",id)));
+      const pending=[], totals=new Map();
+      for(const snapshot of entries){
+        const entry=snapshot.data();
+        requireValue(entry && entry.clubId===clubId,"The queue changed. Review the entries again.",409);
+        requireValue(entry.userId!==actor.id,"Another officer must review your own hours.",403);
+        if(entry.status==="approved" && entry.reviewerId===actor.id) continue;
+        requireValue(entry.status==="pending","The queue changed. Review the entries again.",409);
+        requireValue(Number.isFinite(entry.hours) && entry.hours>0 && entry.hours<=24,"An entry has invalid hours.",409);
+        pending.push({...entry,id:Number(snapshot.id)});
+        totals.set(entry.userId,(totals.get(entry.userId)||0)+entry.hours);
+      }
+      const memberships=totals.size ? await tx.getAll(...[...totals.keys()].map(uid=>doc("memberships",clubId+"_"+uid))) : [];
+      requireValue(memberships.every(row=>row.exists),"A volunteer left the club. Review the queue again.",409);
+      for(const entry of pending) applyHourReview(tx,actor,club,entry,"approved","");
+      for(const [uid,hours] of totals) tally(tx,clubId,uid,hours);
+      return {approved:pending.length};
     });
   }
 
@@ -558,7 +591,7 @@ function workspace(db,{secret}={}){
   const context={secret,db,doc,query,list,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile,
     transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash};
   const {discussionActions} = require("./workspace-discussions");
-  const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
+  const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,approveHourBatch,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
     ...discussionActions(context),...require("./records")(context)};
   return {async request(req,res){
     res.set("Cache-Control","no-store");

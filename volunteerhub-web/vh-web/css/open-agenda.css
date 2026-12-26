@@ -176,7 +176,6 @@ body.open-agenda .tabs button:focus-visible{outline-offset:-3px}
 .hours-total strong{font-size:2.75rem;font-weight:700}
 .hours-goal{display:grid;gap:8px;max-width:24rem}
 .hours-goal .meter,.club-progress .meter{background:var(--surface);border:1px solid var(--line-strong);height:8px}
-.club-progress .meter>span{background:var(--accent)}
 .club-progress{display:grid;gap:8px}
 .club-progress p{font-size:1.0625rem}
 .join-club-form{max-width:32rem}

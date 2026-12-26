@@ -729,6 +729,8 @@ const handlers = {
   },
 
   // Clubs
+  schoolinksImport: (_,id) => openSchoolinksImport(asId(id)),
+  schoolinksTemplate: () => downloadCSV("schoolinks-hours-template.csv","Date,Hours,Organization,Activity,Supervisor,Supervisor Contact\r\n"),
   logHours: (_,id) => {
     const club = clubById(asId(id)), user = currentUser();
     if (club && !club.archived && !isOpenClub(club) && user && membershipOf(club.id,user.id) &&
@@ -741,6 +743,7 @@ const handlers = {
   clubCredit: (_,id) => openClubCredit(id),
   clubHistory: (_,id) => showHistory(asId(id)),
   olderHistory: (_,id,event) => loadHistory(asId(id),event.target.closest("button")),
+  reviewClub: (_,id) => { ui.club = asId(id); handlers.nav("review-hours"); },
   manageClub: (_, id) => { ui.vq = ""; ui.club = asId(id); handlers.nav("members"); },
   clubEvents: (_, id) => { ui.club = asId(id); handlers.nav("events"); },
   pickClub: (_, id) => {
@@ -795,12 +798,9 @@ const handlers = {
   copyCode: (v) => copyText(v, `the join code ${v}`),
   rotateClubCode: (_, id, ev) => confirmClubCode(asId(id),ev.target.closest("button")),
   withdrawLog: (_, id, ev) => confirmHourWithdrawal(asId(id),ev.target.closest("button")),
+  approveHourBatch: (uid,_,ev) => confirmClubHourBatch(uid,ev.target.closest("button")),
+  declineHourEntry: (_,id) => openHourDecline(asId(id)),
   approveLog: (_, id, ev) => confirmHourReview(asId(id),"approved","",ev.target.closest("button")),
-  rejectLog: (_, id, ev) => {
-    const note = (document.getElementById(`note-${id}`) || {}).value || "";
-    if (V.text(note.trim(), "the reason", 5, 240, true)){ toast("Enter a reason between 5 and 240 characters.", "bad"); const el = document.getElementById(`note-${id}`); if (el) el.focus(); return; }
-    confirmHourReview(asId(id),"rejected",note.trim(),ev.target.closest("button"));
-  },
   toggleOfficer: (_, id, ev) => {
     const member = state.memberships.find(m => m.id === id);
     if (!member || isOpenClub(clubById(member.clubId)) || !canManageOwnership(member.clubId) || clubRole(member) !== "officer") return;

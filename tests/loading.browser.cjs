@@ -80,6 +80,7 @@ function installFirebaseMock(){
     initializeApp(){},
     auth:() => auth,
     firestore:() => ({
+      settings:value=>{ mock.settings=value; },
       clearPersistence:async () => {},
       doc:ref, collection:ref,
     }),
@@ -709,4 +710,24 @@ test("signup uses the committed profile and does not race it with an empty Fires
     return {actions,reads:firebaseMock.singleReads,name:Cloud.previewProfile.name,creating:Cloud.creatingProfile};
   });
   assert.deepEqual(result,{actions:["ready","createProfile"],reads:0,name:"Jordan River",creating:false});
+});
+
+test("hosted startup applies valid Firestore transport settings and fails closed on App Check denial",async t=>{
+  const page=await livePage(t);
+  const settings=await page.evaluate(()=>firebaseMock.settings);
+  assert.equal(settings.experimentalForceLongPolling,true);
+  const firebase=require("firebase/compat/app");
+  require("firebase/compat/firestore");
+  const app=firebase.initializeApp({projectId:"demo-volunteerhub"},"transport-check");
+  try { app.firestore().settings(settings); } finally { await app.delete(); }
+  const result=await page.evaluate(async()=>{
+    window.FIREBASE_APP_CHECK_SITE_KEY="fixture";
+    firebase.appCheck=()=>({getToken:async()=>{throw {code:"appCheck/throttled"};}});
+    let sent=false;
+    window.fetch=()=>{sent=true;};
+    const message=await Cloud.workspace("ready",{},{publicAccess:true}).catch(error=>error.workspaceMessage);
+    return {message,sent};
+  });
+  assert.equal(result.sent,false);
+  assert.match(result.message,/verify this browser/);
 });

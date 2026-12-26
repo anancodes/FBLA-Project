@@ -81,6 +81,9 @@ const Cloud = {
         timer = setTimeout(()=>{ controller.abort(); reject(unavailable()); },read ? 20000 : 35000);
       })]);
     } catch(error){
+      if (error?.code?.startsWith?.("appCheck/")){
+        throw {workspaceMessage:"We couldn’t verify this browser. Check that reCAPTCHA is allowed and try again later."};
+      }
       if (error?.workspaceMessage || error?.code?.startsWith?.("auth/")) throw error;
       throw unavailable();
     } finally { clearTimeout(timer); }
@@ -170,7 +173,7 @@ const Cloud = {
     this.signalAppCheck?.(true);
     this.auth = firebase.auth(); this.fs = firebase.firestore();
     // Long polling also works through school networks that buffer streaming responses.
-    if (!window.FIREBASE_EMULATOR && this.fs.settings) this.fs.settings({experimentalForceLongPolling:true,merge:true});
+    if (!window.FIREBASE_EMULATOR && this.fs.settings) this.fs.settings({merge:true,experimentalAutoDetectLongPolling:false,experimentalForceLongPolling:true});
     if (window.FIREBASE_EMULATOR) window.FIREBASE_EMULATOR(this.auth, this.fs);   // used only for testing
     // Guests have no password, so their pass must survive closing the tab. Everyone else signs in per tab.
     let guest = false; try { guest = localStorage.getItem(GUEST_FLAG) === "1"; } catch(e){}

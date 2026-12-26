@@ -75,7 +75,7 @@ async function gmail(req,res){
       else await completeConsent(req.query.code, req.query.state);
     } catch { result = "failed"; }
     url.searchParams.set("gmail", result);
-    url.hash = "hour-alerts";
+    url.hash = "settings";
     return res.redirect(303, url.href);
   }
   if(!req.get("origin")) throw errorWith(403);

@@ -21,5 +21,6 @@ function cSettings(u){
     <div class="field"><label for="org-about">Short description <span class="muted">(optional)</span></label><textarea id="org-about" name="about" rows="2" maxlength="160" placeholder="One sentence about your mission, shown on the login page.">${esc(o.about)}</textarea><span class="ferr" id="e-about"></span></div>
     <div class="row"><button class="btn" type="submit">Save settings</button></div>
   </form>
+  ${u.admin ? GmailAlerts.panel() : ""}
   `;
 }

@@ -330,7 +330,7 @@ const Cloud = {
     const list = fs.collection("announcements");
     watch("announcements", list.where("audience","==","all"), docs=>this.mergeAnnouncements("general",docs));
     watch("targetedAnnouncements",fs.collection("users/"+me.id+"/eventMail"),docs=>this.mergeAnnouncements("targeted",docs.map(item=>({...item,delivered:true}))));
-    if (coordLike) watch("sent",list.where("authorId","==",me.id),docs=>this.mergeAnnouncements("sent",docs));
+    if (!me.guest) watch("sent",list.where("authorId","==",me.id),docs=>this.mergeAnnouncements("sent",docs));
     watch("notices", fs.collection("notices").where("userId", "==", me.id));
     watch("concerns", me.admin ? fs.collection("concerns") : fs.collection("concerns").where("userId", "==", me.id));
     // Memberships and hours are scoped to this account and the clubs it manages.
@@ -363,7 +363,7 @@ const Cloud = {
 
   mergeAnnouncements(part, docs){
     this.announcementParts[part] = docs;
-    const announcements = [...this.announcementParts.general, ...this.announcementParts.targeted,...(this.announcementParts.sent || [])];
+    const announcements = [...this.announcementParts.general, ...(this.announcementParts.sent || []), ...this.announcementParts.targeted];
     this.data.announcements = [...new Map(announcements.map(doc => [doc.id, doc])).values()];
     this.apply();
   },
@@ -469,7 +469,7 @@ const Cloud = {
   syncRosters(events){
     const managed=events.filter(canManageEvent);
     const clubId=ui.club ?? managedClubs(this.me)[0]?.id;
-    const report=["members","hour-alerts"].includes(ui.view);
+    const report=ui.view==="members";
     const ids=new Set((report ? managed.filter(e=>e.clubId===clubId && e.date<=TODAY)
       : ui.view==="events" ? managed.filter(e=>(!ui.club || e.clubId===ui.club) && !Number.isInteger(e.registeredCount)).slice(0,4) : []).map(e=>e.id));
     if (ui.ciEvent && managed.some(e=>e.id===ui.ciEvent)) ids.add(ui.ciEvent);

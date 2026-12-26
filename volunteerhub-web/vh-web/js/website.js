@@ -57,7 +57,7 @@ function websiteShell(u){
   const countLabel = {shifts:"upcoming shifts",manage:"hours awaiting review",news:"unread messages",settings:"items awaiting review"};
   const status = u.admin ? "Site admin" : u.guest ? "Guest pass" : "";
   let content;
-  if (loading && !["dashboard","find"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
+  if (loading && !["dashboard","find","club-opportunities"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
   else content = clubHoursRoute(ui.view) ? vClubHours(u,Number(ui.view.split("-").at(-1))) : VIEWS[ui.view](u);
   const syncText = !Cloud.online ? "Offline" : failed.length ? "Some records unavailable" : outstanding.length ? "Syncing records" : "Connected";
   const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
@@ -154,11 +154,11 @@ function verificationSummary(clubs, reviews, own){
     return [tasks,submissions].map((logs,index) => {
       if (!logs.length) return "";
       const label = index ? "Awaiting approval" : "To review";
-      const link = index ? `data-act="clubService" data-id="${club.id}" aria-haspopup="dialog"`
+      const link = index ? `href="#club-hours-${club.id}" data-act="nav" data-v="club-hours-${club.id}"`
         : `href="#members" data-act="manageClub" data-id="${club.id}"`;
       return `<li><div><strong>${esc(club.name)}</strong><small>${label} · ${logs.length} ${logs.length === 1 ? "entry" : "entries"}</small></div>
         <span class="num">${fmtH(sum(logs.map(log => log.hours)))} hrs</span>
-        ${index ? `<button type="button" class="linkbtn" ${link} aria-label="View my hours for ${esc(club.name)}">View</button>`
+        ${index ? `<a class="linkbtn" ${link} aria-label="View my hours for ${esc(club.name)}">View</a>`
           : `<a class="linkbtn" ${link} aria-label="Review hours for ${esc(club.name)}">Review</a>`}</li>`;
     });
   });

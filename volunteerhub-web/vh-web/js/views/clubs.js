@@ -8,24 +8,22 @@
 "use strict";
 
 function clubProgress(h, req){
-  const pace = HourPace.progress(req, h.total);
   return `<div class="club-progress">
     <p><strong class="num">${fmtH(h.total)}</strong>${h.need ? ` of ${esc(h.need)} hours` : " hours"}${req?.label ? ` <span class="muted">for ${esc(req.label)}</span>` : ""}</p>
     ${h.need ? progressMeter(h.total,h.need,"Club hour requirement","progressbar",`${fmtH(h.total)} of ${h.need} approved hours`) : ""}
-    ${req?.emailAlerts ? `<p class="muted small">Club alerts are enabled at a ${fmtH(pace.threshold)}-hour shortfall. You and your owner receive a check-in when Gmail is connected.</p>` : ""}
-    ${req ? `<p class="small pace-note"><span class="pill ${pace.behind ? "warn" : "good"}">${esc(pace.status)}</span> ${pace.behind ? `${fmtH(pace.gap)} hours below today’s expected total.` : ""}</p>` : ""}
   </div>`;
 }
 
 function vMyClubs(u){
   const mine = clubsOf(u.id).map(c => ({c,m:membershipOf(c.id,u.id)}));
-  const logs = state.hourLogs.filter(l => l.userId === u.id && l.status === "pending").sort((a,b) => b.date.localeCompare(a.date));
+  const former = state.hourLogs.filter(log => log.userId === u.id && log.status === "pending" && !mine.some(({c}) => c.id === log.clubId))
+    .sort((a,b) => b.date.localeCompare(a.date));
   const join = `<form id="joinForm" class="filters join-club-form" novalidate>
     <div class="field grow"><label for="jc-code">Club join code</label><input id="jc-code" name="code" maxlength="20" placeholder="e.g. HOSA-7K2PQM" autocomplete="off" aria-describedby="e-code"><span class="ferr" id="e-code"></span></div>
     <button class="btn" type="submit">Join club</button>
     ${progressRegion("join-club")}
   </form>`;
-  return `<header class="head"><h1>Memberships</h1><div class="row">${mine.length ? '<button class="btn secondary" data-act="logHours">Log outside hours</button>' : ""}</div></header>
+  return `<header class="head"><h1>Memberships</h1></header>
   ${mine.length ? `<section class="club-grid" aria-label="Your clubs">${mine.map(({m,c}) => {
     const role = {member:"Member",officer:"Officer",owner:"Owner"}[clubRole(m)];
     return `<article class="club-entry stack">
@@ -33,64 +31,57 @@ function vMyClubs(u){
       ${c.about ? `<p class="muted small">${esc(c.about)}</p>` : ""}
       ${clubProgress(clubHours(c.id,u.id),c.req)}
       ${c.contact ? `<p>Club contact ${emailLink(c.contact)}</p>` : ""}
-      <div class="row"><button class="btn secondary sm" type="button" data-act="clubService" data-id="${esc(c.id)}" aria-haspopup="dialog">View hours</button>${clubRole(m) !== "owner" ? `<button class="btn secondary sm" data-act="membershipConfirm" data-v="leave" data-id="${esc(m.id)}" aria-haspopup="dialog">Leave club</button>` : ""}</div>
+      <div class="row"><a class="btn secondary sm" href="#club-hours-${esc(c.id)}" data-act="nav" data-v="club-hours-${esc(c.id)}">View service record</a>${clubRole(m) !== "owner" ? `<button class="btn secondary sm" data-act="membershipConfirm" data-v="leave" data-id="${esc(m.id)}" aria-haspopup="dialog">Leave club</button>` : ""}</div>
     </article>`;
   }).join("")}</section>
-  ${logs.length ? `<section class="section" aria-labelledby="waiting-hours-title"><h2 id="waiting-hours-title">Hours waiting for approval</h2>
-    <ul class="pending-hour-list">${logs.map(l => `<li>
-      <div><h3>${esc(l.place)}</h3><p class="muted small">${fmtDate(l.date)}${clubById(l.clubId) ? `, ${esc(clubById(l.clubId).short)}` : ""}</p><p>${esc(l.activity)}</p></div>
-      <div class="pending-hour-actions"><strong class="num">${fmtH(l.hours)} hrs</strong><button type="button" class="btn secondary sm" data-act="withdrawLog" data-id="${esc(l.id)}" aria-haspopup="dialog">Withdraw</button></div>
-    </li>`).join("")}</ul>
-  </section>` : ""}
   <details class="disclosure" id="join-another-club"><summary>Join another club</summary>${join}</details>`
   : `<p class="empty">Ask a private club for its join code. For open clubs, sign up directly in Opportunities.</p>${join}`}
-  `;
+  ${former.length ? `<section class="section"><h2>Pending hours from former clubs</h2>
+    ${serviceLedger(former.map(log => clubLogRow(log,clubById(log.clubId)?.name)), "Pending hours from former clubs")}</section>` : ""}`;
 }
 
-function vClubHours(u,id,dialog = false){
+function clubLogRow(log, clubName){
+  const status = {approved:["Confirmed","good"],pending:["Awaiting confirmation","warn"],rejected:["Not approved","bad"]};
+  const [label,tone] = status[log.status] || status.pending;
+  const credited = log.source === "coordinator";
+  return {
+    date:log.date,title:log.activity,hours:log.hours,status:label,tone,note:log.note,
+    email:credited ? clubById(log.clubId)?.contact : !V.email(log.contact || "") ? log.contact : "",
+    source:clubName || (credited ? "Officer credit" : log.place + " · Outside service"),
+    action:log.status === "pending" ? `<button type="button" class="btn secondary sm" data-act="withdrawLog"
+      data-id="${esc(log.id)}" aria-label="Withdraw hours for ${esc(log.activity)}" aria-haspopup="dialog">Withdraw</button>` : ""
+  };
+}
+
+function vClubHours(u,id){
   const club = clubById(id);
   if (!club || isOpenClub(club) || !membershipOf(id,u.id)) return '<h1>Club hours</h1><p class="empty">Hours are available for clubs you belong to.</p>';
-  const header = dialog
-    ? `<div class="spread"><h2>${esc(club.name)} hours</h2><button class="btn secondary sm" data-act="close">Close</button></div>`
-    : `<header class="head"><h1>${esc(club.name)} hours</h1><button class="btn" data-act="logHours" data-id="${club.id}" aria-haspopup="dialog">Log outside hours</button></header>`;
+  const header = `<header class="head"><h1>${esc(club.name)} hours</h1>
+    ${club.archived ? "" : `<button class="btn" data-act="logHours" data-id="${esc(club.id)}" aria-haspopup="dialog">Log outside hours</button>`}</header>`;
   const missing = DB.live ? Sync.outstanding(["regs","hourLogs","bookings",`clubEvents:${id}`]) : [];
   if (missing.length) return header + feedFeedback(missing,"your club service record",2);
   const events = state.regs.filter(reg => reg.userId === u.id && reg.status === "attended")
     .map(reg => ({reg,event:eventById(reg.eventId)})).filter(row => row.event?.clubId === id)
-    .map(({reg,event}) => ({date:event.date,title:event.title,hours:reg.hours,status:"Confirmed",tone:"good",source:"Club shift"}));
-  const logs = state.hourLogs.filter(log => log.clubId === id && log.userId === u.id)
-    .map(log => {
-      const status = {approved:["Confirmed","good"],pending:["Awaiting confirmation","warn"],rejected:["Not approved","bad"]};
-      const [label,tone] = status[log.status] || status.pending;
-      return {date:log.date,title:log.activity,hours:log.hours,status:label,tone,
-        source:log.source === "coordinator" ? "Officer credit" : "Outside service",note:log.note};
-    });
-  const rows = [...events,...logs].sort((a,b) => b.date.localeCompare(a.date));
+    .map(({reg,event}) => ({date:event.date,title:event.title,hours:reg.hours,status:"Confirmed",tone:"good",
+      source:"Club shift",email:publishedEventEmail(event)}));
+  const logs = state.hourLogs.filter(log => log.clubId === id && log.userId === u.id).map(log => clubLogRow(log));
   const req = club.req;
-  const termPeriod = req?.start && req?.end ? `${fmtDate(req.start, {month:"short",day:"numeric",year:"numeric"})} to ${fmtDate(req.end, {month:"short",day:"numeric",year:"numeric"})}` : "";
-  const outsideTerm = row => req && (row.date < req.start || row.date > req.end);
+  const rows = [...events,...logs].sort((a,b) => b.date.localeCompare(a.date)).map(row =>
+    req && (row.date < req.start || row.date > req.end) ? {...row,source:row.source + " · Outside this term"} : row);
+  const termPeriod = req?.start && req?.end ? `${fmtDate(req.start)} to ${fmtDate(req.end)}` : "";
   return `${header}
-    <section class="section"><h2>Club progress</h2>${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}</section>
+    <section class="section"><h2>Approved hours</h2>${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}</section>
     <section class="section"><h2>Service record</h2>
-      ${rows.length ? `<ul class="club-service-record" role="list">
-        ${rows.map(row => `<li class="service-record-entry">
-          <div><strong>${esc(row.title)}</strong>
-            <p class="small muted"><time datetime="${esc(row.date)}">${fmtDate(row.date)}</time> · ${row.source}${outsideTerm(row) ? " · Outside this term" : ""}</p>
-            ${row.note ? `<p class="small muted">${esc(row.note)}</p>` : ""}</div>
-          <div class="service-record-result"><strong class="num">${fmtH(row.hours)} hrs</strong>
-            <span class="pill ${row.tone}">${row.status}</span></div>
-        </li>`).join("")}
-      </ul>` : '<p class="empty">Your service records for this club will appear here.</p>'}
+      ${rows.length ? serviceLedger(rows,club.name + " service record") : '<p class="empty">Hours from club shifts and outside service will appear here.</p>'}
     </section>`;
 }
 
-function logForm(u, selected){
-  const mine = clubsOf(u.id);
+function logForm(club){
   return `<form id="logForm" class="stack" novalidate>
-    <div class="spread"><h2>Log outside hours</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
+    <div class="spread"><h2>Log outside hours for ${esc(club.name)}</h2><button type="button" class="btn secondary sm" data-act="close">Close</button></div>
     <p class="muted small">For service you did on your own, outside club events. A club officer or owner will confirm with your supervisor before approving.</p>
-    <div class="grid3">
-      <div class="field"><label for="lg-club">Club</label><select id="lg-club" name="club">${mine.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><span class="ferr" id="e-club"></span></div>
+    <input type="hidden" name="club" value="${esc(club.id)}"><span class="ferr" id="e-club" role="alert"></span>
+    <div class="grid2">
       <div class="field"><label for="lg-date">Date</label><input id="lg-date" name="date" type="date" max="${TODAY}" value="${TODAY}"><span class="ferr" id="e-date"></span></div>
       <div class="field"><label for="lg-hours">Hours</label><input id="lg-hours" name="hours" type="number" step="0.25" min="0.25" max="24" placeholder="e.g. 2.5"><span class="ferr" id="e-hours"></span></div>
     </div>
@@ -112,8 +103,8 @@ function clubReportRows(c, includeOwner = false){
 function downloadClubCSV(id){
   const c = clubById(id); if (!c || isOpenClub(c) || !isClubManager(id)) return;
   const req = c.req;
-  const data = hoursCSV(["Member","Email","Role","Club event hours","Approved outside hours","Total","Required","Status","Pending hours"],
-    clubReportRows(c,true).map(({m,h}) => [[memberName(m.userId),m.email,m.role,h.eventHours,h.approved,h.total,h.need || "",progressStatus(h,req).text,h.pending],c.contact]),
+  const data = hoursCSV(["Member","Email","Role","Club event hours","Approved outside hours","Total","Required","Pending hours"],
+    clubReportRows(c,true).map(({m,h}) => [[memberName(m.userId),m.email,m.role,h.eventHours,h.approved,h.total,h.need || "",h.pending],c.contact]),
     [[`${c.name}: member hours${req ? ` (${req.label}, ${req.hours} required)` : ""}`],[]]);
   downloadCSV(`${c.short.toLowerCase()}-member-hours.csv`,data);
 }
@@ -146,8 +137,8 @@ function clubMembersView(u){
     </section>
     <section class="section"><h2>Members (${rows.length})</h2>
       <p class="club-hours-total"><strong>${fmtH(clubTotalHours(c))} total club hours</strong> <span class="muted">including guests checked in at events${req ? " this term" : ""}</span></p>
-      <div class="spread"><p class="muted small">Approved member hours${req ? " within the current club term" : ""}.</p>${hoursExport(c.id)}</div>
-      <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th>Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${emailLink(m.email)}</span></td><td>${m.role === "owner" ? "Owner" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div>${req ? `<small>${esc(progressStatus(h,req).text)}</small>` : ""}</td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${canManageOwnership(c.id,u) && m.userId !== u.id && m.role === "officer" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">Remove officer access</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
+      <div class="spread"><p class="muted small">Approved member hours${req ? " within the current club term" : ""}. ${c.contact ? `Organizer email: ${emailLink(c.contact)}` : "Organizer email unavailable."}</p>${hoursExport(c.id)}</div>
+      <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th>Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${emailLink(m.email)}</span></td><td>${m.role === "owner" ? "Owner" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div></td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${canManageOwnership(c.id,u) && m.userId !== u.id && m.role === "officer" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">Remove officer access</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
       ${m.userId !== u.id && (m.role === "member" || m.role === "officer" && canManageOwnership(c.id,u)) ? `<button type="button" class="btn secondary sm" data-act="membershipConfirm" data-v="remove" data-id="${esc(m.id)}" aria-haspopup="dialog">Remove</button>` : ""}</div></td></tr>`).join("") : `<tr><td colspan="5">No members yet. Share the club's join code.</td></tr>`}</tbody></table></div>
     </section>
     </div>`;

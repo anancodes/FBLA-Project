@@ -137,8 +137,12 @@ test('compact cancellation can be dismissed without changing a volunteer’s sig
 
 test('hours displays recent service, older records, and a direct CSV for all service',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
-  assert.equal(await p.locator('.service-ledger li:visible').count(),5);
-  assert.equal(await p.locator('#hours-record').evaluate(el => el.open),false);
+  const visible = await p.evaluate(() => {
+    const uid = currentUser().id, clubs = new Set(clubsOf(uid).map(club => club.id));
+    return state.regs.filter(reg => reg.userId === uid && reg.status === 'attended' && !clubs.has(eventById(reg.eventId)?.clubId)).length;
+  });
+  assert.equal(await p.locator('.service-table tbody tr:visible').count(),Math.min(5,visible));
+  assert.equal(await p.locator('#hours-record[open]').count(),0);
   assert.equal(await p.locator('[data-act="cert"],[data-act="print"],[data-act="csv"]').count(),0);
   const exportButton=p.getByRole('button',{name:'Download CSV'});
   assert.equal(await exportButton.isVisible(),true);
@@ -147,8 +151,8 @@ test('hours displays recent service, older records, and a direct CSV for all ser
   const expected = await p.evaluate(() => state.regs.filter(r => r.userId === currentUser().id && r.status === 'attended').length + outsideRows(currentUser().id).length);
   assert.equal(csv.split('\n').length,expected+2);
   assert.match(csv,/outside service/); assert.match(csv,/Total/);
-  await p.locator('#hours-record > summary').click();
-  assert.equal(await p.locator('.service-ledger li:visible').count(),expected);
+  if (visible > 5) await p.locator('#hours-record > summary').click();
+  assert.equal(await p.locator('.service-table tbody tr:visible').count(),visible);
   assert.equal(await p.evaluate(() => fmtH(1.25)),'1.25');
 });
 
@@ -169,7 +173,13 @@ test('officer approvals appear in Admin and persist through updates',async t => 
   await p.evaluate(() => reviewLog(999,'approved'));
   assert.equal(await p.evaluate(() => state.hourLogs.find(l => l.id === 999).status),'pending');
   await p.locator('.rail [data-v="clubs"]').click();
-  assert.match(await p.locator('.pending-hour-list').textContent(),/Helping readers/);
+  await p.locator('.subtabs [data-v=club-hours-2]').click();
+  const pending = p.getByRole('row',{name:/Helping readers/});
+  assert.match(await pending.textContent(),/Awaiting confirmation/);
+  assert.equal(await pending.getByRole('link',{name:'test@example.org'}).count(),1);
+  await pending.getByRole('button',{name:/Withdraw/}).click();
+  await p.locator('#confirm-action').click();
+  assert.equal(await pending.count(),0);
   assert.equal(await p.getByText('Behind',{exact:true}).count(),0);
 });
 
@@ -245,30 +255,37 @@ test('Inbox combines shift updates with announcements and expands messages witho
   assert.ok(await p.locator('.rail').evaluate(nav=>{const r=nav.getBoundingClientRect();const end=Math.max(...[...nav.children].map(e=>e.getBoundingClientRect().bottom));return r.bottom-end<=16}),'Mobile navigation fits its visible rows without an empty stretched area');
   await p.evaluate(() => { state.notices.push({id:999,userId:2,text:'Your shift was updated.',at:new Date().toISOString(),read:false}); handlers.nav('news'); });
   assert.equal(await p.locator('.message').count(),4); assert.equal(await p.locator('.message.card').count(),0);
-  const message = p.locator('#message-update-999'); await message.locator('summary').focus(); await p.keyboard.press('Enter');
-  assert.equal(await message.evaluate(el => el.open),true); assert.equal(await message.locator('.message-body').textContent(),'Your shift was updated.');
+  assert.match(await p.locator('.message-note').first().textContent(),/Your shift was updated/);
+  const message = p.locator('details.message').first(); await message.locator('summary').focus(); await p.keyboard.press('Enter');
+  assert.equal(await message.evaluate(el => el.open),true);
   await p.evaluate(() => render()); assert.equal(await message.evaluate(el => el.open),true);
 });
 
-test('coordinator composition posts exactly one announcement and preserves delete confirmation',async t => {
+test('coordinator composition sends an update to one event and preserves delete confirmation',async t => {
   const p = await helper.page(t); await helper.signIn(p,1); await p.locator('.rail [data-v="news"]').click();
   await p.locator('.subtabs [data-v="updates"]').click();
   const before = await p.evaluate(() => state.announcements.length);
-  const compose=p.getByRole('button',{name:'Post organization update'}), dialog=p.getByRole('dialog',{name:'New announcement'});
+  const compose=p.getByRole('button',{name:'Send event update'}), dialog=p.getByRole('dialog',{name:'Send event update'});
   await compose.focus(); await p.keyboard.press('Enter'); await dialog.waitFor();
   assert.equal(await p.evaluate(() => document.querySelector('#app').inert),true);
   await p.keyboard.press('Escape'); assert.equal(await dialog.count(),0);
   assert.equal(await p.evaluate(() => document.activeElement.id),'inbox-compose');
-  await compose.click(); await dialog.getByRole('button',{name:'Post announcement'}).click();
+  await compose.click(); await dialog.getByRole('button',{name:'Review update'}).click();
   assert.equal(await p.locator('#an-title').getAttribute('aria-invalid'),'true');
+  const event = await p.evaluate(() => {
+    const e = eventUpdateOptions()[0];
+    if (!activeRegs(e.id).length) DB.add('regs',{id:DB.newId('regs'),userId:2,eventId:e.id,status:'registered',hours:0});
+    return String(e.id);
+  });
+  await p.locator('#an-aud').selectOption(event);
   await p.locator('#an-title').fill('Library service update');
   await p.locator('#an-body').fill('Please arrive at the side entrance.\nBring a water bottle.');
   await p.mouse.click(5,5);
   assert.equal(await dialog.isVisible(),true);
   await p.evaluate(() => render());
   assert.equal(await p.locator('#an-title').inputValue(),'Library service update');
-  await dialog.getByRole('button',{name:'Post announcement'}).click();
-  await p.getByRole('button',{name:'Post update',exact:true}).click();
+  await dialog.getByRole('button',{name:'Review update'}).click();
+  await p.getByRole('dialog',{name:'Send this event update?'}).getByRole('button',{name:'Send event update',exact:true}).click();
   assert.equal(await dialog.count(),0);
   assert.equal(await p.evaluate(() => document.activeElement.id),'inbox-compose');
   assert.equal(await p.evaluate(() => state.announcements.length),before+1);
@@ -339,6 +356,7 @@ test('a new member can join, log outside service, and receive approved hours thr
   await p.locator('.rail [data-v="clubs"]').click();
   await p.locator('#jc-code').fill('HOSA-7K2PQM'); await p.locator('#joinForm [type="submit"]').click();
   assert.equal(await p.locator('.club-entry').count(),1);
+  await p.getByRole("link",{name:"View service record"}).click();
   await p.locator('[data-act="logHours"]').click(); await p.locator('#lg-hours').fill('2.5');
   await p.locator('#lg-place').fill('Community library'); await p.locator('#lg-activity').fill('Helped children select books and practice reading.');
   await p.locator('#lg-sup').fill('Morgan Reader'); await p.locator('#lg-contact').fill('morgan@example.org');

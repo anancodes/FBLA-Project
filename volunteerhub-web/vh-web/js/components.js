@@ -76,7 +76,7 @@ function modalControls(){
 }
 function openModal(html, {dismissOnBackdrop = true} = {}){
   if (!$("#modal").firstElementChild) modalOpener = document.activeElement;
-  ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null;
+  ui.ciEvent = null; ui.modalEvent = null;
   $("#modal").innerHTML = `<div class="overlay" ${dismissOnBackdrop ? 'data-act="overlay"' : ''}><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   const dialog = $("#modal .modal"), title = dialog.querySelector("h2");
   if (title){ title.id = "modal-title"; dialog.setAttribute("aria-labelledby",title.id); }
@@ -89,7 +89,7 @@ function openModal(html, {dismissOnBackdrop = true} = {}){
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
   const opener = modalOpener, rosterId = ui.ciEvent;
-  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null; modalOpener = null; $("#app").inert = false;
+  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; modalOpener = null; $("#app").inert = false;
   if (rosterId && DB.live && Cloud.me && ui.view === "events"){
     ui.csv = null;
     Cloud.syncRosters(state.events);

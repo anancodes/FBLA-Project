@@ -79,10 +79,6 @@ function clubHours(clubId, uid){
   const totals = HourPace.totals(club, state.events, state.regs, state.hourLogs);
   return memberTotals(club, totals.get(uid));
 }
-function progressStatus(h, req){
-  const pace = HourPace.progress(req, h.total);
-  return {cls:pace.behind ? "warn" : pace.status === "Complete" ? "good" : "accent", text:pace.status};
-}
 // Approved outside hours count toward a person's overall total too.
 const approvedOutsideHours = uid => sum(state.hourLogs.filter(l => l.userId === uid && l.status === "approved").map(l => l.hours));
 
@@ -124,9 +120,9 @@ function joinClub(form){
 
 function saveHourLog(form){
   const fd = new FormData(form), u = currentUser(), d = Object.fromEntries(fd.entries());
-  const hours = Number(d.hours), clubId = asId(d.club);
+  const hours = Number(d.hours), clubId = asId(d.club), club = clubById(clubId);
   const errs = {
-    club: !clubById(clubId) || isOpenClub(clubById(clubId)) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
+    club: !club || club.archived || isOpenClub(club) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
     date: !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "Choose the date you volunteered." : d.date > TODAY ? "You can't log hours for a future date." : d.date < addDays(-365) ? "Hours must be from the past year." : "",
     hours: !(hours >= 0.25 && hours <= 24) ? "Enter between 0.25 and 24 hours." : Math.round(hours * 4) !== hours * 4 ? "Use quarter hours, like 1.5 or 2.25." : "",
     place:V.text(d.place.trim(), "the location", 2, 160),
@@ -170,6 +166,7 @@ function reviewLog(id, status, note = "", trigger){
 }
 
 function confirmHourWithdrawal(id,opener){
+  if (ui.view !== "clubs" && !clubHoursRoute(ui.view)) return;
   const log = state.hourLogs.find(record => record.id === id);
   if (log?.status !== "pending" || log.userId !== currentUser()?.id) return;
   const key = `withdraw-hours:${id}`;

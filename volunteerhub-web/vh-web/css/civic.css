@@ -257,8 +257,8 @@ body.open-agenda .att-text{gap:2px}
 body.open-agenda .att-text b{font-size:1rem}
 body.open-agenda .att-text span{font-size:var(--t-small);color:var(--muted)}
 /* Shift and event rows */
-body.open-agenda .shift-list,body.open-agenda .pending-hour-list{border-top:0}
-body.open-agenda .shift-row,body.open-agenda .pending-hour-list>li{padding:var(--s4) 0;border-bottom:1px solid var(--line);column-gap:var(--lead-gap)}
+body.open-agenda .shift-list{border-top:0}
+body.open-agenda .shift-row{padding:var(--s4) 0;border-bottom:1px solid var(--line);column-gap:var(--lead-gap)}
 body.open-agenda .shift-copy h3{font-size:1.0625rem;line-height:1.35;font-weight:600}
 body.open-agenda .shift-copy h3 .linkbtn{color:var(--accent);text-decoration:none;font-weight:600}
 body.open-agenda .shift-copy h3 .linkbtn:hover{text-decoration:underline;text-decoration-thickness:2px}
@@ -326,7 +326,6 @@ body.open-agenda tbody tr:hover .btn.secondary.sm{border-color:var(--control-lin
 body.open-agenda .inbox-head{align-items:flex-end;padding-bottom:var(--s4);border-bottom:2px solid var(--ink)}
 body.open-agenda .inbox-list-head{background:none;border:0;border-bottom:1px solid var(--line-strong);padding:0 0 var(--s3)}
 body.open-agenda .inbox-list{border:0}
-body.open-agenda .message-icon{background:none;border-radius:0;color:var(--muted)}
 body.open-agenda .message.unread:not([open]) > summary{background:var(--accent-soft)}
 body.open-agenda .message > summary:hover,body.open-agenda .message[open] > summary{background:var(--surface-2)}
 
@@ -592,14 +591,9 @@ body.open-agenda .auth-entry .auth-options summary{min-height:44px}
 
 
 .subtab-short{display:none;position:relative}
-.club-service-record{list-style:none;padding:0;margin:0;border-top:2px solid var(--ink)}
-.club-service-record li{display:grid;grid-template-columns:1.4fr 1fr;gap:var(--s3);align-items:baseline;padding:var(--s3) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.club-service-meta{display:flex;gap:var(--s2) var(--s4);align-items:baseline;flex-wrap:wrap;color:var(--muted);font-size:.875rem}
-.club-service-meta .num{margin-inline-start:auto;font-weight:600;color:var(--ink)}
 @media(max-width:760px){
   .subtab-full{display:none}
   .subtab-short{display:inline}
-  .club-service-record li{grid-template-columns:minmax(0,1fr);gap:var(--s1)}
 }
 
 /* Secondary links stay in the left rail on desktop and fold into the top nav on phones. */
@@ -751,15 +745,46 @@ body.open-agenda .tour-feature { outline: 2px solid var(--accent); outline-offse
 }
 .club-review dt { color: var(--muted); }
 .club-review dd { margin: 0; overflow-wrap: anywhere; }
-.club-service-record .service-record-entry {
-  grid-template-columns: minmax(0,1fr) max-content;
-  align-items: start;
-  padding-block: var(--s4);
+/* Read messages in a single column, ordered by date. */
+.discussion-column{display:grid;gap:var(--s6);max-inline-size:50rem;min-width:0}
+.discussion-column .inbox-list-head h2{font-size:var(--t-h2)}
+.discussion-column .empty.inbox-empty{padding-inline:0}
+.discussion-column .message-note{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;
+  gap:var(--s3);padding:var(--s3) var(--s4)
 }
-.service-record-entry p { margin: var(--s1) 0 0; }
-.service-record-result { display: grid; gap: var(--s1); justify-items: end; }
-.service-record-result .pill { white-space: normal; text-align: end; }
-@media (max-width: 480px) {
-  .club-service-record .service-record-entry { grid-template-columns: minmax(0,1fr); }
-  .service-record-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.discussion-column .message-note time{padding-top:2px}
+.discussion-column .message[open] > summary{margin-bottom:0}
+.discussion-column .update-row{gap:var(--s2) var(--s4)}
+.discussion-column .update-row strong{overflow-wrap:anywhere}
+
+body.open-agenda .opportunities-empty p{margin-block:var(--s2) var(--s4)}
+
+/* Keep each service entry and its confirmation action together on phones. */
+.service-table{container-type:inline-size}
+.service-table table{table-layout:fixed}
+.service-table thead th:nth-child(2){width:27%}
+.service-table thead th:nth-child(3){width:23%}
+.service-table thead th:nth-child(4){width:10%}
+body.open-agenda .service-table tbody th{font-size:inherit;font-weight:400;text-align:start;border-top:1px solid var(--line);border-bottom:0}
+.service-table :is(th,td){white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
+.service-table :is(th,td) .sub{display:block;margin-top:var(--s1);color:var(--muted);font-size:var(--t-micro)}
+.service-table td time{color:var(--muted);font-variant-numeric:tabular-nums}
+.service-status.good{color:var(--good)}
+.service-status.warn{color:var(--warn)}
+.service-status.bad{color:var(--bad)}
+@container(max-width:47rem){
+  .service-table table,.service-table tbody{display:block}
+  .service-table thead{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+  }
+  .service-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+  body.open-agenda .service-table tbody :is(th,td){border:0;padding:0;display:block}
+  body.open-agenda .service-table tbody tr:hover :is(th,td){background:transparent}
+  .service-table tbody th,.service-table td:nth-child(3){grid-column:1/-1}
+  .service-table tbody td:nth-child(4){grid-column:2;text-align:end;grid-row:1}
+  .service-table tbody td:nth-child(4)::after{content:" hrs"}
+  .service-table tbody td:nth-child(6){justify-self:end}
+  .service-table tbody td:nth-child(3)::before{content:"Organizer email: ";color:var(--muted)}
 }

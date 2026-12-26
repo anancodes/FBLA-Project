@@ -45,7 +45,7 @@ async function refreshDiscussions(more=false){
       if(DB.live && ui.view==="news") readNotices([],[],updates.filter(u=>!u.read).map(u=>u.id));
     }
   } catch(error){
-    if (current()) Object.assign(discussionState,{uid:user.id,clubUpdates:[],error:Cloud.friendly(error)});
+    if (current()) Object.assign(discussionState,{uid:user.id,clubUpdates:more ? discussionState.clubUpdates : [],error:Cloud.friendly(error)});
   }
   clearTimeout(wait);
   if (discussionState.request === request){
@@ -55,24 +55,44 @@ async function refreshDiscussions(more=false){
   if (current() && ui.view === "news") render();
 }
 
+function announcementClubs(user){
+  return managedClubs(user).filter(club => !isOpenClub(club) && !club.archived && membershipOf(club.id,user.id));
+}
+
+function canSendUpdates(user){
+  return DB.isVerifiedCoordinator(user) || managedClubs(user).some(club => !club.archived);
+}
+
+function eventUpdateOptions(){
+  return state.events.filter(canEditEvent).sort(byDate);
+}
+
 function discussionsView(user){
   const feed = discussionState.uid === user.id ? discussionState : null;
   const updates = (feed?.clubUpdates || []).filter(update => membershipOf(update.clubId,user.id));
   return `<header class="head"><h1>Inbox</h1></header>
-    ${discussionState.pending === user.id && discussionState.loading ? '<p class="load-status load-inline">Checking club announcements…</p>'
-      : feed?.error ? `<p class="formerr" role="alert">Club announcements unavailable. ${esc(feed.error)}</p><button class="btn secondary" data-act="retryInbox">Try again</button>` : ""}
-    ${volunteerInbox(user,updates)}
-    ${feed?.cursor?'<button class="btn secondary" data-act="moreClubUpdates">Older club announcements</button>':""}`;
+    <div class="discussion-column">
+      ${discussionState.pending === user.id && discussionState.loading ? '<p class="load-status load-inline" role="status">Checking for club announcements…</p>'
+        : feed?.error ? `<p class="formerr" role="alert">Club announcements unavailable. ${esc(feed.error)}</p><div><button class="btn secondary" data-act="retryInbox">Try again</button></div>` : ""}
+      ${volunteerInbox(user,updates)}
+      ${feed?.cursor ? '<div><button class="btn secondary" data-act="moreClubUpdates">Load older club announcements</button></div>' : ""}
+    </div>`;
 }
 
 function updatesView(user){
-  const clubs = managedClubs(user).filter(c => !isOpenClub(c) && !c.archived && membershipOf(c.id,user.id));
-  const organizer = DB.isVerifiedCoordinator(user);
+  const clubs = announcementClubs(user), events = eventUpdateOptions();
   return `<header class="head"><h1>Send updates</h1>
-    ${organizer ? '<button id="inbox-compose" type="button" class="btn" data-act="composeAnnouncement" aria-haspopup="dialog">Post organization update</button>' : ""}</header>
-    ${clubs.length ? `<section><h2>Club announcements</h2>${clubs.map(c => `<div class="spread update-row"><strong>${esc(c.name)}</strong>
-      <button class="btn secondary sm" data-act="clubBroadcast" data-id="${c.id}" aria-haspopup="dialog">Post announcement</button></div>`).join("")}</section>` : ""}
-    ${organizer ? coordinatorInbox(user) : ""}`;
+      ${events.length ? '<button id="inbox-compose" type="button" class="btn" data-act="composeAnnouncement" aria-haspopup="dialog">Send event update</button>' : ""}
+    </header>
+    <div class="discussion-column">
+      ${!events.length ? '<p class="muted">Create an event in <a href="#events" data-act="nav" data-v="events">Event management</a> to send updates to its volunteers.</p>' : ""}
+      ${coordinatorInbox(user)}
+      ${clubs.length ? `<section aria-labelledby="club-announcements-title"><h2 id="club-announcements-title">Club announcements</h2>
+        <p class="muted small">Share news with all members of one club.</p>
+        ${clubs.map(club => `<div class="spread update-row"><strong>${esc(club.name)}</strong>
+          <button class="btn secondary sm" data-act="clubBroadcast" data-id="${esc(club.id)}" aria-haspopup="dialog"
+            aria-label="Post announcement for ${esc(club.name)}">Post announcement</button></div>`).join("")}</section>` : ""}
+    </div>`;
 }
 
 function openClubBroadcast(id){

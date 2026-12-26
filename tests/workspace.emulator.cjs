@@ -135,6 +135,18 @@ test("officer access by email and club announcements respect club ownership", as
   assert.equal((await call("postClubAnnouncement",update,"other")).status,403);
   assert.deepEqual((await ok("clubAnnouncementList",{},"student")).items.map(entry=>entry.body),[update.body]);
   assert.deepEqual((await ok("clubAnnouncementList",{},"other")).items,[]);
+  const eventId=id+32;
+  await db.doc("events/"+eventId).set(event(eventId,actor.host.uid,clubId,5));
+  await db.collection("regs").doc(eventId+"_"+actor.classmate.uid).set({eventId,userId:actor.classmate.uid,status:"waitlist"});
+  await db.collection("regs").doc(eventId+"_guest_fixture").set({eventId,userId:"guest_fixture",status:"registered",guestEmail:"guest@example.org"});
+  await db.doc("broadcastLimits/club-"+clubId).delete();
+  await nextWindow();
+  const eventUpdate={id:id+33,title:"Meet by the front desk",body:"Use the entrance across from the library.",audience:String(eventId)};
+  assert.equal((await call("postAnnouncement",{...eventUpdate,audience:"all"},"host")).status,400);
+  assert.equal((await call("postAnnouncement",eventUpdate,"classmate")).status,403);
+  await ok("postAnnouncement",eventUpdate,"student");
+  assert.deepEqual((await db.doc("announcementTargets/"+eventUpdate.id).get()).get("recipients"),[actor.classmate.uid]);
+  assert.equal((await db.doc("users/"+actor.classmate.uid+"/eventMail/"+eventUpdate.id).get()).get("eventTitle"),"Food pantry service");
   assert.equal((await call("addOfficer",{clubId,address:actor.other.email},"student")).status,403);
   await db.doc("memberships/"+clubId+"_"+actor.student.uid).delete();
   assert.deepEqual((await ok("clubAnnouncementList",{},"student")).items,[]);

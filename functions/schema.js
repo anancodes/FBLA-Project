@@ -26,7 +26,7 @@ const comments = body(0,500).optional();
 const requestId = z.uuid();
 const cursor = line(1,250).regex(/^[\w-]+$/).optional();
 const page = {limit:z.int().min(1).max(50).default(25),cursor};
-const announcement = {id,title:line(3,100),body:body(10,3000),audience:z.string().regex(/^(all|[1-9]\d{0,15})$/)};
+const announcement = {id,title:line(3,100),body:body(10,3000),audience:z.string().regex(/^[1-9]\d{0,15}$/)};
 const report = z.enum(["Asks for money, bank details, or ID numbers","Doesn't seem like a real organization","Feels unsafe","Wrong date, time, or place","Something else"]);
 const schemas = {
   ready:object({}),createProfile:object(person),saveProfile:object(person),finishTour:object({}),upgradeGuest:object({}),

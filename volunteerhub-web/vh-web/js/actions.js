@@ -373,29 +373,34 @@ function confirmWalkIn(form){
 
 function postAnnouncement(form, trigger, draftId = DB.newId("announcements")){
   const fd = new FormData(form), title = fd.get("title").trim(), body = fd.get("body").trim();
-  const errs = {
+  const event = eventById(asId(fd.get("audience")));
+  const allowed = canEditEvent(event);
+  const errors = {
     title:V.text(title, "the headline", 3, 100),
     body:V.text(body, "the message", 10, 3000, true),
+    audience:allowed ? "" : "Choose a current event you manage."
   };
-  if (!showErrors(form, errs)) return;
-  const audience = fd.get("audience"), event = eventById(asId(audience));
-  if (audience !== "all" && (!event || !canManageEvent(event))) return confirmationError(trigger,"Choose an event you manage.");
-  const recipientIds = event ? [...new Set([...activeRegs(event.id), ...waitlistFor(event.id)].map(r => r.userId))] : [];
-  if (recipientIds.length > 500) return toast("This group exceeds the 500-person limit for a targeted announcement.", "bad");
-  if (!DB.isVerifiedCoordinator()) return confirmationError(trigger,"You no longer have permission to publish this update.");
-  if (!trigger) return openConfirmation({title:"Post this organization update?",subject:title,key:"post-announcement",
-    detail:event ? `Shares this update with the people signed up or waitlisted for ${event.title}.` : "Shares this update with everyone in the workspace.",
-    content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Post update",opener:form.querySelector('[type="submit"]')},
+  if (!allowed && trigger) return confirmationError(trigger,errors.audience);
+  if (!showErrors(form, errors)) return;
+  const recipientIds = DB.live ? [] : [...new Set([...activeRegs(event.id), ...waitlistFor(event.id)]
+    .filter(reg => !isGuestRegistration(reg) && !userById(reg.userId).guest).map(reg => reg.userId))];
+  if (!DB.live && !recipientIds.length){
+    const error = "There are no volunteers with accounts signed up or waitlisted for this event.";
+    return trigger ? confirmationError(trigger,error) : showErrors(form,{audience:error});
+  }
+  if (!trigger) return openConfirmation({title:"Send this event update?",subject:title,key:"post-announcement",
+    detail:`Shares this update in Discussions with signed-up and waitlisted account holders for ${event.title}.`,
+    content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Send event update",opener:form.querySelector('[type="submit"]')},
     button => postAnnouncement(form,button,draftId));
-  const record = {id:draftId,title,body,audience,recipientIds,authorId:currentUser().id,at:new Date().toISOString()};
+  const audience = String(event.id), user = currentUser();
   const done = () => {
     save(); if (form.isConnected) closeModal(); render();
-    const count = reach(record);
-    toast(`Posted. It reaches ${count} ${count === 1 ? "volunteer" : "volunteers"}.`);
+    toast("Event update sent.");
   };
-  if (DB.live) return runPending("post-announcement","Posting announcement…",trigger,
+  if (DB.live) return runPending("post-announcement","Sending event update…",trigger,
     ()=>Cloud.workspace("postAnnouncement",{id:draftId,title,body,audience}),done,error=>confirmationError(trigger,Cloud.friendly(error)));
-  DB.add("announcements",record);
+  DB.add("announcements",{id:draftId,title,body,audience,recipientIds,authorId:user.id,senderName:user.name,
+    eventTitle:event.title,at:new Date().toISOString()});
   done();
 }
 
@@ -516,13 +521,12 @@ const handlers = {
   gmailConnect:() => GmailAlerts.act("connect"),
   gmailDisconnectPrompt:() => openModal(`<h2>Disconnect Gmail?</h2><p>Scheduled hour alerts will pause for all clubs until an administrator reconnects a sending account.</p><div class="row"><button class="btn secondary" data-act="close">Keep connected</button><button class="btn danger" data-act="gmailDisconnect">Disconnect Gmail</button></div>`),
   gmailDisconnect:() => { closeModal(); GmailAlerts.act("disconnect"); },
-  pacePreview:(uid,clubId) => previewHourAlert(clubId,uid),
   composeAnnouncement: () => {
-    const user = currentUser();
-    if (DB.isVerifiedCoordinator(user)) openModal(announcementForm(), {dismissOnBackdrop:false});
+    if (eventUpdateOptions().length) openModal(announcementForm(), {dismissOnBackdrop:false});
   },
   // Navigation and account
   nav: (v) => {
+    v = canonicalWorkspaceView(v);
     if (v !== ui.view){
       ui.clubDraft = null;
       ui.find.cat = "all";
@@ -725,12 +729,10 @@ const handlers = {
   },
 
   // Clubs
-  logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),
-  clubService: (_,id) => {
-    const user = currentUser(), clubId = asId(id);
-    if (!user || !clubsOf(user.id).some(club => club.id === clubId)) return;
-    openModal(vClubHours(user,clubId,true));
-    ui.modalClub = clubId;
+  logHours: (_,id) => {
+    const club = clubById(asId(id)), user = currentUser();
+    if (club && !club.archived && !isOpenClub(club) && user && membershipOf(club.id,user.id) &&
+        ui.view === `club-hours-${club.id}`) openModal(logForm(club));
   },
   clubGoal: (_,id) => {
     const club = clubById(asId(id));
@@ -762,9 +764,8 @@ const handlers = {
   archiveClub: (_,id,ev) => confirmArchiveClub(asId(id),ev.target.closest("button")),
   clubBroadcast: (_,id) => openClubBroadcast(asId(id)),
   eventBroadcast: (_,id) => {
-    if (!DB.isVerifiedCoordinator()) return;
-    openModal(announcementForm(), {dismissOnBackdrop:false});
-    $("#an-aud").value = id;
+    const event = eventById(asId(id));
+    if (canEditEvent(event)) openModal(announcementForm(event.id), {dismissOnBackdrop:false});
   },
   revokeEventLink: (code,_,ev) => revokeEventLink(code,ev.target.closest("button")),
   addOfficer: (_,id) => openAddOfficer(asId(id)),

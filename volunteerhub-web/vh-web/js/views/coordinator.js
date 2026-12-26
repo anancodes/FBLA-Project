@@ -178,7 +178,7 @@ function openVolunteers(club, user){
   return `<header class="head"><h1>${esc(club.name)}</h1>${rows.length ? hoursExport() : ""}</header>
     <section class="stack"><h2>Volunteers (${attendance.size})</h2>
     <p><strong>${fmtH(totalHours)} total club hours</strong> <span class="muted">including guests checked in at events</span></p>
-    <p class="muted">Individual records show volunteers who used a VolunteerHub account.</p>
+    <p class="muted">Individual records show volunteers who used an account. ${club.contact ? `Organizer email: ${emailLink(club.contact)}` : "Organizer email unavailable."}</p>
     ${attendance.size ? `<div class="field"><label for="v-q">Search volunteers</label><input id="v-q" data-filter="vq" value="${esc(ui.vq)}" placeholder="Name or email"></div>
     <div class="tablewrap organization-directory"><table><thead><tr><th>Volunteer</th><th>Events attended</th><th>Hours</th></tr></thead><tbody>
     ${rows.map(({person,shifts,hours}) => `<tr><td><b>${esc(person.name)}</b><span class="sub">${emailLink(person.email)}</span></td><td>${shifts}</td><td>${fmtH(hours)}</td></tr>`).join("") || '<tr><td colspan="3">No volunteers match.</td></tr>'}
@@ -198,7 +198,7 @@ function eventDetail(e){
     ${e.desc ? `<p class="shift-description">${esc(e.desc)}</p>` : ""}
     ${concerns ? `<p class="formerr">${concerns} open ${concerns === 1 ? "concern" : "concerns"} about this listing. See Admin.</p>` : ""}
     <p>${n} of ${esc(e.slots)} signed up${w ? `, ${w} on the waitlist` : ""}</p>
-    <div class="row">${rosterButton(e)}${DB.isVerifiedCoordinator() && !eventHasEnded(e) ? `<button type="button" class="btn secondary" data-act="eventBroadcast" data-id="${e.id}">Send update</button>` : ""}${canEditEvent(e) ? `<button class="btn" data-act="editEvent" data-id="${esc(e.id)}">Edit event</button>` : ""}${eventQRButton(e)}</div>
+    <div class="row">${rosterButton(e)}${canEditEvent(e) ? `<button type="button" class="btn secondary" data-act="eventBroadcast" data-id="${e.id}" aria-haspopup="dialog">Send event update</button>` : ""}${canEditEvent(e) ? `<button class="btn" data-act="editEvent" data-id="${esc(e.id)}">Edit event</button>` : ""}${eventQRButton(e)}</div>
     <details class="disclosure event-details"><summary>Event options</summary>
       ${!isVerified(e) ? trustBox(e) : ""}
       ${eventFacts(e)}

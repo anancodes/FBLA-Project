@@ -144,6 +144,6 @@ test('member club subtabs keep escaped names and fit the service ledger on small
  assert.equal(await tab.locator('em').count(),0);
  await tab.click();
  assert.equal(await page.locator('h1').textContent(),'Health <em>Service</em> hours');
- assert.ok(await page.locator('.club-service-record li').count());
- assert.equal(await page.locator('.club-service-record').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ assert.ok(await page.locator('.service-table tbody tr').count());
+ assert.equal(await page.locator('.service-table').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
 });

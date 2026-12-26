@@ -45,9 +45,9 @@ function clubLogRow(log, clubName){
   const [label,tone] = status[log.status] || status.pending;
   const credited = log.source === "coordinator";
   return {
-    date:log.date,title:log.activity,hours:log.hours,status:label,tone,note:log.note,
+    date:log.date,title:log.activity,hours:log.hours,status:log.autoConfirmed ? "Confirmed from SchooLinks" : label,tone,note:log.note,
     email:credited ? clubById(log.clubId)?.contact : !V.email(log.contact || "") ? log.contact : "",
-    source:clubName || (credited ? "Officer credit" : log.place + (log.source === "schoolinks" ? " · SchooLinks import" : " · Outside service")),
+    source:clubName || (credited ? "Officer credit" : log.source === "schoolinks" ? [log.experience,"SchooLinks import"].filter(Boolean).join(" · ") : log.place + " · Outside service"),
     action:log.status === "pending" ? `<button type="button" class="btn secondary sm" data-act="withdrawLog"
       data-id="${esc(log.id)}" aria-label="Withdraw hours for ${esc(log.activity)}" aria-haspopup="dialog">Withdraw</button>` : ""
   };

@@ -8,6 +8,12 @@ for(const dir of ["index.html","js","css","fonts","images","licenses"]){
   cpSync(resolve(source,dir),resolve(target,dir),{recursive:true,filter:file=>
     statSync(file).isDirectory() || dir==="licenses" || dir==="fonts" && file.endsWith("-OFL.txt") || [".html",".css",".js",".woff2",".webp",".svg",".png"].includes(extname(file))});
 }
+const pdfTarget=resolve(target,"js/pdfjs");
+mkdirSync(pdfTarget,{recursive:true});
+for(const asset of ["pdf.min.mjs","pdf.worker.min.mjs"]){
+  cpSync(require.resolve("pdfjs-dist/build/"+asset),resolve(pdfTarget,asset));
+}
+cpSync(require.resolve("pdfjs-dist/LICENSE"),resolve(target,"licenses/pdfjs-APACHE-2.0.txt"));
 const config=resolve(target,"js/firebase-config.js");
 const key=process.env.FIREBASE_APP_CHECK_SITE_KEY?.trim()||"";
 if(key && !/^[A-Za-z0-9_-]{20,120}$/.test(key)) throw Error("Check the public App Check site key.");

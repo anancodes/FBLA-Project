@@ -2,7 +2,7 @@
 
 const {initializeApp,cert,getApps} = require("firebase-admin/app");
 const {getFirestore} = require("firebase-admin/firestore");
-const {guard} = require("./guard");
+const {guard,requestBodyLimit} = require("./guard");
 const {workspace} = require("./workspace");
 const {isIP} = require("node:net");
 
@@ -61,17 +61,19 @@ async function parseBody(req,request,res){
   if (request.method !== "POST") return true;
   const reject=(status,error)=>{res.status(status).json({error});return false;};
   if (!request.is("application/json")) return reject(415,"Send a JSON request.");
-  if (Number(request.get("content-length"))>16384) return reject(413,"This request exceeds 16 KiB.");
+  const limit = requestBodyLimit(request.action);
+  if (Number(request.get("content-length")) > limit) return reject(413,"This request is too large.");
   try {
     if (req.body !== undefined){
       request.rawBody=Buffer.from(JSON.stringify(req.body));
+      if (request.rawBody.length > limit) return reject(413,"This request is too large.");
       request.body=req.body;
     } else {
       const chunks=[];
       let length=0;
       for await (const chunk of req){
         length+=chunk.length;
-        if (length>16384) return reject(413,"This request exceeds 16 KiB.");
+        if (length>limit) return reject(413,"This request is too large.");
         chunks.push(chunk);
       }
       request.rawBody=Buffer.concat(chunks);

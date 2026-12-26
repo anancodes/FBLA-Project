@@ -377,38 +377,39 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   assert.equal((await call("editEvent",{event:scheduled,requestId:crypto.randomUUID()},owner)).status,409);
 });
 
-test("SchooLinks imports stay pending and club bulk approval is scoped and retryable", async()=>{
-  const clubId=id+401, manager=actor.host.uid;
+test("SchooLinks PDF statuses and club totals are applied once from the report", async()=>{
+  const clubId=id+401;
   await ok("createClub",{id:clubId,short:"IMP",name:"School service",contact:"clubs@example.org",
     about:"Students volunteer for local programs each month.",visibility:"private"},"host");
   const code=(await db.doc("clubSecrets/"+clubId).get()).get("code");
   await ok("joinClub",{code},"student");
   await ok("joinClub",{code},"classmate");
   const date=require("../functions/workspace").day();
-  const entries=[
-    {date,hours:2.33,place:"School library",activity:"Sort new books."},
-    {date,hours:1.5,place:"School library",activity:"Help with book returns."}
-  ];
-  assert.equal((await call("importSchoolinksHours",{clubId,entries},"other")).status,403);
-  assert.equal((await call("importSchoolinksHours",{clubId,entries:[{...entries[0],status:"approved"}]},"student")).status,400);
-  assert.deepEqual(await ok("importSchoolinksHours",{clubId,entries},"student"),{imported:2,duplicates:0});
-  assert.deepEqual(await ok("importSchoolinksHours",{clubId,entries},"student"),{imported:0,duplicates:2});
-  await ok("importSchoolinksHours",{clubId,entries:entries.slice(0,1)},"classmate");
-  await ok("importSchoolinksHours",{clubId,entries:entries.slice(0,1)},"host");
+  const report=require("./schoolinks-fixture.cjs");
+  const request={clubId,pdf:report(date).toString("base64"),rows:[0,1,2],confirm:true};
+  assert.equal((await call("importSchoolinksHours",request,"other")).status,403);
+  assert.equal((await call("importSchoolinksHours",{...request,status:"approved"},"student")).status,400);
+  assert.deepEqual(await ok("importSchoolinksHours",request,"student"),{approved:1,pending:1,duplicates:0,skipped:1});
+  assert.deepEqual(await ok("importSchoolinksHours",request,"student"),{approved:0,pending:0,duplicates:2,skipped:1});
+  await ok("importSchoolinksHours",{...request,rows:[1]},"classmate");
+  await ok("importSchoolinksHours",{...request,rows:[1]},"host");
   const docs=(await db.collection("hourLogs").where("clubId","==",clubId).get()).docs;
   assert.equal(docs.length,4);
-  assert.ok(docs.every(doc=>doc.get("status")==="pending" && doc.get("source")==="schoolinks"));
-  assert.equal((await db.doc("clubs/"+clubId).get()).get("totalHours"),0);
-  const memberIds=docs.filter(doc=>doc.get("userId")!==manager).map(doc=>doc.get("id"));
-  const own=docs.find(doc=>doc.get("userId")===manager).get("id");
-  const batch={clubId,ids:memberIds,confirm:true};
+  assert.equal(docs.filter(doc=>doc.get("autoConfirmed")===true).length,1);
+  const total=async()=>Math.round((await db.doc("clubs/"+clubId).get()).get("totalHours")*100);
+  assert.equal(await total(),233);
+  const batch={clubId,ids:docs.filter(doc=>doc.get("status")==="pending" && doc.get("userId")!==actor.host.uid).map(doc=>doc.get("id")),confirm:true};
+  const own=docs.find(doc=>doc.get("userId")===actor.host.uid).get("id");
   assert.equal((await call("approveHourBatch",batch,"classmate")).status,403);
-  assert.equal((await call("approveHourBatch",{...batch,ids:[memberIds[0],own]},"host")).status,403);
-  assert.equal((await db.doc("hourLogs/"+memberIds[0]).get()).get("status"),"pending");
+  assert.equal((await call("approveHourBatch",{...batch,ids:[...batch.ids,own]},"host")).status,403);
   await nextWindow();
-  assert.deepEqual(await ok("approveHourBatch",batch,"host"),{approved:3});
-  assert.deepEqual(await ok("approveHourBatch",batch,"host"),{approved:0});
+  const updated={...request,pdf:report(date,"Approved").toString("base64"),rows:[1]};
+  assert.deepEqual(await ok("importSchoolinksHours",updated,"student"),{approved:1,pending:0,duplicates:0,skipped:0});
+  assert.equal(await total(),383);
+  const classmateId=docs.find(doc=>doc.get("userId")===actor.classmate.uid).get("id");
+  assert.deepEqual(await ok("approveHourBatch",{...batch,ids:[classmateId]},"host"),{approved:1});
+  assert.deepEqual(await ok("approveHourBatch",{...batch,ids:[classmateId]},"host"),{approved:0});
   assert.equal((await db.doc("hourLogs/"+own).get()).get("status"),"pending");
-  assert.equal(Math.round((await db.doc("clubs/"+clubId).get()).get("totalHours")*100),616);
+  assert.equal(await total(),533);
   assert.equal(Math.round((await db.doc("clubTotals/"+clubId+"_"+actor.student.uid).get()).get("hours")*100),383);
 });

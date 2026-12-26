@@ -447,7 +447,7 @@ async function loadHistory(clubId,button){
   const labels={removeMember:"Removed a membership",addOfficer:"Granted officer access",demoteOfficer:"Removed officer access",
     deleteEvent:"Cancelled an event",removeRegistrant:"Removed a registration",rotateCode:"Replaced the join code",
     attendance:"Updated attendance",checkInAll:"Checked in volunteers",walkIn:"Added a walk-in",
-    creditClubHours:"Added approved hours",reviewHours:"Reviewed a service entry",postClubAnnouncement:"Sent a club announcement",
+    creditClubHours:"Added approved hours",reviewHours:"Reviewed a service entry",postClubAnnouncement:"Sent a club announcement",importSchoolinksHours:"Imported SchooLinks hours",
     postAnnouncement:"Sent an event announcement",archiveClub:"Archived the club",restoreClub:"Restored the club"};
   const user=currentUser()?.id;
   if (!button || button.disabled || !DB.live || !isClubManager(clubId)) return;
@@ -470,62 +470,20 @@ async function loadHistory(clubId,button){
   }
 }
 
-// Import a student's own records. Only normalized service fields are sent to the API.
-function schoolinksCSV(text){
-  const records = [];
-  let row = [], value = "", quoted = false, afterQuote = false;
-  const endField = () => { row.push(value.trim()); value = ""; afterQuote = false; };
-  const endRow = () => { endField(); if (row.some(Boolean)) records.push(row); row = []; };
-  for (let i = 0; i < text.length; i++){
-    const c = text[i];
-    if (quoted){
-      if (c !== '"'){ value += c; continue; }
-      if (text[i+1] === '"'){ value += '"'; i++; continue; }
-      quoted = false; afterQuote = true;
-    } else if (c === ",") endField();
-    else if (c === "\r" || c === "\n"){
-      if (c === "\r" && text[i+1] === "\n") i++;
-      endRow();
-    } else if (c === '"' && !afterQuote && !value) quoted = true;
-    else if (afterQuote || c === '"') throw new Error("Check for missing or misplaced quotes in the CSV.");
-    else value += c;
-  }
-  if (quoted) throw new Error("A quoted CSV field is missing its closing quote.");
-  endRow();
-
-  const columns = records.shift()?.map(word => word.toLowerCase().replace(/[^a-z]/g,"")) || [];
-  const fields = {
-    date:["date","servicedate","experiencedate","startdate"],
-    hours:["hours","servicehours","volunteerhours","totalhours","hourslogged"],
-    place:["organization","organisation","location","site","organizationname","place"],
-    activity:["activity","description","experience","experiencename","title"],
-    supervisor:["supervisor","supervisorname"],
-    contact:["supervisoremail","supervisorphone","supervisorcontact","contact"],
-  };
-  const index = Object.fromEntries(Object.entries(fields).map(([field,names]) =>
-    [field,columns.findIndex(name => names.includes(name))]));
-  if (["date","hours","place","activity"].some(field => index[field] < 0)){
-    throw new Error("Use a CSV with Date, Hours, Organization, and Activity columns. You can copy records into the template.");
-  }
-  if (!records.length || records.length > 15) throw new Error("Include 1 to 15 records per file.");
-  return records.map((cells,i) => {
-    const fail = msg => { throw new Error(`Record ${i+1}: ${msg}`); };
-    if (cells.length !== columns.length) fail("Check for missing columns or extra commas.");
-    const entry = Object.fromEntries(Object.entries(index).map(([field,n]) => [field,cells[n] || ""]));
-    const usDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(entry.date);
-    if (usDate) entry.date = [usDate[3],usDate[1].padStart(2,"0"),usDate[2].padStart(2,"0")].join("-");
-    if (!Number.isFinite(HourPace.day(entry.date)) || entry.date > TODAY || entry.date < addDays(-365)){
-      fail("Use a valid service date within the past year.");
+let schoolinksPDFLoader;
+function getSchoolinksPDF(){
+  return schoolinksPDFLoader ||= (async () => {
+    if (window.VH_OFFLINE_PDF_MODULES){
+      const [main,worker] = window.VH_OFFLINE_PDF_MODULES;
+      globalThis.pdfjsWorker = await import(worker);
+      return import(main);
     }
-    if (!/^\d+(?:\.\d{1,2})?$/.test(entry.hours) || +entry.hours < .01 || +entry.hours > 24){
-      fail("Enter 0.01 to 24 hours as a number with up to two decimal places.");
-    }
-    entry.hours = Number(entry.hours);
-    const invalid = V.text(entry.place,"the organization",2,160) || V.text(entry.activity,"the activity",3,350,true) ||
-      V.text(entry.supervisor,"the supervisor’s name",0,80);
-    if (invalid) fail(invalid);
-    if (entry.contact && V.email(entry.contact) && V.phone(entry.contact)) fail("Enter an email or ten-digit phone for the supervisor.");
-    return entry;
+    const pdfjs = await import(new URL("js/pdfjs/pdf.min.mjs",document.baseURI));
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("js/pdfjs/pdf.worker.min.mjs",document.baseURI).href;
+    return pdfjs;
+  })().catch(() => {
+    schoolinksPDFLoader = null;
+    throw new Error("The PDF reader couldn’t load. Reload the page and try again.");
   });
 }
 
@@ -534,55 +492,113 @@ function openSchoolinksImport(id){
   if (!club || club.archived || isOpenClub(club) || !user || !membershipOf(id,user.id)) return;
   openModal(`<form id="schoolinksForm" data-club="${esc(id)}" class="stack" novalidate>
     <h2>Import SchooLinks hours</h2>
-    <p>Use a CSV of your own SchooLinks service records for ${esc(club.name)}. If your school gives you a report in another format, copy the entries into the template.</p>
-    <div><button class="linkbtn" type="button" data-act="schoolinksTemplate">Download CSV template</button></div>
-    <div class="field"><label for="schoolinks-file">Service records CSV</label>
-      <input type="file" id="schoolinks-file" name="file" accept=".csv,text/csv" aria-describedby="schoolinks-hint e-file">
-      <small class="muted" id="schoolinks-hint">Up to 15 records from the past year. An officer reviews them before they count.</small>
+    <div class="schoolinks-instructions">
+      <h3>Download your Detailed Report</h3>
+      <ol>
+        <li>Open SchooLinks through your school portal.</li>
+        <li>Go to <strong>Engage → Experience Tracking</strong> and open your club’s service hour tracker.</li>
+        <li>Download the <strong>Detailed Report</strong> as a PDF and choose it below.</li>
+      </ol>
+    </div>
+    <div class="field"><label for="schoolinks-file">SchooLinks Detailed Report PDF</label>
+      <input type="file" id="schoolinks-file" name="file" accept=".pdf,application/pdf" aria-describedby="schoolinks-hint e-file">
+      <small class="muted" id="schoolinks-hint">Use your own report. PDF size limit is 512 KB.</small>
       <span class="ferr" id="e-file" role="alert"></span></div>
+    ${progressRegion("read-schoolinks")}
     <div class="row"><button class="btn secondary" type="button" data-act="close">Cancel</button>
-      <button class="btn" type="submit" aria-haspopup="dialog">Review import</button></div></form>`,{dismissOnBackdrop:false});
+      <button class="btn" type="submit" data-operation="read-schoolinks">Review report</button></div></form>`,{dismissOnBackdrop:false});
 }
 
-async function previewSchoolinksImport(form){
+function schoolinksReviewForm(club,report){
+  const earliest = addDays(-365);
+  const entries = report.map((row,index)=>({...row,index})).filter(row =>
+    row.decision !== "skip" && row.date >= earliest && row.date <= TODAY);
+  const skipped = report.length - entries.length;
+  return `<form class="stack" id="schoolinksReviewForm" novalidate><h2>Review service entries</h2>
+    <p>Approved entries will count for ${esc(club.name)}. Entries pending school staff approval will go to your club’s officers.</p>
+    ${skipped ? `<p class="muted small">${skipped} ${skipped === 1 ? "entry was" : "entries were"} skipped because of status or date. Service dates must be within the past year.</p>` : ""}
+    ${entries.length ? `<fieldset class="schoolinks-entry-picker">
+      <legend>Select entries to import</legend>
+      ${entries.map(row=>`<label class="schoolinks-entry">
+        <input type="checkbox" name="row" value="${row.index}" checked>
+        <span><strong>${esc(row.activity)}</strong>
+          <span class="muted small">${fmtDate(row.date)} · ${fmtH(row.hours)} hrs</span>
+          <span class="small schoolinks-decision ${row.decision === "approved" ? "good" : "warn"}">${row.decision === "approved" ? "Auto-confirm" : "Send for officer review"}</span>
+        </span></label>`).join("")}
+      </fieldset>` : '<p class="empty">There are no eligible entries in this report.</p>'}
+    <p class="formerr" id="schoolinks-review-error" role="alert" hidden></p>
+    ${progressRegion("schoolinks-import")}
+    <div class="row">
+      <button class="btn secondary" type="button" data-act="schoolinksImport" data-id="${esc(club.id)}">Choose another PDF</button>
+      ${entries.length ? '<button class="btn" type="submit" data-operation="schoolinks-import">Import selected hours</button>' : ""}
+      <button class="linkbtn" type="button" data-act="close">Cancel</button>
+    </div></form>`;
+}
+
+function previewSchoolinksImport(form){
   const file = form.elements.file.files[0], clubId = asId(form.dataset.club), user = currentUser();
-  if (!file || file.size > 64*1024) return showErrors(form,{file:"Choose a CSV file under 64 KB."});
-  let entries;
-  try {
-    const contents = await file.text();
-    entries = schoolinksCSV(contents.replace(/^\uFEFF/,""));
-  } catch(error){ if (form.isConnected) showErrors(form,{file:error.message}); return; }
-  if (!form.isConnected || !user || user.id !== currentUser()?.id || file !== form.elements.file.files[0]) return;
-  const payload = {clubId,entries};
-  if (new TextEncoder().encode(JSON.stringify(payload)).length > 16*1024){
-    return showErrors(form,{file:"This file has too much text. Split the records into two files and try again."});
+  if (!file || !file.size || file.size > SchoolinksPDF.maxBytes){
+    return showErrors(form,{file:"Choose a Detailed Report PDF of 512 KB or less."});
   }
-  showErrors(form,{});
-  const club = clubById(clubId), key = "schoolinks-import:"+clubId;
-  if (!club || club.archived || !membershipOf(clubId,user.id)) return;
-  openConfirmation({title:"Submit imported hours?",subject:club.name,key,opener:form.querySelector('[type="submit"]'),
-    detail:`${entries.length} ${entries.length === 1 ? "entry" : "entries"} for review. Your officer can compare them with your SchooLinks record.`,
-    content:`<ul class="import-preview">${entries.map(row=>`<li><strong>${esc(row.activity)}</strong><span>${esc(row.place)} · ${fmtDate(row.date)} · ${fmtH(row.hours)} hrs</span></li>`).join("")}</ul>`,
-    label:"Submit for approval"}, trigger => runPending(key,"Submitting hours…",trigger,async () => {
-      if (DB.live) return Cloud.workspace("importSchoolinksHours",payload);
-      if (!membershipOf(clubId,user.id) || clubById(clubId)?.archived) throw {workspaceMessage:"Join this club to import hours."};
-      const fingerprint = row => JSON.stringify([row.date,row.hours,...[row.place,row.activity].map(v=>v.toLowerCase().replace(/\s+/g," "))]);
-      const known = new Set(state.hourLogs.filter(log=>log.clubId===clubId && log.userId===user.id && log.source==="schoolinks").map(fingerprint));
-      let imported = 0;
-      for (const row of entries){
-        const key = fingerprint(row);
-        if (known.has(key)) continue;
-        DB.add("hourLogs",{...row,id:DB.newId("hourLogs"),clubId,userId:user.id,name:user.name,
-          status:"pending",source:"schoolinks",at:new Date().toISOString()});
-        known.add(key);
-        imported++;
+  const trigger = form.querySelector('[type="submit"]');
+  return runPending("read-schoolinks","Reading service entries…",trigger,async () => {
+    const pdfjs = await getSchoolinksPDF();
+    return SchoolinksPDF.read(pdfjs,new Uint8Array(await file.arrayBuffer()));
+  }, report => {
+    const club = clubById(clubId);
+    if (!form.isConnected || file !== form.elements.file.files[0] || !club || club.archived || !membershipOf(clubId,user.id)) return;
+    openModal(schoolinksReviewForm(club,report),{dismissOnBackdrop:false});
+    $("#schoolinksReviewForm").report = {file,clubId,report};
+  }, error => {
+    if (form.isConnected) showErrors(form,{file:error.message || "This report couldn’t be opened."});
+  });
+}
+
+async function schoolinksBase64(file){
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.toBase64) return bytes.toBase64();
+  let data = "";
+  for (let i=0;i<bytes.length;i+=8192) data += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(data);
+}
+
+function importSchoolinksReport(form){
+  const {file,clubId,report} = form.report || {};
+  const user = currentUser(), club = clubById(clubId);
+  if (!file || !club || club.archived || !user || !membershipOf(clubId,user.id)) return;
+  const error = $("#schoolinks-review-error"), rows = new FormData(form).getAll("row").map(Number);
+  const say = message => { error.textContent = message; error.hidden = !message; };
+  if (!rows.length) return say("Select at least one entry to import.");
+  say("");
+  return runPending("schoolinks-import","Importing service hours…",form.querySelector('[type="submit"]'),async () => {
+    if (DB.live) return Cloud.workspace("importSchoolinksHours",{clubId,pdf:await schoolinksBase64(file),rows,confirm:true});
+    const result = {approved:0,pending:0,duplicates:0,skipped:0};
+    const earliest = addDays(-365);
+    for (const index of new Set(rows)){
+      const row = report[index];
+      if (!row || row.decision === "skip" || row.date < earliest || row.date > TODAY){ result.skipped++; continue; }
+      const importSignature = JSON.stringify([row.fingerprint,row.occurrence]);
+      const record = state.hourLogs.find(log=>log.clubId===clubId && log.userId===user.id && log.source==="schoolinks" &&
+        log.importSignature===importSignature);
+      const approved = row.decision === "approved";
+      const fields = approved ? {status:"approved",autoConfirmed:true,reviewedBy:"SchooLinks report",reviewedAt:TODAY,schoolStatus:row.schoolStatus} :
+        {status:"pending",schoolStatus:row.schoolStatus};
+      if (record){
+        if (approved && record.status==="pending") DB.update("hourLogs",record,fields);
+        else { result.duplicates++; continue; }
+      } else {
+        const {date,hours,activity,place,experience,supervisor,contact} = row;
+        DB.add("hourLogs",{id:DB.newId("hourLogs"),clubId,userId:user.id,name:user.name,date,hours,activity,place,experience,
+          supervisor,contact,...fields,source:"schoolinks",importSignature,at:new Date().toISOString()});
       }
-      return {imported,duplicates:entries.length-imported};
-    }, result => {
-      save(); closeModal(); render();
-      const summary = result.imported ? `${result.imported} ${result.imported === 1 ? "entry" : "entries"} sent for approval.` : "No new entries imported.";
-      toast(summary + (result.duplicates ? ` ${result.duplicates} already included.` : ""));
-    }, error => confirmationError(trigger,Cloud.friendly(error))));
+      result[row.decision]++;
+    }
+    return result;
+  }, result => {
+    save(); closeModal(); render();
+    toast(`${result.approved} confirmed, ${result.pending} sent for review.` +
+      (result.duplicates ? ` ${result.duplicates} already recorded.` : "") + (result.skipped ? ` ${result.skipped} skipped.` : ""));
+  }, failure => say(Cloud.friendly(failure)));
 }
 
 function openHourDecline(id){

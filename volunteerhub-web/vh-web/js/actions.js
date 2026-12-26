@@ -730,7 +730,6 @@ const handlers = {
 
   // Clubs
   schoolinksImport: (_,id) => openSchoolinksImport(asId(id)),
-  schoolinksTemplate: () => downloadCSV("schoolinks-hours-template.csv","Date,Hours,Organization,Activity,Supervisor,Supervisor Contact\r\n"),
   logHours: (_,id) => {
     const club = clubById(asId(id)), user = currentUser();
     if (club && !club.archived && !isOpenClub(club) && user && membershipOf(club.id,user.id) &&

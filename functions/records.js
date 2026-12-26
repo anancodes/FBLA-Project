@@ -2,6 +2,7 @@
 const {FieldValue}=require("firebase-admin/firestore");
 const {randomBytes}=require("node:crypto");
 const {projection}=require("./directory");
+const schoolinksPDF=require("../volunteerhub-web/vh-web/js/schoolinks-pdf");
 const {requireValue:check}=require("./workspace");
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
 const duration=e=>(minutes(e.end)-minutes(e.start))/60;
@@ -106,35 +107,66 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
     check(data.date<=day() && data.date>=plusDays(day(),-365),"Choose a date in the past year.");
     tx.create(doc("hourLogs",data.id),{...data,userId:actor.id,name:actor.name,status:"pending",createdAt:stamp(),at:new Date().toISOString()});
   }
-  async function importSchoolinksHours({clubId,entries},actor,tx){
-    const club=await value(doc("clubs",clubId),tx);
-    check(club && club.visibility==="private" && !club.archived && await member(clubId,actor.id,tx),
-      "Join this club to import hours.",403);
-    const today=day(), earliest=plusDays(today,-365), unique=new Map();
-    for(const row of entries){
-      check(row.date>=earliest && row.date<=today,"All service dates must be within the past year.");
-      // Ignore edits to contact fields when checking whether the same service was imported.
-      const signature=hash(JSON.stringify([actor.id,clubId,row.date,row.hours,
-        ...[row.place,row.activity].map(value=>value.toLowerCase().replace(/\s+/g," "))]));
-      const id=parseInt(signature.slice(0,13),16)+1;
-      check(!unique.has(id) || unique.get(id).signature===signature,"An entry conflicts with another record.",409);
-      if(!unique.has(id)) unique.set(id,{row,signature});
+  async function importSchoolinksHours({clubId,pdf,rows},actor){
+    fullAccount(actor);
+    // PDFs are processed in memory. The request contains no client-supplied approval status.
+    check(await member(clubId,actor.id),"Join this club to import hours.",403);
+    const bytes=Buffer.from(pdf,"base64");
+    check(bytes.length<=schoolinksPDF.maxBytes && bytes.toString("base64")===pdf,"Choose a valid Detailed Report PDF.");
+    const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
+    let report;
+    try {
+      report=await schoolinksPDF.read(pdfjs,Uint8Array.from(bytes));
+    } catch(error){
+      check(false,error.message || "Choose a readable SchooLinks Detailed Report PDF.");
     }
-    const records=await tx.getAll(...[...unique.keys()].map(id=>doc("hourLogs",id)));
-    const at=new Date().toISOString();
-    let imported=0;
-    for(const [index,[id,{row,signature}]] of [...unique].entries()){
-      const ref=records[index];
-      if(ref.exists){
-        check(ref.get("importSignature")===signature && ref.get("userId")===actor.id && ref.get("clubId")===clubId,
-          "An entry conflicts with another record.",409);
-        continue;
+    const selected=[...new Set(rows)].map(index=>report[index]);
+    check(selected.every(Boolean),"Review the report and try again.");
+    const today=day(), earliest=plusDays(today,-365);
+    const eligible=selected.filter(row=>row.decision!=="skip" && row.date>=earliest && row.date<=today);
+    const result={approved:0,pending:0,duplicates:0,skipped:selected.length-eligible.length};
+    if(!eligible.length) return result;
+
+    return transact(actor,async tx=>{
+      const club=await value(doc("clubs",clubId),tx);
+      check(club && club.visibility==="private" && !club.archived && await member(clubId,actor.id,tx),
+        "Join this club to import hours.",403);
+      const proposed=eligible.map(row=>{
+        const signature=hash(JSON.stringify([actor.id,clubId,row.fingerprint,row.occurrence]));
+        return {row,signature,id:parseInt(signature.slice(0,13),16)+1};
+      });
+      check(new Set(proposed.map(record=>record.id)).size===proposed.length,"Some entries conflict with each other.",409);
+      const records=await tx.getAll(...proposed.map(record=>doc("hourLogs",record.id)));
+      const tallyResult={...result};
+      const at=new Date().toISOString();
+      let earned=0;
+      for(const [index,{row,signature,id}] of proposed.entries()){
+        const record=records[index];
+        const approved=row.decision==="approved";
+        const fields=approved ? {status:"approved",reviewedBy:"SchooLinks report",reviewedAt:today,
+          schoolStatus:row.schoolStatus,autoConfirmed:true} : {status:"pending",schoolStatus:row.schoolStatus};
+        if(record.exists){
+          check(record.get("importSignature")===signature && record.get("userId")===actor.id && record.get("clubId")===clubId,
+            "An entry conflicts with another record.",409);
+          if(approved && record.get("status")==="pending"){
+            tx.update(record.ref,{...fields,updatedAt:stamp()});
+          } else {
+            tallyResult.duplicates++;
+            continue;
+          }
+        } else {
+          const {date,hours,activity,place,experience,supervisor,contact}=row;
+          tx.create(record.ref,{id,clubId,userId:actor.id,name:actor.name,date,hours,activity,place,experience,supervisor,contact,
+            ...fields,source:"schoolinks",importSignature:signature,createdAt:stamp(),at});
+        }
+        tallyResult[row.decision]++;
+        if(approved) earned+=row.hours;
       }
-      tx.create(ref.ref,{...row,id,clubId,userId:actor.id,name:actor.name,status:"pending",source:"schoolinks",
-        importSignature:signature,createdAt:stamp(),at});
-      imported++;
-    }
-    return {imported,duplicates:entries.length-imported};
+      tally(tx,clubId,actor.id,Math.round(earned*100)/100);
+      if(tallyResult.approved || tallyResult.pending) audit(tx,actor,clubId,"importSchoolinksHours",
+        tallyResult.approved+" confirmed, "+tallyResult.pending+" pending",Math.round(earned*100)/100);
+      return tallyResult;
+    });
   }
 
   async function eventAction({event:e,repeat,requestId},actor,tx){
@@ -201,7 +233,7 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
   }
 
   const actions={
-    joinClub,rotateCode,removeMember,submitHours,importSchoolinksHours,createEvents:eventAction,editEvent:eventAction,attendance,checkInAll:attendance,
+    joinClub,rotateCode,removeMember,submitHours,createEvents:eventAction,editEvent:eventAction,attendance,checkInAll:attendance,
     demoteOfficer:(d,a,tx)=>removeMember(d,a,tx,true),
     async editClub({clubId,...updates},a,tx){
       const club=await manager(tx,a,clubId,true);
@@ -237,8 +269,9 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
   for(const action of ["createProfile","saveProfile","deleteCheck","deleteProfile","upgradeGuest","finishTour","requestOrganizer","reviewOrganizer"]){
     actions[action]=(d,a,tx)=>profileAction(action,d,a,tx);
   }
-  return Object.fromEntries(Object.entries(actions).map(([name,fn])=>[name,async(data,actor)=>{
+  const operations=Object.fromEntries(Object.entries(actions).map(([name,fn])=>[name,async(data,actor)=>{
     if(!["upgradeGuest","deleteCheck","deleteProfile","finishTour"].includes(name)) fullAccount(actor);
     return transact(actor,async tx=>await fn(data,actor,tx) ?? {ok:true});
   }]));
+  return {...operations,importSchoolinksHours};
 };

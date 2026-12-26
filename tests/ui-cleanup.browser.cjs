@@ -487,34 +487,37 @@ test('a club announcement reaches its members and ordinary volunteers have only 
   assert.equal(await p.locator('#clubBroadcastForm,[data-act=clubBroadcast],#inbox-compose').count(),0);
 });
 
-test('SchooLinks CSV waits for confirmation and officers can approve per member or across one club', async t => {
+test('SchooLinks PDF previews mixed statuses and routes each entry', async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}});
   await helper.signIn(p);
   await p.evaluate(()=>handlers.nav("club-hours-1"));
-  await p.getByRole("button",{name:"Import SchooLinks hours"}).click();
   const date=await p.evaluate(()=>TODAY);
-  await p.locator("#schoolinks-file").setInputFiles({
-    name:"schoolinks.csv",mimeType:"text/csv",
-    buffer:Buffer.from(`Date,Hours,Organization,Activity\r\n${date},2.33,Library,"Packed books, sorted donations"\r\n`)
-  });
-  await p.getByRole("button",{name:"Review import"}).click();
-  await p.getByRole("dialog",{name:"Submit imported hours?"}).waitFor();
+  const fixture = require('./schoolinks-fixture.cjs')(date);
+  const preview=async()=>{
+    await p.getByRole("button",{name:"Import SchooLinks hours"}).click();
+    await p.getByRole("heading",{name:"Download your Detailed Report"}).waitFor();
+    await p.locator("#schoolinks-file").setInputFiles({name:"schoolinks.pdf",mimeType:"application/pdf",buffer:fixture});
+    await p.getByRole("button",{name:"Review report"}).click();
+    await p.getByRole("dialog",{name:"Review service entries"}).waitFor({timeout:10000});
+  };
+  await preview();
+  assert.equal(await p.getByRole("checkbox",{name:/Auto-confirm/}).count(),1);
+  assert.equal(await p.getByRole("checkbox",{name:/Send for officer review/}).count(),1);
+  assert.match(await p.locator("#schoolinksReviewForm").textContent(),/1 entry was skipped/);
   assert.equal(await p.evaluate(()=>state.hourLogs.some(row=>row.source==="schoolinks")),false);
-  await p.locator("#confirm-action").click();
-  const imported = p.getByRole("row",{name:/Packed books, sorted donations/});
-  assert.match(await imported.textContent(),/SchooLinks import.*Awaiting confirmation/s);
-  await p.evaluate(()=>{
-    state.session.userId=1; ui.club=1;
-    const other=clubMembers(1).find(m=>m.userId!==1 && m.userId!==2);
-    state.hourLogs.push({id:90100,clubId:1,userId:other.userId,name:other.name,date:TODAY,
-      hours:2,place:"Library",activity:"Bulk approval fixture",status:"pending"});
-    handlers.nav("review-hours");
-  });
+  await p.getByRole("button",{name:"Import selected hours"}).click();
+  assert.match(await p.getByRole("row",{name:/Sort new books/}).textContent(),/Confirmed from SchooLinks/);
+  assert.match(await p.getByRole("row",{name:/Help with returns/}).textContent(),/Awaiting confirmation/);
+  assert.equal(await p.getByText("Discarded entry").count(),0);
+  await preview();
+  await p.getByRole("button",{name:"Import selected hours"}).click();
+  await p.getByText(/2 already recorded/).waitFor();
+  assert.equal(await p.evaluate(()=>state.hourLogs.filter(row=>row.source==="schoolinks").length),2);
+  await p.evaluate(()=>{ state.session.userId=1; ui.club=1; handlers.nav("review-hours"); });
+  await p.getByText("Help with returns",{exact:true}).waitFor();
+  assert.equal(await p.getByText("Sort new books",{exact:true}).count(),0);
   await p.getByRole("button",{name:"Approve all for Maya Chen"}).click();
   await p.locator("#confirm-action").click();
-  assert.equal(await p.evaluate(()=>state.hourLogs.find(row=>row.source==="schoolinks").status),"approved");
-  await p.getByRole("button",{name:"Approve all member hours"}).click();
-  await p.locator("#confirm-action").click();
-  assert.equal(await p.evaluate(()=>state.hourLogs.find(row=>row.id===90100).status),"approved");
+  assert.equal(await p.evaluate(()=>state.hourLogs.find(row=>row.activity==="Help with returns").status),"approved");
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });

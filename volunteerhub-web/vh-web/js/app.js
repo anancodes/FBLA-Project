@@ -248,6 +248,7 @@ function handleSubmit(form){
   if (form.id === "joinForm") joinClub(form);
   if (form.id === "logForm") saveHourLog(form);
   if (form.id === "schoolinksForm") previewSchoolinksImport(form);
+  if (form.id === "schoolinksReviewForm") importSchoolinksReport(form);
   if (form.id === "declineHourForm") submitHourDecline(form);
   if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
   if (form.id === "clubCreditForm") saveClubCredit(form);

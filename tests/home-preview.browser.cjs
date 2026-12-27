@@ -7,7 +7,7 @@ test.before(helper.start);test.after(helper.stop);
 
 test('Home displays shared destinations and existing personal event records',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','clubs','news','manage']);
+ assert.deepEqual(await p.locator('.rail [data-act="nav"]').evaluateAll(es=>es.map(e=>e.dataset.v)),['dashboard','find','shifts','clubs','news','manage','profile']);
  assert.equal(await p.locator('#account-trigger,select').count(),0);
  const expected=await p.evaluate(()=>userStats(currentUser().id).upcoming.map(r=>eventById(r.eventId)).sort(byDate).slice(0,3).map(e=>String(e.id)));
  assert.deepEqual(await p.locator('.pv-schedule .pv-shift [data-act="moreInfo"]').evaluateAll(es=>es.map(e=>e.dataset.id)),expected);
@@ -109,7 +109,8 @@ test('Home, display settings and event dialogs fit small screens, large text and
   for(const expanded of[false,true]){
    if(expanded)await p.locator('#display-trigger').click();
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width}px preferences ${expanded}`);
-   assert.ok(await p.locator('.rail').evaluate(nav=>{const r=nav.getBoundingClientRect();return [...nav.querySelectorAll('[data-act="nav"]')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1})}),`${width}px all destinations are visible without horizontal scrolling`);
+   assert.equal(await p.locator('a[data-v="profile"]:visible').count(),1,`${width}px Profile has one visible entry`);
+   assert.ok(await p.locator('.rail').evaluate(nav=>{const r=nav.getBoundingClientRect();return [...nav.querySelectorAll('[data-act="nav"]')].filter(link=>link.getClientRects().length).every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1})}),`${width}px all destinations are visible without horizontal scrolling`);
   }
   await p.keyboard.press('Escape');await p.locator('.pv-shift [data-act="moreInfo"]').first().click();
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width}px dialog`);await p.keyboard.press('Escape');

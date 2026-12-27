@@ -32,10 +32,12 @@ test('one signup demo supports both workflows, isolates data, and returns to sig
   await p.getByRole('heading',{name:'Welcome back, Maya',exact:true}).waitFor();
   assert.equal(await p.evaluate(() => currentUser().id),identity);
   await p.locator('.rail a[data-v="find"]').click();
-  const signUp = p.getByRole('button',{name:'Sign up for ESL Conversation Circle'});
+  const signUp = p.locator('#open-shifts [data-act="signup"]').first();
+  const minAge = await signUp.evaluate(button=>eventById(asId(button.dataset.id)).minAge);
+  assert.ok(minAge,'The sample shift sets a minimum age');
   await signUp.click();
   const dialog = p.getByRole('dialog',{name:'Sign up for this shift?'});
-  assert.match(await dialog.textContent(),/Ages 16 and older/);
+  assert.match(await dialog.textContent(),new RegExp(`Ages ${minAge} and older`));
   await dialog.getByRole('textbox',{name:/Comments/}).fill('Sample sign-up');
   await dialog.getByRole('button',{name:'Confirm sign-up'}).click();
   assert.equal(await p.evaluate(() => state.regs.some(r => r.userId === currentUser().id && r.comments === 'Sample sign-up')),true);

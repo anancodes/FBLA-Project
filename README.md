@@ -4,7 +4,7 @@ Altruit helps nonprofits and school clubs recruit volunteers, schedule shifts, v
 
 Vercel builds the production site and API from `main`. [Open Altruit](https://altruit.vercel.app/)
 
-For fictional records, choose **Create an account → Open demo**. [Owner release steps](volunteerhub-web/vh-web/SETUP-FIREBASE.md#release-the-shared-workspace) · [Security and cost controls](docs/SECURITY.md)
+For fictional records, choose **Create an account → Open demo**. [Owner release steps](volunteerhub-web/vh-web/SETUP-FIREBASE.md#before-releasing) · [Security and cost controls](docs/SECURITY.md)
 
 After activation, create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. A site administrator approves requests to publish organization events outside clubs.
 
@@ -12,7 +12,7 @@ After activation, create an account with your email and password. One account ca
 
 Open `volunteerhub-web/vh-web/index.html` with your local preview workflow. For consistent font loading, run `python -m http.server 4173 --directory volunteerhub-web/vh-web` from the repository root and visit `http://localhost:4173`.
 
-For the competition’s offline fallback, run `node scripts/build-demo.cjs Altruit-offline.html` and open the file directly. Choose **Create an account → Open demo** to enter one fictional workspace with volunteer and coordinator tools. Sample records are stored on that device. Hosted accounts always use Firebase. [Firebase setup](volunteerhub-web/vh-web/SETUP-FIREBASE.md)
+For the competition’s offline fallback, run `node scripts/build-demo.cjs Altruit-demo.html` and open the file directly. Choose **Create an account → Open demo** to enter one fictional workspace with volunteer and coordinator tools. Sample records are stored on that device. Hosted accounts always use Firebase. [Firebase setup](volunteerhub-web/vh-web/SETUP-FIREBASE.md)
 
 Run `npm ci` and `npm test` with Node 22 at the repository root. `npm run build` generates `public/`. See [test instructions](tests/README.md) for the local API and the Firebase emulators. Only Vercel runs the production API. A static server alone cannot save live changes.
 
@@ -26,7 +26,7 @@ Time passes even when nobody visits the app. A scheduled Node.js function theref
 
 **Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Schedule & Hours** has Schedule, My hours and shortcuts for your private clubs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
+**Schedule & Hours** has Schedule and My hours. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
 
 **Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 
@@ -71,7 +71,8 @@ Club managers set a term goal in **Admin → My clubs** and configure email deli
 ## Credits
 
 - Public Sans and Source Serif 4 are self-hosted. The SIL Open Font Licenses are in the web application's `fonts/` directory.
-- The public page uses a public-domain photograph of Maryland Food Bank volunteers by Robert Brazzell, U.S. Coast Guard. [Image record](volunteerhub-web/vh-web/images/food-bank-volunteers.webp.json)
+- The public page opens with a public-domain photograph of Joshua Tree trail volunteers by Donovan Smith, National Park Service. [Image record](volunteerhub-web/vh-web/images/trail-volunteers.webp.json)
+- The organizer section uses a public-domain photograph of Maryland Food Bank volunteers by Robert Brazzell, U.S. Coast Guard. [Image record](volunteerhub-web/vh-web/images/food-bank-volunteers.webp.json)
 - Offline locations use Sean Pianka's Zipcodes data. [Project source](https://github.com/seanpianka/Zipcodes) · [Bundled MIT license](volunteerhub-web/vh-web/licenses/zipcodes-MIT.txt)
 - The live website uses the Firebase JavaScript SDK. The server uses the Firebase Admin SDK, Zod, and Google Auth Library on Vercel. Locked dependencies are in `package-lock.json`.
 - The original project credits Claude. This branch used Codex, Impeccable and UI UX Designer for implementation and review.

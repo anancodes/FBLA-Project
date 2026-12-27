@@ -10,7 +10,7 @@ The interface follows the project's [Impeccable](../.agents/skills/impeccable/re
 
 **Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Schedule & Hours** has Schedule, My hours and shortcuts for your private clubs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
+**Schedule & Hours** has Schedule and My hours. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger. Select **Include organizer email** to add the published contact for each club or general event. Missing addresses stay blank.
 
 **Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 

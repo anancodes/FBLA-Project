@@ -20,7 +20,9 @@ From the repository root, run `python -m http.server 4173 --directory volunteerh
 
 **Home** shows the next shifts, upcoming club events, hour progress and outstanding verification requests. **Find opportunities** opens the searchable shift list. An optional five-digit ZIP enables approximate distances. A search can use a different ZIP without changing the profile.
 
-**Schedule & Hours** has Schedule, My hours and shortcuts for your private clubs. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
+**Schedule & Hours** has Schedule and My hours. Schedule includes upcoming commitments, the waitlist and the three most recent shifts. My hours includes verified service, monthly totals and a CSV of the full ledger.
+
+**Profile** holds contact details, password and account controls, and an editable personal service hour goal.
 
 **Clubs** is the member workspace. Join with a code, log outside service and see progress for each membership.
 

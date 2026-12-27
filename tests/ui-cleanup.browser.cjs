@@ -104,8 +104,7 @@ test('Opportunities lists only eligible shifts and moves a new registration to M
 
 test('schedule previews the last three shifts',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="shifts"]').click();
-  assert.deepEqual((await p.locator('.subtabs a').allTextContents()).slice(0,2),['Schedule','My hours']);
-  assert.equal(await p.locator('.subtabs [data-v^="shift-hours-"]').count(),await p.evaluate(()=>clubsOf(currentUser().id).length));
+  assert.deepEqual(await p.locator('.subtabs a').allTextContents(),['Schedule','My hours']);
   const expected = await p.evaluate(() => state.regs.filter(r => {
     const e = eventById(r.eventId);
     return r.userId === currentUser().id && e && (eventHasEnded(e) || ['attended','no-show'].includes(r.status));
@@ -406,10 +405,10 @@ test('calendar controls keep dates, times, status names, and usable phone target
   await p.getByRole('button',{name:'Calendar',exact:true}).click();
   for (const width of [1440,768,320]){
     await p.setViewportSize({width,height:900});
-    const chip = p.locator('.cal-chip').first();
+    const chip = p.locator('.cal-chip:visible').first();
     assert.ok(await chip.count()); assert.match(await chip.getAttribute('aria-label'),/AM|PM/);
     assert.match(await chip.getAttribute('aria-label'),/Signed up/);
-    if (width === 320) assert.ok(await chip.evaluate(el => el.getBoundingClientRect().height) >= 24);
+    if (width === 320) assert.ok(await chip.evaluate(el => el.getBoundingClientRect().height) >= 44);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
   }
 });

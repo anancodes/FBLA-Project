@@ -25,10 +25,15 @@ test('modified link clicks open the selected page in a new tab without navigatin
 
 test('direct URLs enforce the same role restrictions and keep display settings available',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- await p.evaluate(()=>{state.session.userId=state.users.find(u=>u.role==='coordinator'&&!u.verified).id;save();location.hash='settings'});
+ await p.evaluate(()=>{state.session.userId=state.users.find(u=>u.role==='coordinator'&&!u.verified).id;save();location.hash='organizers'});
  await p.waitForFunction(()=>ui.view==='dashboard');await p.reload();
  assert.equal(await p.locator('h1').textContent(),'Welcome back, Casey');assert.equal(new URL(p.url()).hash,'#dashboard');
  assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
+ await p.evaluate(()=>{location.hash='settings'});
+ await p.waitForFunction(()=>ui.view==='profile');
+ await p.reload();
+ assert.equal(await p.locator('h1').textContent(),'Profile');
+ assert.equal(new URL(p.url()).hash,'#profile');
  await p.locator('#display-trigger').click();assert.equal(await p.locator('#display-settings-panel').isVisible(),true);
  await p.keyboard.press('Escape');assert.equal(await p.locator('#display-trigger').getAttribute('aria-expanded'),'false');
 });

@@ -171,6 +171,7 @@ function monthlyService(rows){
 }
 
 function vHours(u){
+  const goal = personalHourGoal(u);
   const attended = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r,e:eventById(r.eventId)})).filter(x => x.e);
   const rs = attended.concat(outsideRows(u.id)).sort((a,b) => byDate(b.e,a.e)), total = sum(rs.map(x => x.r.hours));
   // Club records stay itemized in Clubs. Keep former-club records available here.
@@ -189,9 +190,10 @@ function vHours(u){
   <section class="hours-overview" aria-labelledby="verified-hours-title">
     <div><h2 id="verified-hours-title">Verified service</h2><p class="hours-total"><strong class="num">${fmtH(total)}</strong> hours</p>
       <p class="muted small">${fmtH(sum(attended.map(x => x.r.hours)))} from events and ${fmtH(approvedOutsideHours(u.id))} from approved outside service</p></div>
-    <div class="hours-goal"><p>Progress toward ${HOUR_GOAL} hours</p>
-      ${progressMeter(total,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(total)} of ${HOUR_GOAL} hours`)}
-</div>
+    <div class="hours-goal"><p>Personal goal · ${goal} hours</p>
+      ${progressMeter(total,goal,"Personal service hour goal","progressbar",`${fmtH(total)} of ${goal} hours`)}
+      <a href="#profile" data-act="nav" data-v="profile">Edit personal goal</a>
+    </div>
   </section>
   ${monthlyService(rs)}
   <section class="section" aria-labelledby="service-history-title"><h2 id="service-history-title">Service record</h2>
@@ -212,14 +214,23 @@ function vProfile(u){
         <div class="field"><label for="p-email">Contact email (optional)</label><input id="p-email" name="contactEmail" type="email" autocomplete="email" maxlength="254" value="${esc(u.contactEmail || "")}" aria-describedby="contact-email-hint e-contactEmail"><small class="muted" id="contact-email-hint">Event organizers can use it to reach you. Your sign-in email stays the same.</small><span class="ferr" id="e-contactEmail"></span></div>
         <div class="field"><label for="p-phone">Phone number (optional)</label><input id="p-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(u.phone || "")}" aria-describedby="contact-phone-hint e-phone"><small class="muted" id="contact-phone-hint">Shared with organizers on new sign-ups.</small><span class="ferr" id="e-phone"></span></div>
       </div>
+      <fieldset class="profile-goal">
+        <legend>Personal service goal</legend>
+        <div class="field"><label for="p-hour-goal">Goal (hours)</label><input id="p-hour-goal" type="number" name="hourGoal"
+          min="1" max="10000" step="1" value="${personalHourGoal(u)}" aria-describedby="goal-help e-hourGoal">
+          <span class="ferr" id="e-hourGoal"></span></div>
+        <p id="goal-help" class="muted small">Your verified hours count toward this goal. Clubs set their own goals separately.</p>
+      </fieldset>
       <p class="formerr" role="alert"></p>
       <div><button class="btn" type="submit">Save profile</button></div>
     </form>
-    ${u.guest ? guestSaveCard() : `<section class="profile-section"><h2>Password</h2>
-      <div><button class="btn secondary" type="button" data-act="changePassword" aria-haspopup="dialog">Change password</button></div></section>`}
-    <section class="profile-section"><h2>Account</h2><div class="row">
-      <button class="btn secondary" type="button" data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button>
-      <button class="btn danger" type="button" data-act="deleteAccountReview" aria-haspopup="dialog">${u.guest ? "Delete guest account" : "Delete account"}</button>
-    </div></section>
+    <section class="profile-section"><h2>Account</h2>
+      ${u.guest ? guestSaveCard() : ""}
+      <div class="row profile-account-actions">
+        ${u.guest ? "" : '<button class="btn secondary" type="button" data-act="changePassword" aria-haspopup="dialog">Change password</button>'}
+        <button class="btn secondary" type="button" data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button>
+        <button class="btn secondary profile-delete" type="button" data-act="deleteAccountReview" aria-haspopup="dialog">${u.guest ? "Delete guest account" : "Delete account"}</button>
+      </div>
+    </section>
   </div>`;
 }

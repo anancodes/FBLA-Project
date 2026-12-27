@@ -65,7 +65,7 @@ function render(){
   document.body.classList.toggle("public-view",!u || linkPage);
   if (u && !linkPage && !ui.qrSigningIn && !ui.tour && !Cloud.loadPhase) setPageURL(ui.view,true);
   const pageTitle = $("#main h1"); if (pageTitle){ pageTitle.id = "page-title"; pageTitle.tabIndex = -1; }
-  document.title = pageTitle ? `${pageTitle.textContent} | VolunteerHub` : "VolunteerHub";
+  document.title = pageTitle ? `${pageTitle.textContent} | Altruit` : "Altruit";
   ui.renderKey = u ? `${u.id}:${ui.view}` : Cloud.pendingProfile ? `verify:${Cloud.pendingProfile.id}` : `auth:${ui.authMode}`;
   const enteringVerification = Cloud.pendingProfile && ui.renderKey !== previousViewKey;
   const openingWorkspace = DB.live && /^(auth|verify):/.test(previousViewKey || "") && !Cloud.loadPhase;
@@ -134,7 +134,7 @@ function render(){
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, "club-opportunities":vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
   manage:manageClubsView, members:clubMembersView, "review-hours":hourReviewView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
-  profile:vProfile, help:helpView, events:cEvents, "site-administration":cSettings, organizers:cOrganizers};
+  profile:vProfile, help:helpView, events:cEvents, organizers:cOrganizers};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
   manage:"shield", profile:"users"};
 const THEME_LABEL = {auto:"Auto", light:"Light", dark:"Dark"};
@@ -168,11 +168,10 @@ function tabsFor(u, sec){
 }
 function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
 function canonicalWorkspaceView(view){
-  if (view === "settings") return currentUser()?.admin ? "site-administration" : "profile";
+  if (["settings","site-administration"].includes(view)) return "profile";
   return /^shift-hours-[1-9]\d*$/.test(view || "") ? view.replace(/^shift-/, "club-") : view;
 }
 function sectionOf(u, view){
-  if (view === "site-administration") return u.admin ? "manage" : null;
   if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
     if (clubHoursRoute(view)) return "clubs";
     if (canCreateClub(u) && ["members","events","review-hours"].includes(view)) return "manage";
@@ -247,7 +246,6 @@ function handleSubmit(form){
   if (form.id === "eventForm") saveEventForm(form);
   if (form.id === "annForm") postAnnouncement(form);
   if (form.id === "concernForm") submitConcern(form);
-  if (form.id === "orgForm") saveOrgSettings(form);
   if (form.id === "joinForm") joinClub(form);
   if (form.id === "logForm") saveHourLog(form);
   if (form.id === "schoolinksForm") previewSchoolinksImport(form);

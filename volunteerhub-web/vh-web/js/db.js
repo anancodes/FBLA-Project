@@ -27,11 +27,6 @@ const DB = {
     if (this.live) throw new Error("Use a confirmed server action.");
     state[coll] = state[coll].filter(x => x.id !== id);
   },
-  setOrg(org){
-    state.org = org;
-    if (this.live) return Cloud.setOrg(org);
-  },
-
   // Wait for the server on actions that require a confirmed outcome. Firestore batches
   // recurring events and bulk attendance as a single atomic commit.
   async commit(coll, changes){

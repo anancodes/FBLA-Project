@@ -20,14 +20,14 @@ function windowLimit(maxKeys = 2048, now = Date.now){
 // Only this authenticated import accepts a PDF payload. All other actions keep their JSON limit.
 const requestBodyLimit = action => action === "importSchoolinksHours" ? 700 * 1024 : 16 * 1024;
 
-function guard({local, origin, appId, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
+function guard({local, origin, acceptsOrigin = source => source === origin(), appId, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
   return async (req,res) => {
     res.set({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"});
     const deny = (status,error) => { res.status(status).json({error}); return false; };
     const source = req.get("origin");
     if (source){
-      if (source !== origin() && !(local && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(source))){
-        return deny(403,"Open VolunteerHub on its official website.");
+      if (!acceptsOrigin(source) && !(local && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(source))){
+        return deny(403,"Open Altruit on its official website.");
       }
       res.set({"Access-Control-Allow-Origin":source,"Access-Control-Allow-Methods":"POST, OPTIONS",
         "Access-Control-Allow-Headers":"Authorization, Content-Type, X-Firebase-AppCheck",
@@ -50,7 +50,7 @@ function guard({local, origin, appId, verify = token => getAppCheck().verifyToke
     if (token && token.length <= 4096) {
       try { const verified=await verify(token); if (!appId || verified.appId===appId) return true; } catch { /* do not log tokens or SDK error details */ }
     }
-    return deny(403,"Couldn’t verify this browser. Refresh VolunteerHub and try again.");
+    return deny(403,"Couldn’t verify this browser. Refresh Altruit and try again.");
   };
 }
 

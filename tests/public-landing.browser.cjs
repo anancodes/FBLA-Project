@@ -6,7 +6,7 @@ test.before(helper.start);test.after(helper.stop);
 
 test('public account links preserve browser history, refresh and new-tab behavior',async t=>{
   const p=await helper.page(t);
-  assert.match(await p.locator('h1').textContent(),/Find a shift. Make it count/);
+  assert.match(await p.locator('h1').textContent(),/Do good close to home/);
   await p.locator('.public-header a[href="#login"]').click();
   assert.equal(new URL(p.url()).hash,'#login');
   assert.equal(await p.locator('h1').textContent(),'Sign in');
@@ -90,8 +90,8 @@ test('public pages remain readable across sizes, themes and a missing hero image
   await p.evaluate(()=>{ui.authMode='landing';state.prefs.font=21;state.prefs.hc=true;render()});
   await p.setViewportSize({width:320,height:1000});
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Enlarged text and high contrast');
-  assert.equal(await p.locator('main img').count(),1,'One photographic scene');
-  await p.route('**/images/food-bank-volunteers.webp',r=>r.abort());
+  assert.equal(await p.locator('main img').count(),2,'Two documentary photos');
+  await p.route('**/images/trail-volunteers.webp',r=>r.abort());
   await p.goto(p.url().split('#')[0]+'#home');await p.reload();
   assert.equal(await p.locator('.public-header a[href="#login"]').isVisible(),true);
   await p.locator('.public-header a[href="#login"]').click();assert.equal(await p.locator('#li-email').isVisible(),true);
@@ -138,7 +138,7 @@ test('a hosted page with unavailable Firebase keeps old browser sessions signed 
   assert.equal(await p.locator('.rail,[data-act="demo"]').count(),0);
 });
 
-test('the public landing uses one static photo and links to one signup',async t=>{
+test('the public landing uses documentary photos and one signup route',async t=>{
   const page=await helper.page(t);
   assert.equal(await page.locator('.service-hero-photo img').count(),1);
   assert.equal(await page.locator('video').count(),0);

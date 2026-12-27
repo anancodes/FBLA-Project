@@ -14,8 +14,8 @@ test('Home prioritizes upcoming shifts and club events without duplicate attenti
   assert.equal(await p.getByRole('heading',{name:'Your next shifts'}).count(),1);
   assert.equal(await p.getByRole('heading',{name:'Recommended for you'}).count(),0);
   assert.equal(await p.locator('.pv-schedule .pv-shifts > li').count(),3);
-  const goal = p.getByRole('progressbar',{name:'Service hour goal'});
-  assert.equal(await goal.getAttribute('aria-valuetext'),await p.evaluate(() => `${fmtH(userStats(currentUser().id).hours)} of ${HOUR_GOAL} hours`));
+  const goal = p.getByRole('progressbar',{name:'Personal service hour goal'});
+  assert.equal(await goal.getAttribute('aria-valuetext'),await p.evaluate(() => `${fmtH(userStats(currentUser().id).hours)} of ${personalHourGoal(currentUser())} hours`));
   assert.equal(await p.locator('.rail [data-v="manage"]').count(),1);
   assert.equal(await p.locator('main [href="#find"]').count(),1);
 });
@@ -233,7 +233,7 @@ test('Admin opens the current roster in a dialog and preserves the event list',a
 
 });
 
-test('site administration stays in Admin and Profile stays personal',async t => {
+test('retired organization settings lead to Profile and organizer approvals stay in Admin',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => { state.session.userId = state.users.find(u => u.role === 'coordinator' && !u.verified).id; ui.view = 'dashboard'; ui.tour = null; render(); });
   assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
@@ -241,11 +241,10 @@ test('site administration stays in Admin and Profile stays personal',async t => 
   assert.equal(await p.locator('h1').textContent(),'Profile');
   assert.equal(await p.locator('#org-name,#org-zip').count(),0);
   await p.evaluate(() => { state.session.userId = state.users.find(user=>user.admin).id; handlers.nav('site-administration'); });
-  assert.equal(await p.locator('#org-name,#org-zip').count(),2);
-  assert.equal(await p.locator('#org-waiver').count(),0);
-  await p.locator('#org-contact').fill('public@example.org');
-  await p.locator('#orgForm [type=submit]').click();
-  assert.equal(await p.evaluate(()=>eventEmail(state.events.find(e=>!e.clubId))),'public@example.org');
+  assert.equal(await p.locator('h1').textContent(),'Profile');
+  assert.equal(await p.locator('#orgForm').count(),0);
+  await p.locator('.rail [data-v="manage"]').click();
+  assert.equal(await p.locator('.subtabs [data-v="site-administration"]').count(),0);
   assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),1);
 });
 
@@ -552,11 +551,19 @@ test("Profile saves a contact address, changes a password, and requires two dele
   await p.locator("#p-email").fill("contact@example.org");
   await p.locator("#p-phone").fill("555-0100-123");
   await p.locator("#p-location").fill("02108");
+  await p.locator("#p-hour-goal").fill("42");
   await p.getByRole("button",{name:"Save profile"}).click();
   const u=await p.evaluate(()=>currentUser());
   assert.equal(u.contactEmail,"contact@example.org");
   assert.equal(u.zip,"02108");
   assert.notEqual(u.email,u.contactEmail);
+  assert.equal(u.hourGoal,42);
+  for (const page of ["dashboard","hours"]) {
+    await p.evaluate(view=>handlers.nav(view),page);
+    assert.equal(await p.getByRole("progressbar",{name:"Personal service hour goal"}).getAttribute("aria-valuetext"),await p.evaluate(()=>`${fmtH(userStats(currentUser().id).hours)} of 42 hours`));
+  }
+  await p.getByRole("link",{name:"Edit personal goal"}).click();
+  assert.equal(await p.locator("#p-hour-goal").inputValue(),"42");
   await p.getByRole("button",{name:"Change password"}).click();
   await p.locator("#current-password").fill("demo1234");
   await p.locator("#new-password").fill("SampleNew123");

@@ -14,7 +14,11 @@ const KEY = "volunteerhub-demo-v1";
 const CATS = ["Food Pantry","Tutoring","Environment","Senior Support","Fundraising","Other"];
 const SKILLS = ["Lifting","Driving","Spanish","Tutoring","Cooking","Tech","First Aid"];
 const AVAIL = ["Weekday mornings","Weekday evenings","Weekends"];
-const HOUR_GOAL = 60;   // service-hour goal shown to volunteers
+const DEFAULT_HOUR_GOAL = 60;
+function personalHourGoal(user){
+  const goal = user?.hourGoal;
+  return Number.isSafeInteger(goal) && goal>=1 && goal<=10000 ? goal : DEFAULT_HOUR_GOAL;
+}
 const DEFAULT_HOME_ZIP = "20001";
 const VENUES = [
   {name:"Main Pantry Warehouse", east:0, north:0, address:"1420 Mill Street", parking:"Free lot behind the building.", access:"Ground floor and wheelchair accessible. Most tasks involve standing."},

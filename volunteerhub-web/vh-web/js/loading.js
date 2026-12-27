@@ -22,7 +22,7 @@ function operationKey(button){
     if (id === "clubForm") return dataset.id ? "edit-club" : "create-club";
     if (id === "addOfficerForm") return `add-officer:${dataset.club}`;
     if (id === "hourAlertsForm") return `club-alerts:${dataset.club || "all"}`;
-    if (["profileForm","annForm","concernForm","logForm","orgForm"].includes(id)) return id;
+    if (["profileForm","annForm","concernForm","logForm"].includes(id)) return id;
     if (id === "deleteAccountForm") return "delete-account";
     if (id === "eventForm") return `event:${dataset.id || "new"}`;
     if (id === "walkinForm") return `attendance:${ui.ciEvent}`;
@@ -120,7 +120,7 @@ async function runPending(key, label, trigger, request, succeeded, failed){
     const message = !Cloud.online ? "You’re offline. Reconnect to check whether this went through."
       : key === "event-guest" || key.startsWith("shift:") ? "Your shift change hasn’t been confirmed yet. Keep this page open."
       : key.startsWith("attendance:") ? "Waiting for the roster to update. Keep this page open."
-      : "Waiting for confirmation from VolunteerHub. Keep this page open.";
+      : "Waiting for confirmation from Altruit. Keep this page open.";
     pending.slowMessage = message;
     if (confirmationStatus?.isConnected){
       confirmationStatus.classList.remove("sr-only");
@@ -171,12 +171,12 @@ function loadAccountStatus(){
   if (!Cloud.loadPhase || Cloud.loadPhase === "workspace") return "";
   const profile = Cloud.loadPhase === "profile", failed = Cloud.loadStatus === "retry";
   const message = failed
-    ? Cloud.loadDenied ? "We couldn't access your profile. Contact your VolunteerHub administrator."
+    ? Cloud.loadDenied ? "We couldn't access your profile. Contact your Altruit administrator."
       : profile ? "Your profile couldn't be opened. Check your connection and try again."
         : "Sign-in is unavailable. Check your connection and try again."
     : Cloud.loadStatus === "slow"
       ? profile ? "Your profile is taking longer to open. Check your connection." : "Connecting to sign-in is taking longer than usual."
-      : profile ? "Opening your VolunteerHub profile…" : "Connecting to VolunteerHub sign-in…";
+      : profile ? "Opening your Altruit profile…" : "Connecting to Altruit sign-in…";
   return `<div class="load-account">
     <p class="load-status${failed ? "" : " load-inline"}" ${Cloud.loadStatus === "starting" ? "hidden" : ""}>${message}</p>
     ${failed ? `<div class="row">${retryLoadButton()}<button class="linkbtn" data-act="syncDetails">View sync details</button>` +

@@ -30,7 +30,7 @@ function profileForm(completing){
 }
 
 function accountHeader(){
-  return `<a class="pv-skip" href="#main">Skip to content</a><header class="public-header account-header"><span class="public-brand">${LOGO}VolunteerHub</span><button class="btn secondary" data-act="logout">Sign out</button></header>`;
+  return `<a class="pv-skip" href="#main">Skip to content</a><header class="public-header account-header"><span class="public-brand">${LOGO}Altruit</span><button class="btn secondary" data-act="logout">Sign out</button></header>`;
 }
 
 function loginView(){
@@ -62,9 +62,9 @@ function loginView(){
       <p class="formerr" id="li-err" role="alert"></p><button class="btn auth-submit" type="submit">Sign in</button>
     </form>
     ${hosted ? '<p class="auth-account-link"><a href="#reset" data-act="authmode" data-v="reset">Forgot password?</a></p>' : ""}
-    <p class="auth-account-link">New to VolunteerHub? <a href="#signup" data-act="authmode" data-v="signup">Create an account</a></p></div>`;
+    <p class="auth-account-link">New to Altruit? <a href="#signup" data-act="authmode" data-v="signup">Create an account</a></p></div>`;
   return `<div class="public-site public-auth auth-entry"><a class="pv-skip" href="#main">Skip to content</a>
-    <header class="public-header auth-masthead"><div class="auth-masthead-inner"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a></div></header>
+    <header class="public-header auth-masthead"><div class="auth-masthead-inner"><a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}Altruit</a></div></header>
     <main id="main" class="auth-spread ${signup ? "auth-signup" : "auth-single"}" tabindex="-1">
       ${signup ? `<header class="auth-signup-intro"><h1 class="auth-title">Create an account</h1>
         <p class="auth-intro">Volunteer, join a club, or organize events with one account.</p>
@@ -78,7 +78,7 @@ function verificationPanel(profile){
   const sent = Cloud.verificationSentUid === profile.id;
   return `<section class="login-card account-verification">
       <div><h1 class="auth-title">Verify your email</h1>
-      <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to open your VolunteerHub workspace.`}</p></div>
+      <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to open your Altruit workspace.`}</p></div>
       <div class="row"><button class="btn" data-act="resendVerification">${sent ? "Resend email" : "Send verification email"}</button>
       <button class="btn secondary" data-act="checkVerification">Check verification</button></div>
     </section>`;

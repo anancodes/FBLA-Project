@@ -6,7 +6,7 @@
 
 ---
 
-**Project:** VolunteerHub
+**Project:** Altruit
 **Generated:** 2026-12-03 18:49:57
 **Category:** Government/Public Service
 **Token files:** `tokens.json` (W3C Design Tokens Community Group JSON).

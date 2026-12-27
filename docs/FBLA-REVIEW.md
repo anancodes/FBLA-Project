@@ -1,4 +1,4 @@
-# VolunteerHub competition review
+# Altruit competition review
 
 **Live website before changes: 77/100. Implemented branch estimate: 97/100.** The official rating sheet totals **110**. Ten rows worth **70 points** can be reviewed from the program and its accompanying technical evidence. The remaining **40 points** depend on what competitors do before and during the presentation. The two website scores are the rounded results of 54 ÷ 70 and 68 ÷ 70. The two retained branch points reflect the reviewer’s confidence pending first-use observation and live email confirmation. A judge assigns the official points. [FBLA 2026–27 Coding & Programming guidelines, pp. 8–9](https://greektrack-fbla-public.s3.us-east-1.amazonaws.com/files/1/High%20School%20Competitive%20Events%20Resources/Individual%20Guidelines/Presentation%20Events/Coding-and-Programming.pdf)
 

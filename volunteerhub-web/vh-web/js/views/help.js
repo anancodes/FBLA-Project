@@ -6,6 +6,7 @@ function helpView(user){
   const canManage = managedClubs(user).some(club=>!club.archived) || DB.isVerifiedCoordinator(user);
   const links = (view,label) => `<a href="#${view}" data-act="nav" data-v="${view}">${label}</a>`;
   return `<header class="head"><h1>Help</h1></header>
+    <div class="help-layout">
     <div class="help-directory">
       <section class="help-topic">
         <h2>Service hours</h2>
@@ -29,13 +30,19 @@ function helpView(user){
         <div class="help-links">${links("events","Event management")}${reviewClubs(user).length ? links("review-hours","Review hours") : ""}${links("updates","Send updates")}</div>
       </section>` : ""}
     </div>
-    <section class="help-utilities">
-      <h2>Using the site</h2>
-      <p>Use <strong>Display settings</strong> in the menu to adjust text size, theme, or contrast. Press Escape to close an open dialog.</p>
-      <div class="help-links">
-        <button type="button" class="linkbtn" data-act="tour">Take the tour</button>
-        ${DB.live ? '<button type="button" class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}
-        ${state.org.contact ? emailLink(state.org.contact) : ""}
-      </div>
-    </section>`;
+    <aside class="help-side">
+      <section class="help-tour" aria-labelledby="help-tour-title">
+        <h2 id="help-tour-title">Get to know Altruit</h2>
+        <p>See where to find a shift, track your hours, and manage a club.</p>
+        <div><button type="button" class="btn" data-act="tour">Take the tour</button></div>
+      </section>
+      <section class="help-utilities">
+        <h2>Display and connection</h2>
+        <p>Use <strong>Display settings</strong> in the menu to change text size, theme, or contrast.</p>
+        <div class="help-links">
+          ${DB.live ? '<button type="button" class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}
+          ${state.org.contact ? emailLink(state.org.contact) : ""}
+        </div>
+      </section>
+    </aside></div>`;
 }

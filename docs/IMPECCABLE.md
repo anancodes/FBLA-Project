@@ -1,4 +1,4 @@
-# Impeccable for VolunteerHub
+# Impeccable for Altruit
 
 Impeccable is installed for this repository at `.agents/skills/impeccable/`, using the official Codex manual-copy distribution. It assists design work; installing it does not change the website.
 
@@ -12,7 +12,7 @@ Impeccable is installed for this repository at `.agents/skills/impeccable/`, usi
 Run these prompts one at a time:
 
 ```text
-$impeccable critique the VolunteerHub student dashboard. Inspect desktop and mobile, and identify the five biggest problems with clutter and visual hierarchy.
+$impeccable critique the Altruit student dashboard. Inspect desktop and mobile, and identify the five biggest problems with clutter and visual hierarchy.
 ```
 
 ```text

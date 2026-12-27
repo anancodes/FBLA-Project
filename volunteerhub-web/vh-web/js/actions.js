@@ -59,11 +59,12 @@ function doReset(form){
 
 function saveProfile(form){
   const fd = new FormData(form), u = currentUser(), zip = fd.get("zip").trim();
-  const contactEmail = fd.get("contactEmail").trim().toLowerCase();
+  const contactEmail = fd.get("contactEmail").trim().toLowerCase(), hourGoal = Number(fd.get("hourGoal"));
   const errs = {name:V.name(fd.get("name")),phone:V.phone(fd.get("phone")),
-    zip:zip ? zipError(zip) : "",contactEmail:contactEmail ? V.email(contactEmail) : ""};
+    zip:zip ? zipError(zip) : "",contactEmail:contactEmail ? V.email(contactEmail) : "",
+    hourGoal:Number.isSafeInteger(hourGoal) && hourGoal>=1 && hourGoal<=10000 ? "" : "Enter a whole number from 1 to 10,000."};
   if (!u || !showErrors(form, errs)) return;
-  const fields = {name:fd.get("name").trim(),phone:fd.get("phone").trim(),zip,contactEmail};
+  const fields = {name:fd.get("name").trim(),phone:fd.get("phone").trim(),zip,contactEmail,hourGoal};
   const done = () => { ui.find.location = null; save(); render(); toast("Profile saved."); };
   const trigger = form.querySelector('[type="submit"]'), feedback = form.querySelector(".formerr");
   feedback.textContent = "";
@@ -450,24 +451,6 @@ function submitConcern(form){
   return saveFormRecord(form,"concerns",{id:record.id,record},"Sending report…", () => {
     save(); if (form.isConnected) closeModal(); render(); toast("Thanks for reporting. A site admin will review this listing.");
   });
-}
-
-// Save the organization's name, home ZIP, and description from Settings.
-function saveOrgSettings(form){
-  const fd = new FormData(form), name = fd.get("name").trim(), zip = fd.get("zip").trim(), about = fd.get("about").trim();
-  const contact = fd.get("contact").trim();
-  const errs = {
-    contact:contact ? V.email(contact) : "",
-    name:V.text(name, "the organization name", 2, 60),
-    zip: zipError(zip),
-    about:V.text(about, "the description", 0, 160, true),
-  };
-  if (!showErrors(form, errs)) return;
-  const org = {name, zip, about, ...(contact ? {contact} : {})};
-  const done = () => { save(); render(); toast(`Saved. ${name} in ${placeName(lookupZip(zip))}.`); };
-  if (DB.live) return runPending(form.id, "Saving settings…", form.querySelector('[type="submit"]'),
-    () => Cloud.setOrg(org), done, err => toast(Cloud.friendly(err), "bad"));
-  DB.setOrg(org); done();
 }
 
 /* ----- Two-step confirm actions (the button says "Confirm ..." after the first click) ----- */

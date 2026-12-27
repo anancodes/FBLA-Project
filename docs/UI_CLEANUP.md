@@ -1,4 +1,4 @@
-# VolunteerHub interface guide
+# Altruit interface guide
 
 The interface follows the project's [Impeccable](../.agents/skills/impeccable/reference/distill.md), [Frontend Design](../.agents/skills/frontend-design/SKILL.md) and [UI UX Pro Max](../.claude/skills/ui-ux-pro-max/SKILL.md) guidance. Public Sans, Source Serif 4, restrained dividers and labeled actions carry across the member and organizer views.
 

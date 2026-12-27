@@ -5,11 +5,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {createHash} = require("node:crypto");
 const web = path.resolve(__dirname, "../volunteerhub-web/vh-web");
-const target = path.resolve(process.argv[2] || "VolunteerHub-demo.html");
+const target = path.resolve(process.argv[2] || "Altruit-demo.html");
 const read = file => fs.readFileSync(path.join(web, file), "utf8");
 const asset = (file, mime) => "data:" + mime + ";base64," + fs.readFileSync(path.join(web,file)).toString("base64");
 const hashes = [];
-let html = read("index.html").replace("images/volunteerhub.svg", asset("images/volunteerhub.svg","image/svg+xml"));
+let html = read("index.html").replace("images/altruit.svg", asset("images/altruit.svg","image/svg+xml"));
 html = html.replace(/<link rel="preload"[^>]+>\s*/g, "");
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,url) => {
   const file = url.split("?")[0];
@@ -24,7 +24,11 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (_,url) => {
       "data:text/javascript;base64," + fs.readFileSync(require.resolve("pdfjs-dist/build/"+name)).toString("base64"));
     source += "\nwindow.VH_OFFLINE_PDF_MODULES = " + JSON.stringify(modules) + ";";
   }
-  if (file === "js/views/landing.js") source = source.replace("images/food-bank-volunteers.webp", asset("images/food-bank-volunteers.webp","image/webp"));
+  if (file === "js/views/landing.js"){
+    for(const photo of ["images/food-bank-volunteers.webp","images/trail-volunteers.webp"]){
+      source = source.replace(photo,asset(photo,"image/webp"));
+    }
+  }
   source = source.replace(/<\/script/gi, "<\\/script").replace(/\r\n/g, "\n");
   hashes.push("'sha256-" + createHash("sha256").update(source).digest("base64") + "'");
   return "<script>" + source + "</script>";

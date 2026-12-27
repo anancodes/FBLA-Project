@@ -1,4 +1,4 @@
-# VolunteerHub public entry
+# Altruit public entry
 
 The landing page shows one photograph, a single account creation action, and a sign-in link. The three-step explanation connects booking a shift with recording attendance and tracking approved hours.
 

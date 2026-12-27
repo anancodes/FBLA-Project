@@ -14,6 +14,7 @@
 # Local emulator logs and the generated offline presentation bundle.
 firebase-debug*.log
 firestore-debug*.log
+/Altruit-demo.html
 /VolunteerHub-demo.html
 
 # Local tooling, Firebase credentials and caches

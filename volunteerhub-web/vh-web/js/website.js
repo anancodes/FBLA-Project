@@ -65,14 +65,14 @@ function websiteShell(u){
     <a class="pv-skip" href="#main">Skip to main content</a>
     <div class="frame pv-frame">
       <aside class="pv-sidebar">
-        <div class="pv-brand"><a href="#dashboard" data-act="nav" data-v="dashboard">${LOGO}VolunteerHub</a>${state.org.name !== "Your Organization" ? `<span>${esc(state.org.name)}</span>` : ""}${ui.demo ? `<span>Demo with sample data</span>` : ""}</div>
+        <div class="pv-brand"><a href="#dashboard" data-act="nav" data-v="dashboard">${LOGO}Altruit</a>${state.org.name !== "Your Organization" ? `<span>${esc(state.org.name)}</span>` : ""}${ui.demo ? `<span>Demo with sample data</span>` : ""}</div>
         <nav class="rail" aria-label="Main">
           ${menu.slice(0,3).map(navLink).join("")}
           <button class="rail-more" type="button" data-act="workspaceMenu" id="workspace-menu" aria-expanded="${Boolean(ui.menu)}" aria-controls="workspace-more-links">More ${icon("chevron")}</button>
           <div class="rail-more-links" id="workspace-more-links">${menu.slice(3).map(navLink).join("")}</div>
         </nav>
         <div class="pv-tools">
-          <a class="pv-utility" href="#help" data-act="nav" data-v="help">${icon("help")}<span>Help</span></a>
+          <a class="pv-utility" href="#help" data-act="nav" data-v="help" ${ui.view === "help" ? 'aria-current="page"' : ""}>${icon("help")}<span>Help</span></a>
           ${displaySettingsTrigger("pv-utility", icon("sliders"))}
           ${displaySettingsPanel()}
         </div>
@@ -82,7 +82,7 @@ function websiteShell(u){
       </aside>
       <div class="pv-workspace">
         <main id="main" tabindex="-1"><div class="page pv-page">${tourCard()}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${content}${Sync.pageControls()}</div></main>
-        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div>${ui.view === "profile" ? "" : `<div class="pv-utility-links"><button type="button" data-act="tour">Take the tour</button><button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>`}${accountDisclaimer()}</footer>
+        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div>${ui.view === "profile" ? "" : `<div class="pv-utility-links">${ui.view === "help" ? "" : '<button type="button" data-act="tour">Take the tour</button>'}<button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>`}${accountDisclaimer()}</footer>
       </div>
     </div>
   </div>`;
@@ -165,6 +165,7 @@ function verificationSummary(clubs, reviews, own){
   return `<ul class="verification-list">${rows.join("")}</ul>`;
 }
 function volunteerHome(u){
+  const goal = personalHourGoal(u);
   const s = userStats(u.id), up = s.upcoming.map(r => eventById(r.eventId)).filter(Boolean).sort(byDate);
   const waiting = types => DB.live ? Sync.outstanding(types) : [];
   const schedule = waiting(requiredFeeds("shifts")), hours = waiting([...requiredFeeds("shifts"),"hourLogs"]);
@@ -185,7 +186,7 @@ function volunteerHome(u){
       <section class="pv-schedule" aria-labelledby="next-shifts-heading"><div class="pv-section-head"><h2 id="next-shifts-heading">Your next shifts</h2><a class="linkbtn" href="#shifts" data-act="nav" data-v="shifts">View schedule</a></div>
         ${schedule.length ? feedFeedback(schedule,"your next shifts",2) : up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(event => agendaShift(event)).join("")}</ol><p class="pv-scheduled-total">${up.length} upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><p class="muted">No upcoming shifts.</p></div>`}
       </section>
-      <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2>${hours.length ? feedFeedback(hours,"your verified hours",1) : `<p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${HOUR_GOAL}-hour goal</p>${progressMeter(s.hours,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(s.hours)} of ${HOUR_GOAL} hours`)}`}<a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
+      <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2>${hours.length ? feedFeedback(hours,"your verified hours",1) : `<p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${goal}-hour goal</p>${progressMeter(s.hours,goal,"Personal service hour goal","progressbar",`${fmtH(s.hours)} of ${goal} hours`)}`}<a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
       ${relevant.size ? `<section class="pv-club-section" aria-labelledby="managed-events-heading">
         <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events</h2><a href="#clubs" data-act="nav" data-v="clubs">View clubs</a></div>
         ${clubFeeds.length ? feedFeedback(clubFeeds,"upcoming club events",2) : clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : `<p class="muted">${up.some(event => relevant.has(event.clubId)) ? "You're signed up for every upcoming club event." : "There are no upcoming club events."}</p>`}

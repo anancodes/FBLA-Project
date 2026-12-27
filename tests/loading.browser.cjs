@@ -150,12 +150,12 @@ test("a first visit can start, skip, and replay the tour while records sync",asy
 
 test('account startup and workspace hold empty cache results and recover without extra requests', async t => {
   const page = await livePage(t, {reducedMotion:'reduce', viewport:{width:390,height:840}});
-  assert.match(await page.locator('h1').textContent(), /Find a shift. Make it count/);
+  assert.match(await page.locator('h1').textContent(), /Do good close to home/);
   assert.equal(await page.locator('.load-status').count(), 0, 'The public landing page stays available');
   await page.locator('.public-header a[href="#login"]').click();
   assert.equal(await page.locator('#loginForm [type="submit"]').isDisabled(), true);
   await page.clock.fastForward(250);
-  assert.match(await page.locator('#connection-status').textContent(), /Connecting to VolunteerHub sign-in/);
+  assert.match(await page.locator('#connection-status').textContent(), /Connecting to Altruit sign-in/);
   await page.evaluate(() => {
     const me = {...seed().users.find(u => u.role === "volunteer"), id:"live-volunteer", toured:true};
     window.fixtureUser = me;
@@ -163,7 +163,7 @@ test('account startup and workspace hold empty cache results and recover without
     firebaseMock.doc(`users/${me.id}`, me, true);
   });
   await page.clock.fastForward(250);
-  assert.match(await page.locator('#connection-status').textContent(), /Opening your VolunteerHub profile/);
+  assert.match(await page.locator('#connection-status').textContent(), /Opening your Altruit profile/);
   await page.evaluate(() => {
     const me = window.fixtureUser;
     firebaseMock.doc(`users/${me.id}`, me);
@@ -417,7 +417,7 @@ test("a refused profile save keeps the draft and confirms only a successful retr
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),1);
   assert.notEqual(await page.evaluate(() => currentUser().name),"River Morgan");
   await page.evaluate(() => firebaseMock.batches[0].reject({code:"permission-denied"}));
-  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Couldn’t save"));
+  await page.locator("#profileForm .formerr").getByText(/permission/i).waitFor();
   assert.equal(await name.inputValue(),"River Morgan");
   assert.doesNotMatch(await page.locator("#toast").textContent(),/Profile saved/);
   await submit.click();
@@ -443,7 +443,7 @@ test("slow guest links identify the action and retry only on request across narr
   await page.clock.fastForward(8100);
   assert.match(await label.textContent(),/Still checking this event link/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.evaluate(()=>window.failRead({workspaceMessage:"Couldn’t reach VolunteerHub.",retryable:true}));
+  await page.evaluate(()=>window.failRead({workspaceMessage:"Couldn’t reach Altruit.",retryable:true}));
   await page.getByRole("button",{name:"Try again"}).click();
   assert.equal(await page.evaluate(()=>window.requests),2);
 });

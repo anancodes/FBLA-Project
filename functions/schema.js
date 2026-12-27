@@ -29,7 +29,7 @@ const page = {limit:z.int().min(1).max(50).default(25),cursor};
 const announcement = {id,title:line(3,100),body:body(10,3000),audience:z.string().regex(/^[1-9]\d{0,15}$/)};
 const report = z.enum(["Asks for money, bank details, or ID numbers","Doesn't seem like a real organization","Feels unsafe","Wrong date, time, or place","Something else"]);
 const schemas = {
-  ready:object({}),createProfile:object(person),saveProfile:object({...person,skills:person.skills.optional(),availability:person.availability.optional(),emergency:person.emergency.optional(),contactEmail:address.or(z.literal("")).optional()}),finishTour:object({}),upgradeGuest:object({}),
+  ready:object({}),createProfile:object(person),saveProfile:object({...person,skills:person.skills.optional(),availability:person.availability.optional(),emergency:person.emergency.optional(),contactEmail:address.or(z.literal("")).optional(),hourGoal:z.int().min(1).max(10000).optional()}),finishTour:object({}),upgradeGuest:object({}),
   requestOrganizer:object({}),reviewOrganizer:object({userId:uid,approve:z.boolean()}),deleteCheck:object({}),deleteProfile:object({confirm:z.literal(true)}),
   saveSettings:object({name:line(2,60),zip,about:body(0,160),contact:address.optional()}),
   createClub:object({id,...club,req:term.optional()}),archiveClub:object({clubId:id,archived:z.boolean()}),

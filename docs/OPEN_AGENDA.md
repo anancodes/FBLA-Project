@@ -1,6 +1,6 @@
 # Open agenda website
 
-The owner selected **Open agenda** after reviewing the two visual proposals and confirmed that VolunteerHub should look and behave like a website. This branch applies that direction to the volunteer and coordinator pages, login and signup, forms, dialogs, and display preferences.
+The owner selected **Open agenda** after reviewing the two visual proposals and confirmed that Altruit should look and behave like a website. This branch applies that direction to the volunteer and coordinator pages, login and signup, forms, dialogs, and display preferences.
 
 ![Volunteer Home](open-agenda/home.png)
 

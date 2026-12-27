@@ -79,7 +79,7 @@ const GmailAlerts = {
       <div class="mail-copy">
       ${busy && this.pending?.show ? `<p class="load-status load-inline" role="status">${inFlight[this.pending.action]}</p>` : ""}
       ${setup ? '<p>Add the Gmail OAuth credentials to the Vercel project to enable email delivery.</p>' :
-        '<p>With a connected mailbox, VolunteerHub checks progress once a day. Members who fall behind receive an email, with a private copy to their club owner.</p>'}
+        '<p>With a connected mailbox, Altruit checks progress once a day. Members who fall behind receive an email, with a private copy to their club owner.</p>'}
       ${demo ? '<p class="muted small">Connect an organization mailbox in the online workspace to send email.</p>' : ""}
       ${connected ? `<p><b>Sending account</b> ${esc(this.info.sender)}</p>` : ""}
       ${stamp ? `<p class="small"><b>Last check</b> ${esc(stamp)} · ${last.error ? esc(last.error) : `${last.checked} checked · ${last.sent} sent · ${last.review} need delivery review · ${last.missingRecipient} missing a verified recipient · ${last.failed} failed`}</p>` : ""}

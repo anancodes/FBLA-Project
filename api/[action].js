@@ -7,11 +7,11 @@ module.exports = async function handler(req,res){
     const request=adapt(req,res);
     const {action,url}=request;
     const internalRoute=process.env.VERCEL && url.search==="?action="+action;
-    if (!action || (url.search && !internalRoute)) return res.status(400).json({error:"Use a valid VolunteerHub request."});
+    if (!action || (url.search && !internalRoute)) return res.status(400).json({error:"Use a valid Altruit request."});
     if (!await parseBody(req,request,res)) return;
-    const {api,check,local,site}=getServices();
-    if (!request.ip || (!local && request.get("origin")!==new URL(site).origin)){
-      return res.status(403).json({error:"Open VolunteerHub on its official website."});
+    const {api,check,local,acceptsOrigin}=getServices();
+    if (!request.ip || (!local && !acceptsOrigin(request.get("origin")))){
+      return res.status(403).json({error:"Open Altruit on its official website."});
     }
     if (await check(request,res)) await api.request(request,res);
   } catch {

@@ -6,7 +6,7 @@
  */
 "use strict";
 
-// Four leaves identify VolunteerHub on the public site, and in the workspace.
+// Four leaves identify Altruit on the public site, and in the workspace.
 const LOGO = '<span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 
 // Line icons (24×24, drawn with strokes so they take the text color). icon("clock") returns an inline SVG.
@@ -80,7 +80,7 @@ function openModal(html, {dismissOnBackdrop = true} = {}){
   $("#modal").innerHTML = `<div class="overlay" ${dismissOnBackdrop ? 'data-act="overlay"' : ''}><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   const dialog = $("#modal .modal"), title = dialog.querySelector("h2");
   if (title){ title.id = "modal-title"; dialog.setAttribute("aria-labelledby",title.id); }
-  else dialog.setAttribute("aria-label","VolunteerHub dialog");
+  else dialog.setAttribute("aria-label","Altruit dialog");
   $("#app").inert = true;
   syncPendingControls();
   announceReadStatus();
@@ -194,7 +194,7 @@ function downloadFile(name, text, type){
 function downloadICS(e){
   const icsText = s => String(s).replace(/\\/g, "\\\\").replace(/[,;]/g, m => "\\" + m).replace(/\r\n?|\n/g, "\\n");
   const stamp = (d, t) => new Date(shiftInstant(d,t)).toISOString().replace(/[-:]/g,"").slice(0,15) + "Z";
-  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VolunteerHub//EN", "BEGIN:VEVENT",
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Altruit//EN", "BEGIN:VEVENT",
     `UID:volunteerhub-event-${icsText(e.id)}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
     `DTSTART:${stamp(e.date, e.start)}`, `DTEND:${stamp(e.date, e.end)}`,
     `SUMMARY:${icsText("Volunteer: " + e.title)}`, `LOCATION:${icsText(eventHasLocation(e) ? `${e.location}, ${addressOf(e)}` : e.location)}`,
@@ -234,7 +234,7 @@ function trustBox(e){
   const updated = updatedDay && updatedDay !== e.postedAt ? ` · Updated ${fmtDate(updatedDay, {month:"short", day:"numeric"})}` : "";
   return p.verified
     ? `<div class="trust ok"><b>${icon("shield")}Verified organizer</b><p>${esc(p.name)} is a verified coordinator for ${esc(p.org)}${p.verifiedAt ? ` (verified ${fmtDate(p.verifiedAt, {month:"short", day:"numeric", year:"numeric"})})` : ""}. Your hours from this event are recorded at check-in.</p><p class="small muted">Posted ${posted}${updated}</p></div>`
-    : `<div class="trust warn"><b>${icon("alert")}This organizer isn't verified yet</b><p>${esc(p.name)}${p.org ? ` (${esc(p.org)})` : ""} hasn't been checked by VolunteerHub. Volunteer opportunities never ask you to pay, share bank details, or send ID numbers. Meet in public places, and tell a parent or guardian where you're going.</p><p class="small muted">Posted ${posted}${updated}</p></div>`;
+    : `<div class="trust warn"><b>${icon("alert")}This organizer isn't verified yet</b><p>${esc(p.name)}${p.org ? ` (${esc(p.org)})` : ""} hasn't been checked by Altruit. Volunteer opportunities never ask you to pay, share bank details, or send ID numbers. Meet in public places, and tell a parent or guardian where you're going.</p><p class="small muted">Posted ${posted}${updated}</p></div>`;
 }
 
 // Saves text as a .csv file. Falls back to copy-and-paste if the browser blocks downloads.

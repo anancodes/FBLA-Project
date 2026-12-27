@@ -1,4 +1,4 @@
-# Testing VolunteerHub
+# Testing Altruit
 
 Run these commands at the repository root with Node 22. The server uses the root lockfile. Browser and Firebase test tooling live outside the deployed application.
 

@@ -1,5 +1,5 @@
 ---
-name: VolunteerHub — Civic ledger
+name: Altruit — Civic ledger
 description: An institutional records website for schools and nonprofits; ink, civic blue and white, serif headings over a sans ledger.
 colors:
   background: "#ffffff"
@@ -48,7 +48,7 @@ rounded: {control: "3px", menu: "4px", dialog: "6px"}
 spacing: {s1: "4px", s2: "8px", s3: "12px", s4: "16px", s5: "24px", s6: "32px", s7: "48px", s8: "64px", column: "1200px"}
 ---
 
-# Design System: VolunteerHub — Civic ledger
+# Design System: Altruit — Civic ledger
 
 The full specification, generation record and rationale live in [design-system/MASTER.md](design-system/MASTER.md). The implementation is `volunteerhub-web/vh-web/css/civic.css`, loaded after `styles.css`, `open-agenda.css` and `landing.css`.
 

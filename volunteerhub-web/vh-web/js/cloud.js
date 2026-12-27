@@ -1,6 +1,6 @@
 /*
  * cloud.js
- * Live mode: connects VolunteerHub to a Firebase project so everyone shares the same data.
+ * Live mode: connects Altruit to a Firebase project so everyone shares the same data.
  *   - Only the Firebase Auth SDK receives passwords from the form.
  *   - Cloud Firestore stores users, events, sign-ups, announcements, notices, and concerns.
  *   - Live listeners (onSnapshot) push changes from other devices into `state` instantly.
@@ -47,7 +47,7 @@ const Cloud = {
     let timer, sent = false;
     const unavailable = () => ({retryable:true,unconfirmed:sent && !read,workspaceMessage:sent && !read
       ? "We couldn’t confirm this change. Check your records before trying again."
-      : "Couldn’t reach VolunteerHub. Check your connection and try again."});
+      : "Couldn’t reach Altruit. Check your connection and try again."});
     const perform = async () => {
       const headers = {"Content-Type":"application/json"};
       if (!publicAccess){
@@ -251,7 +251,7 @@ const Cloud = {
         this.detach(); this.me = null; DB.live = false; state = this.emptyState(); closeModal(false);
         this.startLoad("profile"); this.loadFailed({code:"invalid-profile"}); return;
       }
-      const me = {...record, id:user.uid, email:user.email || record.email, name:record.name || "VolunteerHub member",
+      const me = {...record, id:user.uid, email:user.email || record.email, name:record.name || "Altruit member",
         skills:Array.isArray(record.skills) ? record.skills : [], availability:Array.isArray(record.availability) ? record.availability : []};
       const key = `${isOrganizationOrganizer(me)}|${!!me.verified}|${!!me.admin}`;
       // A guest who added an email and verified it: switch the profile to that email (see firestore.rules).
@@ -550,7 +550,7 @@ const Cloud = {
       case "users":
         if (fields.toured) return this.workspace("finishTour");
         if (fields.organizer) return this.workspace("requestOrganizer");
-        return this.workspace("saveProfile",{name:fields.name,phone:fields.phone,zip:fields.zip,contactEmail:fields.contactEmail});
+        return this.workspace("saveProfile",{name:fields.name,phone:fields.phone,zip:fields.zip,contactEmail:fields.contactEmail,hourGoal:fields.hourGoal});
       case "hourLogs": {
         const {name,userId,status,at,...entry}=record;
         return this.workspace("submitHours",entry);
@@ -580,7 +580,6 @@ const Cloud = {
       default: throw {workspaceMessage:"This change is unavailable."};
     }
   },
-  setOrg(org){ return this.workspace("saveSettings",org); },
   createClub({createdBy,...club}){ return this.workspace("createClub",club); },
   setClubCode(clubId){ return this.workspace("rotateCode",{clubId}); },
 
@@ -718,22 +717,22 @@ const Cloud = {
       "auth/user-not-found":"That email and password don't match.", "auth/invalid-email":"Enter a valid email, like name@example.org.",
       "auth/email-already-in-use":"Try signing in or requesting a password reset.",
       "auth/verification-cooldown":"Wait a minute between verification emails.",
-      "auth/weak-password":"Choose a password that meets VolunteerHub's password policy.",
-      "auth/password-does-not-meet-requirements":"Choose a password that meets VolunteerHub's password policy.",
+      "auth/weak-password":"Choose a password that meets Altruit's password policy.",
+      "auth/password-does-not-meet-requirements":"Choose a password that meets Altruit's password policy.",
       "auth/email-not-verified":"Your email is still unverified. Open the link in your inbox, then check again.",
       "auth/too-many-requests":"Too many tries. Wait at least 30 seconds before trying again.",
       "auth/network-request-failed":"You're offline. Check your internet connection and try again.",
       "auth/requires-recent-login":"For your security, log out, log back in, and then try again.",
       "guest/invite-invalid":"This link has expired or was turned off. Ask your coordinator for a new link or QR code.",
       "guest/not-guest":"This account already has an email.",
-      "auth/credential-already-in-use":"That email already has a VolunteerHub account. Use a different email.",
+      "auth/credential-already-in-use":"That email already has a Altruit account. Use a different email.",
       "auth/provider-already-linked":"This account already has an email.",
       "auth/operation-not-allowed":"Guest passes aren't turned on for this site yet. Ask your site administrator.",
       "auth/admin-restricted-operation":"Guest passes aren't turned on for this site yet. Ask your site administrator.",
       "permission-denied":"you don't have permission to do that.", "unavailable":"the database can't be reached right now.",
-      "resource-exhausted":"VolunteerHub is busy. Try again in a moment.",
+      "resource-exhausted":"Altruit is busy. Try again in a moment.",
     };
-    return map[code] || "VolunteerHub couldn't complete the request. Please try again.";
+    return map[code] || "Altruit couldn't complete the request. Please try again.";
   },
   loadError(what, err){
     Sync.report("read", what === "organizer listing" ? "organizers" : what, err);

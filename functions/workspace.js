@@ -265,7 +265,7 @@ function workspace(db,{secret}={}){
     const club = await value(clubRef);
     requireValue(club && !club.archived && canManageOwnership(club,actor), "Only the club owner can add officers.",403);
     const addressToAdd = email(address);
-    const missing = "This email isn’t associated with a VolunteerHub account.";
+    const missing = "This email isn’t associated with a Altruit account.";
     let account;
     try {
       account = await getAuth().getUserByEmail(addressToAdd);
@@ -609,9 +609,9 @@ function workspace(db,{secret}={}){
       await consume(db,{ip:req.ip,uid:actor?.id,action,data:parsed.data,secret});
       res.json(await operations[action](parsed.data,actor));
     } catch (err){
-      if (!err.status) console.error("VolunteerHub workspace request failed",err.code || err.name);
+      if (!err.status) console.error("Altruit workspace request failed",err.code || err.name);
       if(err.status===429 && !err.daily) res.set("Retry-After","60");
-      res.status(err.public ? err.status : 503).json({error:err.public ? err.message : "VolunteerHub could not complete that request. Try again."});
+      res.status(err.public ? err.status : 503).json({error:err.public ? err.message : "Altruit could not complete that request. Try again."});
     }
   }};
 }

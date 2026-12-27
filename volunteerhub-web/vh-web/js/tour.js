@@ -2,7 +2,7 @@
 
 const TOUR_STEPS = [
   {view:"dashboard", target:".pv-greeting", title:"Find shifts and track your service",
-    text:"VolunteerHub brings local opportunities, club events, and verified service hours together."},
+    text:"Altruit brings local opportunities, club events, and verified service hours together."},
   {view:"find", target:"#findForm", title:"Find a shift that fits",
     text:"Search for a cause or event. Open Search near to filter by ZIP code. Choose a shift to review the details and sign up."},
   {view:"shifts", target:".subtabs", title:"See your commitments",
@@ -12,7 +12,7 @@ const TOUR_STEPS = [
   {view:"news", target:".subtabs", title:"Check your inbox",
     text:"Look here for announcements and shift changes. Club managers can send updates and configure low-hours alerts from Discussions."},
   {view:"manage", target:".head", title:"Manage a club",
-    text:"Create a private club with a code or an open club with public shifts. The owner adds officers by their VolunteerHub account email."},
+    text:"Create a private club with a code or an open club with public shifts. The owner adds officers by their Altruit account email."},
   {view:"events", target:".event-toolbar", title:"Share shifts and confirm attendance",
     text:"An upcoming event’s QR code opens its signup page. On the day, open Roster to check in volunteers and confirm their time."}
 ];

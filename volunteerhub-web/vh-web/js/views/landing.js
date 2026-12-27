@@ -43,17 +43,15 @@ function accountDisclaimer(){
 }
 function publicFooter(signedIn = false){
   return `<footer class="public-footer"><div class="public-footer-row">
-    ${signedIn ? `<span class="public-brand">${LOGO}VolunteerHub</span>` : `<a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a>`}
+    ${signedIn ? `<span class="public-brand">${LOGO}Altruit</span>` : `<a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}Altruit</a>`}
     <div class="public-footer-links">${displaySettingsTrigger("linkbtn public-prefs-trigger")}${displaySettingsPanel()}</div>
     </div>${accountDisclaimer()}</footer>`;
 }
 function landingView(){
-  const org = state.org;
-  const showOrg = org.about || (org.name && org.name !== "Your Organization");
   return `<div class="public-site landing-page">
     <a class="pv-skip" href="#main">Skip to content</a>
     <header class="public-header">
-      <a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}VolunteerHub</a>
+      <a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}Altruit</a>
       <nav aria-label="Account" class="entry-links">
         <a href="#login" data-act="authmode" data-v="login">Sign in</a>
         <a class="btn" href="#signup" data-act="authmode" data-v="signup">Sign up</a>
@@ -62,24 +60,36 @@ function landingView(){
     <main id="main" tabindex="-1">
       <section id="get-started" class="service-hero" tabindex="-1" aria-labelledby="page-title">
         <div class="service-hero-content">
-          <h1 id="page-title">Find a shift. Make it count.</h1>
-          <p>Volunteer with local nonprofits, organize shifts for your club, and keep verified service hours in one place.</p>
-          <div class="landing-actions"><a class="btn" href="#signup" data-act="authmode" data-v="signup">Create an account</a></div>
+          <h1 id="page-title">Do good close to home.</h1>
+          <p>Find a volunteer shift, show up for your community, and keep a record of the hours you served.</p>
+          <div class="landing-actions">
+            <a class="btn" href="#signup" data-act="authmode" data-v="signup">Create an account</a>
+            <a class="service-text-link" href="#how-it-works">How it works</a>
+          </div>
         </div>
         <figure class="service-hero-photo">
-          <img src="images/food-bank-volunteers.webp" width="1440" height="960" alt="Volunteers packing boxes at the Maryland Food Bank" fetchpriority="high">
-          <figcaption>Maryland Food Bank. <a href="https://commons.wikimedia.org/wiki/File:Volunteers_assist_food_bank_DVIDS1099796.jpg">Photo by Robert Brazzell, U.S. Coast Guard</a>.</figcaption>
+          <img src="images/trail-volunteers.webp" width="1200" height="800" alt="Two volunteers clearing brush along a trail in Joshua Tree National Park" fetchpriority="high">
+          <figcaption>Trail maintenance at Joshua Tree National Park. <a href="https://commons.wikimedia.org/wiki/File:Volunteer_Trail_Work_(54424902055).jpg">Donovan Smith, National Park Service</a>.</figcaption>
         </figure>
       </section>
       <section id="how-it-works" class="service-process" tabindex="-1" aria-labelledby="process-title">
         <h2 id="process-title">From sign-up to verified hours</h2>
         <ol>
-          <li><h3>Choose a shift</h3><p>Find an opportunity that fits your schedule, or use an organizer’s event link to sign up as a guest.</p></li>
-          <li><h3>Check in</h3><p>Organizers manage the roster and record who attended.</p></li>
-          <li><h3>Track your hours</h3><p>Volunteers can see approved service. Club members can track it against a term goal.</p></li>
+          <li><h3>Find a shift</h3><p>Search public opportunities by cause or ZIP code, or browse events from clubs you belong to.</p></li>
+          <li><h3>Check in on the day</h3><p>The organizer checks you in and records the hours you served.</p></li>
+          <li><h3>Keep your service record</h3><p>See your approved hours, track a personal goal, and download your record when you need it.</p></li>
         </ol>
-        <p id="schools" tabindex="-1" class="service-organizers"><strong>Organizing for a nonprofit?</strong> Create an account, verify your email, and request publishing access from your profile.</p>
       </section>
-      ${showOrg ? `<section class="service-org"><h2>${esc(org.name === "Your Organization" ? "Your community" : org.name)}</h2>${org.about ? `<p>${esc(org.about)}</p>` : ""}</section>` : ""}
+      <section id="schools" class="service-clubs" tabindex="-1" aria-labelledby="service-clubs-title">
+        <figure class="service-clubs-photo">
+          <img src="images/food-bank-volunteers.webp" width="1440" height="960" alt="Volunteers sorting and packing donations at the Maryland Food Bank" loading="lazy" decoding="async">
+          <figcaption>Maryland Food Bank. <a href="https://commons.wikimedia.org/wiki/File:Volunteers_assist_food_bank_DVIDS1099796.jpg">Robert Brazzell, U.S. Coast Guard</a>.</figcaption>
+        </figure>
+        <div class="service-clubs-content">
+          <h2 id="service-clubs-title">Bring your volunteers together.</h2>
+          <p>School clubs can run member events, review hours, and track a term goal. Nonprofit organizers can post public shifts, manage sign-ups, and check volunteers in.</p>
+          <p>After verifying your email, open <strong>Admin</strong> to create a club or request access to publish public events.</p>
+        </div>
+      </section>
     </main>${publicFooter()}</div>`;
 }

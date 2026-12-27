@@ -1,4 +1,4 @@
-# VolunteerHub
+# Altruit
 
 <!-- impeccable:product-schema 1 -->
 
@@ -28,7 +28,7 @@ Success means people can find and keep service commitments, coordinators can rec
 
 ## Positioning
 
-VolunteerHub connects nonprofit opportunity discovery and event attendance with school-club service requirements. Club event hours and reviewed outside-service logs feed the member's progress within the club's configured term. This shared workflow is the product's mechanism; no comparative market or adoption claims have been established.
+Altruit connects nonprofit opportunity discovery and event attendance with school-club service requirements. Club event hours and reviewed outside-service logs feed the member's progress within the club's configured term. This shared workflow is the product's mechanism; no comparative market or adoption claims have been established.
 
 ## Operating Context
 
@@ -36,7 +36,7 @@ VolunteerHub connects nonprofit opportunity discovery and event attendance with 
 - Coordinators create and edit events, manage capacity, check people in, communicate through announcements, and export or print records and reports.
 - Students join clubs using join codes. Club managers set term requirements, organize club events, review outside-service claims, and manage officers and members.
 - Live accounts and shared records use Firebase Authentication and Firestore when configured. Demo mode uses fictional sample records saved in the browser and remains available for demonstrations and local testing.
-- Organization settings supply the deployment's name, home ZIP code and description. The sample organization is not a confirmed customer or deployment.
+- Deployment configuration supplies the organization name, home ZIP code and description. The sample organization is not a confirmed customer or deployment.
 
 ## Capabilities and Constraints
 
@@ -60,7 +60,7 @@ VolunteerHub connects nonprofit opportunity discovery and event attendance with 
 
 ## Brand Commitments
 
-- The product is named VolunteerHub.
+- The product is named Altruit.
 - The owner prefers simple, readable interfaces with deliberate whitespace, order and contrast. Avoid neon accents, vague actions, descriptive clutter on tabs, and unnecessary dropdown menus. SignUpGenius is an explicit anti-reference for clutter.
 - The owner selected Open agenda: a dark blue sidebar, readable type, equal-weight dated shifts and full-width recommendations. Apply that visual direction consistently to the existing website while preserving navigation and functionality.
 - The owner explicitly wants a website rather than a native-app aesthetic. Use ordinary web links, browser navigation, natural page scrolling and responsive layouts; avoid OS window chrome and app-like bottom navigation.

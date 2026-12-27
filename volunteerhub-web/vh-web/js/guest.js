@@ -152,7 +152,7 @@ function guestView(){
   if (ui.invite?.type === "event") return eventGuestView();
   return invitePage(`<h1>Use an event link or club code</h1>
     <p>Ask the organizer for the link to a specific event. To join a club, sign in and enter its join code under Clubs.</p>
-    <div><a href="#home" class="btn secondary" data-act="exitWorkspaceInvite">Back to VolunteerHub</a></div>`);
+    <div><a href="#home" class="btn secondary" data-act="exitWorkspaceInvite">Back to Altruit</a></div>`);
 }
 
 /* ----- Guest accounts ----- */
@@ -233,7 +233,7 @@ async function loadGuestEvent(){
 }
 function invitePage(content){
   return `<div class="public-site public-auth"><a class="pv-skip" href="#main">Skip to content</a>
-    <header class="public-header auth-masthead"><a class="public-brand" href="#home" data-act="exitWorkspaceInvite">${LOGO}VolunteerHub</a></header>
+    <header class="public-header auth-masthead"><a class="public-brand" href="#home" data-act="exitWorkspaceInvite">${LOGO}Altruit</a></header>
     <main id="main" class="auth-spread" tabindex="-1"><div class="login-card link-card">${content}</div></main>${publicFooter()}</div>`;
 }
 function eventGuestView(){
@@ -243,7 +243,7 @@ function eventGuestView(){
     return invitePage(`<h1>${waiting ? "You’re on the waitlist" : "You’re signed up"}</h1>
       <p>${esc(entry.event.title)} · ${fmtDate(entry.event.date)} · ${timeRange(entry.event)}</p>
       ${waiting ? "<p>Position " + entry.result.position + " on the waitlist.</p>" : ""}
-      <p>${esc(entry.event.location)}</p><div><a href="#home" class="btn secondary" data-act="exitWorkspaceInvite">Return to VolunteerHub</a></div>`);
+      <p>${esc(entry.event.location)}</p><div><a href="#home" class="btn secondary" data-act="exitWorkspaceInvite">Return to Altruit</a></div>`);
   }
   const event = entry.event;
   if (!event) return invitePage(`<h1>Event sign-up</h1>
@@ -253,12 +253,12 @@ function eventGuestView(){
       ${entry.show ? recordSkeleton("event",1) : ""}</div>`
       : `<p role="status">${esc(entry.error)}</p><div class="row">
         ${entry.retryable ? '<button class="btn secondary" data-act="retryGuestEvent">Try again</button>' : ""}
-        <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to VolunteerHub</a></div>`}`);
+        <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to Altruit</a></div>`}`);
   if (entry.preview) return invitePage(`<h1>${esc(event.title)}</h1>
     <p class="shift-when">${fmtDate(event.date)} · ${timeRange(event)}</p>
     <p>${esc(event.location)}</p><p>${esc(event.desc)}</p>
     <p class="muted">Demo preview. To try signing up, open the link in the browser that created it.</p>
-    <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to VolunteerHub</a>`);
+    <a class="linkbtn" href="#home" data-act="exitWorkspaceInvite">Back to Altruit</a>`);
   const u = currentUser(), signed = eventAccountSelected();
   return invitePage(`<div><h1>${esc(event.title)}</h1><p class="shift-when">${fmtDate(event.date,{weekday:"long",month:"long",day:"numeric"})} <span>${timeRange(event)}</span></p>
     <p>${esc(event.location)}</p>${event.desc ? `<p class="shift-description">${esc(event.desc)}</p>` : ""}
@@ -268,8 +268,8 @@ function eventGuestView(){
       ${event.wear ? `<div><dt>Wear</dt><dd>${esc(event.wear)}</dd></div>` : ""}</dl>` : ""}</div>
     ${!ui.invite.sample && Cloud.enabled ? `<div class="row event-signup-mode">
       ${signed ? '<button type="button" class="linkbtn" data-act="eventRegistrationGuest">Use guest sign-up</button>'
-        : u && !u.guest && !Cloud.pendingProfile ? '<button type="button" class="btn secondary" data-act="eventRegistrationAccount">Sign up with my VolunteerHub account</button>'
-        : '<a class="btn secondary" href="#login" data-act="qrAccount">Sign up with my VolunteerHub account</a>'}
+        : u && !u.guest && !Cloud.pendingProfile ? '<button type="button" class="btn secondary" data-act="eventRegistrationAccount">Sign up with my Altruit account</button>'
+        : '<a class="btn secondary" href="#login" data-act="qrAccount">Sign up with my Altruit account</a>'}
     </div>` : ""}
     <form id="eventGuestForm" class="stack" novalidate>
       ${signed ? `<p id="event-account" tabindex="-1">Signing up as <strong>${esc(u.name)}</strong> · ${esc(u.email)}</p>` : `

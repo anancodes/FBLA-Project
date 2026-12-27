@@ -1,10 +1,10 @@
-# VolunteerHub
+# Altruit
 
-[Open VolunteerHub](https://fbla-project-zeta.vercel.app/)
+[Open Altruit](https://altruit.vercel.app/)
 
 A website that helps nonprofits recruit, organize, and manage volunteers, built for the FBLA Coding & Programming 2026–27 topic, *Serving the Community: Nonprofit Volunteer Management*.
 
-VolunteerHub includes club hour alerts, an email preview, a monthly service breakdown and member hour verification. [Competition evaluation](../../docs/FBLA-REVIEW.md) · [Connecting Gmail and enabling clubs](../../docs/GMAIL-ALERTS.md)
+Altruit includes club hour alerts, an email preview, a monthly service breakdown and member hour verification. [Competition evaluation](../../docs/FBLA-REVIEW.md) · [Connecting Gmail and enabling clubs](../../docs/GMAIL-ALERTS.md)
 
 ## Accounts
 

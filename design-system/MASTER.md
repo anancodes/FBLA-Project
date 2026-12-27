@@ -1,11 +1,11 @@
-# VolunteerHub design system — "Civic ledger"
+# Altruit design system — "Civic ledger"
 
 Source of truth for every page. Implemented in `volunteerhub-web/vh-web/css/civic.css`, the last stylesheet the site loads.
 
 ## How it was produced
 
 1. `ui-ux-pro-max` (v2.2.3, MIT, installed at `.claude/skills/ui-ux-pro-max`) generated and persisted the starting system:
-   `python3 .claude/skills/ui-ux-pro-max/scripts/search.py "government public service records" --design-system --persist --tokens css -p "VolunteerHub" --output-dir .`
+   `python3 .claude/skills/ui-ux-pro-max/scripts/search.py "government public service records" --design-system --persist --tokens css -p "Altruit" --output-dir .`
    Output: `design-system/volunteerhub/MASTER.md`, `tokens.css`, `tokens.json`.
 2. The first query ("nonprofit volunteer management civic institutional") returned a blue SaaS palette on a tinted blue background, Outfit/Work Sans and a Hero + Features + CTA layout. That repeats three defaults the brief rejects, so it was not persisted. The retry matched **Government/Public Service → "Accessible & Ethical"** style, which fits a school and nonprofit records tool.
 3. Project decisions below override three parts of the generated file:

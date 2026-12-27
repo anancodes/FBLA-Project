@@ -18,4 +18,4 @@ const config=resolve(target,"js/firebase-config.js");
 const key=process.env.FIREBASE_APP_CHECK_SITE_KEY?.trim()||"";
 if(key && !/^[A-Za-z0-9_-]{20,120}$/.test(key)) throw Error("Check the public App Check site key.");
 writeFileSync(config,readFileSync(config,"utf8").replace('SITE_KEY = "";','SITE_KEY = '+JSON.stringify(key)+';'));
-console.log("VolunteerHub static files built. App Check site key "+(key?"included.":"absent. Live API disabled."));
+console.log("Altruit static files built. App Check site key "+(key?"included.":"absent. Live API disabled."));

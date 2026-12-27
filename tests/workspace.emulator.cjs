@@ -121,7 +121,7 @@ test("officer access by email and club announcements respect club ownership", as
   assert.equal((await call("createLink",{clubId},"host")).status,400);
   const missing = await call("addOfficer",{clubId,address:"no-account@example.org"},"host");
   assert.equal(missing.status,404);
-  assert.match(missing.body.error,/isn’t associated with a VolunteerHub account/);
+  assert.match(missing.body.error,/isn’t associated with a Altruit account/);
   assert.equal((await call("addOfficer",{clubId,address:actor.other.email},"classmate")).status,403);
   assert.equal((await call("addOfficer",{clubId,address:actor.host.email},"host")).status,409);
   await ok("addOfficer",{clubId,address:actor.student.email},"host");

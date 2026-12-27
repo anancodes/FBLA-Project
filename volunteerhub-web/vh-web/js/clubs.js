@@ -358,7 +358,7 @@ function openAddOfficer(clubId){
   openModal(`<form id="addOfficerForm" data-club="${clubId}" class="stack" novalidate>
     <h2>Add an officer</h2>
     <p>Officers can manage ${isOpenClub(club) ? "events and attendance" : "events, members, and announcements"} for ${esc(club.name)}.</p>
-    <div class="field"><label for="ci-email">VolunteerHub account email</label>
+    <div class="field"><label for="ci-email">Altruit account email</label>
       <input id="ci-email" name="email" type="email" maxlength="254" required aria-describedby="e-email">
       <span id="e-email" class="ferr"></span></div>
     ${progressRegion(`add-officer:${clubId}`)}
@@ -380,7 +380,7 @@ function addOfficer(form){
     () => Cloud.workspace("addOfficer",{clubId,address}),done,
     error => { if (form.isConnected) showErrors(form,{email:Cloud.friendly(error)}); });
   const account = state.users.find(user => !user.guest && user.email.toLowerCase() === address);
-  if (!account) return showErrors(form,{email:"This email isn’t associated with a VolunteerHub account."});
+  if (!account) return showErrors(form,{email:"This email isn’t associated with a Altruit account."});
   if (account.id === club.createdBy) return showErrors(form,{email:"This account already owns the club."});
   const membership = membershipOf(clubId,account.id);
   if (membership) DB.update("memberships",membership,{role:"officer"});

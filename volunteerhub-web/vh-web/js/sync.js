@@ -153,7 +153,7 @@ const Sync = {
     this.lastReport.set(key, now);
     const detail = {operation, collection, code};
     this.history = [{time:now, ...detail}, ...this.history].slice(0,20);
-    console.warn("VolunteerHub request failed", detail);
+    console.warn("Altruit request failed", detail);
     this.performance().then(perf => {
       if (!perf) return;
       const trace = perf.trace("workspace_request_failure");
@@ -195,7 +195,6 @@ function requiredFeeds(view, role){
     case "organizers": return ["users"];
     case "updates": return ["clubs","memberships","events","clubEvents","sent"];
     case "news": return ["announcements","targetedAnnouncements","notices"];
-    case "site-administration": return ["settings"];
     default: return [];
   }
 }

@@ -1,4 +1,4 @@
-# VolunteerHub server and permissions
+# Altruit server and permissions
 
 [Deployment guide](../volunteerhub-web/vh-web/SETUP-FIREBASE.md) · [Reproducible checks](../tests/README.md) · [Optional Gmail setup](GMAIL-ALERTS.md)
 

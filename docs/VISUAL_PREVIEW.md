@@ -1,4 +1,4 @@
-# VolunteerHub visual proposals
+# Altruit visual proposals
 
 This is the historical proposal comparison. The owner subsequently selected **Open agenda** and confirmed the website direction; see [the implemented website](OPEN_AGENDA.md) for current previews. The original Clear workspace implementation remains on `codex/visual-redesign-preview`.
 
@@ -31,7 +31,7 @@ The Home styling is scoped by `body.home-preview`; leaving the volunteer dashboa
 
 ## Reference study
 
-| Official reference | Useful observation | Excluded from VolunteerHub |
+| Official reference | Useful observation | Excluded from Altruit |
 | --- | --- | --- |
 | [Things](https://culturedcode.com/things/) | Section spacing, readable headings, a quieter sidebar, subordinate metadata | Branded pictograms, native-app window chrome, proprietary content |
 | [Todoist](https://www.todoist.com/features) | Obvious current navigation, legible task rows, hierarchy without individual cards | Branding, emojis, its account-menu density and red palette |

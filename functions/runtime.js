@@ -13,7 +13,7 @@ function runtime(){
   const privateKey = env.FIREBASE_PRIVATE_KEY?.trim().replace(/^"([\s\S]*)"$/, "$1").replace(/\\n/g,"\n").trim();
   const local = !env.VERCEL && env.NODE_ENV === "test" && projectId === "demo-volunteerhub" &&
     env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:8875" && env.FIREBASE_AUTH_EMULATOR_HOST === "127.0.0.1:9099";
-  const site = local ? "http://127.0.0.1:5001" : env.VOLUNTEERHUB_URL ||
+  const site = local ? "http://127.0.0.1:5001" : env.ALTRUIT_URL || env.VOLUNTEERHUB_URL ||
     (env.VERCEL_PROJECT_PRODUCTION_URL && "https://"+env.VERCEL_PROJECT_PRODUCTION_URL);
   const url = new URL(site);
   if (!local && (url.protocol !== "https:" || url.username || url.password || projectId !== "volunteerhub-12975" ||
@@ -31,7 +31,12 @@ let services;
 function getServices(){
   if (services) return services;
   const config=runtime();
-  services={...config,check:guard({local:config.local,appId:"1:1095597784809:web:587e9813ad4381a703ba78",origin:()=>new URL(config.site).origin}),
+  const origin = new URL(config.site).origin;
+  // Accept the previous production alias during the handover for links already shared.
+  const acceptsOrigin = source => source === origin ||
+    (origin === "https://altruit.vercel.app" && source === "https://fbla-project-zeta.vercel.app");
+  services={...config,acceptsOrigin,
+    check:guard({local:config.local,appId:"1:1095597784809:web:587e9813ad4381a703ba78",acceptsOrigin}),
     api:workspace(config.db,{secret:config.secret})};
   return services;
 }

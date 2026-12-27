@@ -233,7 +233,6 @@ function manageClubsView(u){
   if (ui.clubDraft) return clubForm(null);
   const clubs = managedClubs(u);
   return `<header class="head"><h1>Clubs you manage</h1>${createClubButton(u)}</header>
-    ${u.admin ? '<div><a href="#site-administration" data-act="nav" data-v="site-administration">Site administration</a></div>' : ""}
     ${!DB.isVerifiedCoordinator(u) && !u.guest ? `<section class="section"><h2>Public event access</h2>
       ${isOrganizationOrganizer(u) ? '<p class="muted">Your request is awaiting review.</p>' :
       '<div><button class="btn secondary" type="button" data-act="requestOrganizer">Request organizer access</button></div>'}</section>` : ""}

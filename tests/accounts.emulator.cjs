@@ -112,9 +112,11 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     await fresh.locator("#p-name").fill("River Updated");
     await fresh.locator("#p-email").fill("alternate@example.invalid");
     await fresh.locator("#p-location").fill("02108");
+    await fresh.locator("#p-hour-goal").fill("42");
     await fresh.getByRole("button",{name:"Save profile"}).click();
     await fresh.waitForFunction(()=>currentUser().contactEmail==="alternate@example.invalid");
     assert.equal(await fresh.evaluate(()=>Cloud.auth.currentUser.email),email);
+    assert.equal(await fresh.evaluate(async () => (await Cloud.fs.doc("users/" + Cloud.auth.currentUser.uid).get({source:"server"})).get("hourGoal")),42);
     await fresh.getByRole("button",{name:"Change password"}).click();
     await fresh.locator("#current-password").fill(password);
     const changedPassword = password + "Changed";
@@ -258,7 +260,7 @@ async function openClubSignUp(t,page){
   await page.locator('.admin-events [data-act="goCheckin"]').click();
   await page.waitForFunction(email=>state.regs.some(r=>r.guestEmail===email && r.guestName==="Robin Park" && r.comments==="Guest comment"),account.email);
   const member = await connectedPage(t,link);
-  await member.getByRole("link",{name:"Sign up with my VolunteerHub account"}).click();
+  await member.getByRole("link",{name:"Sign up with my Altruit account"}).click();
   await member.reload();
   assert.equal(new URL(member.url()).searchParams.has("shift"),false);
   await member.getByRole("link",{name:"Back to event sign-up"}).waitFor();
@@ -267,7 +269,7 @@ async function openClubSignUp(t,page){
   await member.getByRole("button",{name:"Use guest sign-up"}).click();
   await member.locator("#eg-email").waitFor();
   assert.equal(await member.locator("#eg-email").inputValue(),"");
-  await member.getByRole("button",{name:"Sign up with my VolunteerHub account"}).click();
+  await member.getByRole("button",{name:"Sign up with my Altruit account"}).click();
   await member.getByText(/Signing up as/).waitFor();
   await member.locator('#eventGuestForm [name=comments]').fill("Account comment");
   await member.locator('#eventGuestForm [type="submit"]').click();

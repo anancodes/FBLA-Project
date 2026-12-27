@@ -1,4 +1,4 @@
-# VolunteerHub public landing previews
+# Archived landing previews before the Altruit rebrand
 
 These are the original design proposals for the page visitors see **before signing in**. The owner selected proposal 2 with the restraint of proposal 3, one hero photo, purposeful copy and serif-led public typography. See [the implementation and screenshots](PUBLIC_LANDING.md).
 
@@ -26,9 +26,9 @@ A service activity and a sample attendance record connect volunteering to its re
 
 Rendered desktop references were reviewed on November 15, 2026:
 
-- [GivePulse](https://learn.givepulse.com/) uses community imagery and distinguishes involvement from organization needs. VolunteerHub can use human context while keeping the explanation and action immediately visible.
-- [Mobilize](https://www.mobilize.us/) makes opportunities concrete through actual event content and attendee/organizer paths. VolunteerHub can use specific examples with a simpler first view.
-- [Notion Calendar](https://www.notion.com/product/calendar) places a clear explanation and deliberate actions before a product reveal. VolunteerHub can use that clarity within its own website identity.
+- [GivePulse](https://learn.givepulse.com/) uses community imagery and distinguishes involvement from organization needs. The site can use human context while keeping the explanation and action immediately visible.
+- [Mobilize](https://www.mobilize.us/) makes opportunities concrete through actual event content and attendee/organizer paths. The site can use specific examples with a simpler first view.
+- [Notion Calendar](https://www.notion.com/product/calendar) places a clear explanation and deliberate actions before a product reveal. The site can use that clarity within its own website identity.
 
 The selected proposal will be implemented as a responsive public page, followed by substantive sections for volunteers, coordinators and school clubs, clear demo access and a compact footer. Sign-in remains a focused task with the existing account behavior. Keyboard navigation, visible focus, browser history, mobile layouts at 320/768/1024/1440px, enlarged text, light/dark themes and reduced motion will be checked.
 

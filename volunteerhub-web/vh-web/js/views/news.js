@@ -2,33 +2,35 @@
 "use strict";
 
 function reach(a){
-  if (a.audience!=="all" && Number.isInteger(a.recipientCount)) return a.recipientCount;
-  if (Array.isArray(a.recipientIds) && a.audience !== "all") return a.recipientIds.length;
-  if (a.audience === "all") return state.users.length;
+  if (Number.isInteger(a.recipientCount)) return a.recipientCount;
+  if (Array.isArray(a.recipientIds)) return a.recipientIds.length;
   return new Set([...activeRegs(+a.audience), ...waitlistFor(+a.audience)].map(r => r.userId)).size;
 }
 
 function audienceLabel(a){
   if (a.audience === "all") return "All volunteers";
   const e = eventById(+a.audience);
-  return e ? `Volunteers for ${e.title} (${fmtDate(e.date, {month:"short", day:"numeric"})})` : "Volunteers for a deleted event";
+  return e ? `Volunteers for ${e.title} (${fmtDate(e.date, {month:"short", day:"numeric"})})` : a.eventTitle ? `Volunteers for ${a.eventTitle}` : "Event volunteers";
 }
 
 function announcementMessage(a){
-  return {key:`announcement-${a.id}`, title:a.title, body:a.body, at:a.at, sender:userById(a.authorId).name,
-    audience:audienceLabel(a), icon:"megaphone"};
+  return {key:`announcement-${a.id}`, title:a.title, body:a.body, at:a.at, sender:a.senderName || userById(a.authorId).name,
+    audience:audienceLabel(a), type:a.audience === "all" ? "Announcement" : "Event update"};
 }
 
 function inboxMessage(m){
   const date = new Date(m.at);
   const day = date.toLocaleDateString("en-US", {month:"short", day:"numeric"});
   const time = date.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"});
+  const meta = `<span class="message-meta">${esc(m.type)} · ${esc(m.sender)}</span>`;
+  if (!m.body) return `<div class="message${m.unread ? " unread" : ""}"><div class="message-note">
+    <span class="message-subject"><strong>${m.unread ? '<span class="sr-only">New: </span>' : ""}${esc(m.title)}</strong>${meta}</span>
+    <time datetime="${esc(m.at)}">${esc(day)}</time></div></div>`;
   return `<details class="message${m.unread ? " unread" : ""}" id="message-${esc(m.key)}">
     <summary>
-      <span class="message-icon">${icon(m.icon)}</span>
       <span class="message-subject">
         <strong>${m.unread ? '<span class="unread-dot" aria-hidden="true"></span><span class="sr-only">New: </span>' : ""}${esc(m.title)}</strong>
-        <span class="message-meta"><span class="message-sender">${esc(m.sender)}</span><span class="message-preview">${esc(m.body)}</span></span>
+        ${meta}
       </span>
       <time datetime="${esc(m.at)}"><span>${esc(day)}</span><span class="message-time">${esc(time)}</span></time>
       ${icon("chevron", "message-chevron")}
@@ -41,11 +43,9 @@ function inboxMessage(m){
   </details>`;
 }
 
-function inboxList(messages, heading, itemName, empty){
-  const id = itemName === "announcement" ? "posted-announcements-title" : "inbox-list-title";
+function inboxList(messages, heading, id, empty){
   return `<section class="inbox-list" aria-labelledby="${id}">
-    <div class="inbox-list-head"><h2 id="${id}">${heading}</h2>
-      <span>${messages.length} ${itemName}${messages.length === 1 ? "" : "s"}</span></div>
+    <div class="inbox-list-head"><h2 id="${id}">${heading}</h2></div>
     <div class="message-list">${messages.length ? messages.map(inboxMessage).join("") : `<p class="empty inbox-empty">${empty}</p>`}</div>
   </section>`;
 }
@@ -54,34 +54,36 @@ function volunteerInbox(u, clubUpdates = []){
   const seen = ui.newsSeen || readSet(u.id);
   const messages = announcementsFor(u).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
     .concat(clubUpdates.map(update => ({key:`club-${update.id}`, title:update.clubName,
-      body:update.body, unread:update.read===false, at:update.at, sender:update.from, icon:"megaphone"})))
-    .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:"Shift update", body:n.text, at:n.at,
-      sender:"VolunteerHub", icon:"calendar", unread:!!ui.newNotices?.has(n.id)})))
+      body:update.body, unread:update.read===false, at:update.at, sender:update.from, type:"Club announcement"})))
+    .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:n.text, body:"", at:n.at,
+      sender:"VolunteerHub", type:"Notification", unread:!!ui.newNotices?.has(n.id)})))
     .sort((a,b) => b.at.localeCompare(a.at));
-  return inboxList(messages, "Announcements and updates", "message", "You're all caught up. Updates about shifts and club hours will appear here.");
+  return inboxList(messages, "Recent messages", "inbox-list-title", "No messages yet. Event updates, club announcements, and hour decisions will appear here.");
 }
 
 function coordinatorInbox(u){
-  const messages = announcementsFor(u).filter(a=>!DB.live || u.admin || a.authorId===u.id).map(a => {
+  const messages = state.announcements.filter(a => a.authorId === u.id && a.audience !== "all").sort((a,b) => b.at.localeCompare(a.at)).map(a => {
     const total = reach(a);
     return {...announcementMessage(a), actions:`<div class="message-actions">
       <span>Reaches ${total} ${total === 1 ? "volunteer" : "volunteers"}</span>
       ${armBtn(`ann:${a.id}`, "Delete", "Confirm delete")}
     </div>`};
   });
-  return inboxList(messages, "Posted announcements", "announcement", "Your announcements will appear here after you post them.");
+  return inboxList(messages, "Sent event updates", "posted-announcements-title", "Updates you send to event volunteers will appear here.");
 }
 
-function announcementForm(){
-  const upcoming = state.events.filter(e => e.date >= TODAY && canManageEvent(e)).sort(byDate);
+function announcementForm(eventId){
+  const upcoming = eventUpdateOptions();
   return `<form id="annForm" class="announcement-form" novalidate>
-    <h2>New announcement</h2>
+    <h2>Send event update</h2>
     <div class="announcement-audience field">
-      <label for="an-aud">Send to</label>
-      <select id="an-aud" name="audience">
-        <option value="all">All volunteers</option>
-        ${upcoming.map(e => `<option value="${esc(e.id)}">Volunteers for ${esc(e.title)} (${fmtDate(e.date)})</option>`).join("")}
+      <label for="an-aud">Event</label>
+      <select id="an-aud" name="audience" aria-describedby="an-aud-help e-audience" required>
+        <option value="">Choose an event</option>
+        ${upcoming.map(e => `<option value="${esc(e.id)}"${e.id === eventId ? " selected" : ""}>${esc(e.title)} (${fmtDate(e.date)})</option>`).join("")}
       </select>
+      <small id="an-aud-help" class="muted">Signed-up and waitlisted volunteers with accounts receive this in Discussions.</small>
+      <span class="ferr" id="e-audience"></span>
     </div>
     <div class="field">
       <label for="an-title">Headline</label>
@@ -95,7 +97,7 @@ function announcementForm(){
     </div>
     <div class="announcement-actions">
       <button class="btn secondary" type="button" data-act="close">Cancel</button>
-      <button class="btn" type="submit">Post announcement</button>
+      <button class="btn" type="submit" aria-haspopup="dialog">Review update</button>
     </div>
   </form>`;
 }

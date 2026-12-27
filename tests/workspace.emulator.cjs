@@ -135,6 +135,18 @@ test("officer access by email and club announcements respect club ownership", as
   assert.equal((await call("postClubAnnouncement",update,"other")).status,403);
   assert.deepEqual((await ok("clubAnnouncementList",{},"student")).items.map(entry=>entry.body),[update.body]);
   assert.deepEqual((await ok("clubAnnouncementList",{},"other")).items,[]);
+  const eventId=id+32;
+  await db.doc("events/"+eventId).set(event(eventId,actor.host.uid,clubId,5));
+  await db.collection("regs").doc(eventId+"_"+actor.classmate.uid).set({eventId,userId:actor.classmate.uid,status:"waitlist"});
+  await db.collection("regs").doc(eventId+"_guest_fixture").set({eventId,userId:"guest_fixture",status:"registered",guestEmail:"guest@example.org"});
+  await db.doc("broadcastLimits/club-"+clubId).delete();
+  await nextWindow();
+  const eventUpdate={id:id+33,title:"Meet by the front desk",body:"Use the entrance across from the library.",audience:String(eventId)};
+  assert.equal((await call("postAnnouncement",{...eventUpdate,audience:"all"},"host")).status,400);
+  assert.equal((await call("postAnnouncement",eventUpdate,"classmate")).status,403);
+  await ok("postAnnouncement",eventUpdate,"student");
+  assert.deepEqual((await db.doc("announcementTargets/"+eventUpdate.id).get()).get("recipients"),[actor.classmate.uid]);
+  assert.equal((await db.doc("users/"+actor.classmate.uid+"/eventMail/"+eventUpdate.id).get()).get("eventTitle"),"Food pantry service");
   assert.equal((await call("addOfficer",{clubId,address:actor.other.email},"student")).status,403);
   await db.doc("memberships/"+clubId+"_"+actor.student.uid).delete();
   assert.deepEqual((await ok("clubAnnouncementList",{},"student")).items,[]);
@@ -363,4 +375,62 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   await ok("attendance",{eventId,userId,hours:0,status:"no-show"},owner);
   assert.equal(await total(),0);
   assert.equal((await call("editEvent",{event:scheduled,requestId:crypto.randomUUID()},owner)).status,409);
+});
+
+test("bulk alert preferences check every club and preserve their individual goals", async()=>{
+  const base=id+490;
+  for(const n of [0,1]){
+    await ok("createClub",{id:base+n,short:"AL",name:"Alert club "+n,contact:"alerts@example.org",
+      about:"Students volunteer in a school service program.",visibility:"private",
+      req:{hours:10+n,label:"Term",start:"2026-01-01",end:"2027-01-01",emailAlerts:false}},n?"other":"host");
+  }
+  const prefs={clubIds:[base,base+1],enabled:true,threshold:1.25};
+  assert.equal((await call("setHourAlertPreferences",prefs,"host")).status,403);
+  assert.equal((await db.doc("clubs/"+base).get()).get("req.emailAlerts"),false);
+  await ok("addOfficer",{clubId:base+1,address:actor.host.email},"other");
+  assert.equal((await call("setHourAlertPreferences",{...prefs,threshold:10.25},"host")).status,409);
+  await ok("setHourAlertPreferences",prefs,"host");
+  for(const n of [0,1]){
+    const req=(await db.doc("clubs/"+(base+n)).get()).get("req");
+    assert.equal(req.hours,10+n);
+    assert.equal(req.emailAlerts,true);
+    assert.equal(req.alertGap,1.25);
+  }
+});
+
+test("SchooLinks PDF statuses and club totals are applied once from the report", async()=>{
+  const clubId=id+401;
+  await ok("createClub",{id:clubId,short:"IMP",name:"School service",contact:"clubs@example.org",
+    about:"Students volunteer for local programs each month.",visibility:"private"},"host");
+  const code=(await db.doc("clubSecrets/"+clubId).get()).get("code");
+  await ok("joinClub",{code},"student");
+  await ok("joinClub",{code},"classmate");
+  const date=require("../functions/workspace").day();
+  const report=require("./schoolinks-fixture.cjs");
+  const request={clubId,pdf:report(date).toString("base64"),rows:[0,1,2],confirm:true};
+  assert.equal((await call("importSchoolinksHours",request,"other")).status,403);
+  assert.equal((await call("importSchoolinksHours",{...request,status:"approved"},"student")).status,400);
+  assert.deepEqual(await ok("importSchoolinksHours",request,"student"),{approved:1,pending:1,duplicates:0,skipped:1});
+  assert.deepEqual(await ok("importSchoolinksHours",request,"student"),{approved:0,pending:0,duplicates:2,skipped:1});
+  await ok("importSchoolinksHours",{...request,rows:[1]},"classmate");
+  await ok("importSchoolinksHours",{...request,rows:[1]},"host");
+  const docs=(await db.collection("hourLogs").where("clubId","==",clubId).get()).docs;
+  assert.equal(docs.length,4);
+  assert.equal(docs.filter(doc=>doc.get("autoConfirmed")===true).length,1);
+  const total=async()=>Math.round((await db.doc("clubs/"+clubId).get()).get("totalHours")*100);
+  assert.equal(await total(),233);
+  const batch={clubId,ids:docs.filter(doc=>doc.get("status")==="pending" && doc.get("userId")!==actor.host.uid).map(doc=>doc.get("id")),confirm:true};
+  const own=docs.find(doc=>doc.get("userId")===actor.host.uid).get("id");
+  assert.equal((await call("approveHourBatch",batch,"classmate")).status,403);
+  assert.equal((await call("approveHourBatch",{...batch,ids:[...batch.ids,own]},"host")).status,403);
+  await nextWindow();
+  const updated={...request,pdf:report(date,"Approved").toString("base64"),rows:[1]};
+  assert.deepEqual(await ok("importSchoolinksHours",updated,"student"),{approved:1,pending:0,duplicates:0,skipped:0});
+  assert.equal(await total(),383);
+  const classmateId=docs.find(doc=>doc.get("userId")===actor.classmate.uid).get("id");
+  assert.deepEqual(await ok("approveHourBatch",{...batch,ids:[classmateId]},"host"),{approved:1});
+  assert.deepEqual(await ok("approveHourBatch",{...batch,ids:[classmateId]},"host"),{approved:0});
+  assert.equal((await db.doc("hourLogs/"+own).get()).get("status"),"pending");
+  assert.equal(await total(),533);
+  assert.equal(Math.round((await db.doc("clubTotals/"+clubId+"_"+actor.student.uid).get()).get("hours")*100),383);
 });

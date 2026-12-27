@@ -3,19 +3,14 @@ const assert = require("node:assert/strict");
 const helper = require("./browser-helpers.cjs");
 test.before(helper.start); test.after(helper.stop);
 
-test("club owner previews both recipients and saves a threshold that survives refresh", async t => {
+test("club owner saves a threshold that survives refresh", async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}});
   await helper.signIn(p,1);
   await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="news"]').click();
   await p.locator('.subtabs [data-v="hour-alerts"]').click();
-  assert.match(await p.locator(".mail-panel").textContent(),/Preview only/);
-  await p.locator("[data-act=pacePreview]").first().click();
-  const modal=p.getByRole("dialog",{name:"Hour alert preview"});
-  assert.match(await modal.locator("dl").textContent(),/Owner · Bcc.*jordan\.reyes@example\.org/);
-  assert.match(await modal.locator(".mail-body").textContent(),/hours behind pace/);
-  await modal.getByRole("button",{name:"Close"}).click();
-  await p.locator("[data-act=editHourAlerts]").first().click();
+  assert.equal(await p.locator(".mail-panel").count(),1);
+  await p.getByRole("button",{name:"Configure alerts",exact:true}).first().click();
   await p.locator("#cl-alerts").check();
   await p.locator("#cl-gap").fill("501");
   await p.getByRole("button",{name:"Save alerts"}).click();
@@ -23,8 +18,8 @@ test("club owner previews both recipients and saves a threshold that survives re
   await p.locator("#cl-gap").fill("1.25");
   await p.getByRole("button",{name:"Save alerts"}).click();
   await p.reload();
-  await p.locator(".club-alert-panel").first().waitFor();
-  assert.match(await p.locator(".club-alert-panel").first().textContent(),/Email alerts on.*1.25 hours/s);
+  await p.locator(".alert-club-row").first().waitFor();
+  assert.match(await p.locator(".alert-club-row").first().textContent(),/Email alerts on.*1.25-hour/s);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 test("live settings recover from a connection failure and confirm disconnect",async t=>{
@@ -69,5 +64,5 @@ test("a missing optional mailbox explains setup without offering a broken Connec
   });
   await page.getByText("Setup needed",{exact:true}).waitFor();
   assert.equal(await page.locator("[data-act=gmailConnect]").count(),0);
-  assert.match(await page.locator(".mail-panel").textContent(),/preview alerts/);
+  assert.match(await page.locator(".mail-panel").textContent(),/enable email delivery/);
 });

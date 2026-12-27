@@ -83,7 +83,7 @@ test('display preferences open in a popover, survive redraws, and dismiss from o
 
 test('Open agenda stays consistent across profile, help and coordinator routes',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- await p.locator('.pv-profile').click();assert.equal(await p.locator('#profileForm').count(),1);assert.equal(await p.locator('body.open-agenda').count(),1);
+ await p.locator('a[data-v="profile"]:visible').click();assert.equal(await p.locator('#profileForm').count(),1);assert.equal(await p.locator('body.open-agenda').count(),1);
  await p.locator('.rail [data-v="dashboard"]').click();assert.equal(await p.locator('body.open-agenda').count(),1);
  await p.locator('.pv-utility[data-v="help"]').click();assert.equal(await p.locator('h1').textContent(),'Help');
  await p.evaluate(()=>{state.session.userId=1;ui.view='dashboard';render()});
@@ -144,6 +144,6 @@ test('member club subtabs keep escaped names and fit the service ledger on small
  assert.equal(await tab.locator('em').count(),0);
  await tab.click();
  assert.equal(await page.locator('h1').textContent(),'Health <em>Service</em> hours');
- assert.ok(await page.locator('.club-service-record li').count());
- assert.equal(await page.locator('.club-service-record').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ assert.ok(await page.locator('.service-table tbody tr').count());
+ assert.equal(await page.locator('.service-table').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
 });

@@ -13,8 +13,10 @@ exports.start = async () => {
       res.writeHead(200,{'Content-Type':'text/javascript'});
       return res.end('window.FIREBASE_CONFIG = {}; window.VH_OFFLINE_WORKBOOK = true;');
     }
-    const file = path.resolve(root,decodeURIComponent(pathname).slice(1) || 'index.html');
-    if (!file.startsWith(root+path.sep)) return res.writeHead(403).end();
+    const pdfLib = /^\/js\/pdfjs\/(pdf(?:\.worker)?\.min\.mjs)$/.exec(pathname);
+    const file = pdfLib ? require.resolve("pdfjs-dist/build/"+pdfLib[1]) :
+      path.resolve(root,decodeURIComponent(pathname).slice(1) || 'index.html');
+    if (!pdfLib && !file.startsWith(root+path.sep)) return res.writeHead(403).end();
     fs.readFile(file,(err,data) => {
       if (err) return res.writeHead(404).end();
       if (path.extname(file) === '.mp4'){
@@ -29,7 +31,7 @@ exports.start = async () => {
         }
         res.setHeader('Content-Length',data.length);
       }
-      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mp4':'video/mp4','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)] || 'application/octet-stream'); res.end(data);
+      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.mp4':'video/mp4','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)] || 'application/octet-stream'); res.end(data);
     });
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));

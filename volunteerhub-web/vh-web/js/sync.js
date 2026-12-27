@@ -184,18 +184,18 @@ function requiredFeeds(view, role){
   switch (view){
     case "dashboard": return [...service,"clubHours"];
     case "find": case "shifts": return schedule;
+    case "club-opportunities": return ["memberships","clubs","clubEvents","regs","bookings"];
     case "events": return ["events","clubs","memberships","clubEvents"];
     case "hours": return service;
+    case "review-hours":
     case "hour-alerts":
     case "members": return ["clubs","memberships"];
     case "clubs": return service;
     case "manage": return ["clubs","memberships","clubMembers","concerns"];
     case "organizers": return ["users"];
-    case "updates": return ["clubs","memberships",...requiredFeeds("news",role)];
-    case "news": return role === "coordinator" || DB.isVerifiedCoordinator()
-      ? ["announcements","targetedAnnouncements","events","regs","users","notices","rosters"]
-      : ["announcements","targetedAnnouncements","notices"];
-    case "settings": return ["settings"];
+    case "updates": return ["clubs","memberships","events","clubEvents","sent"];
+    case "news": return ["announcements","targetedAnnouncements","notices"];
+    case "site-administration": return ["settings"];
     default: return [];
   }
 }

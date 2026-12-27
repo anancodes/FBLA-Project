@@ -166,7 +166,7 @@ const noticesFor = uid => state.notices.filter(n => n.userId === uid).sort((a, b
 // Announcements go to everyone, or only to people signed up for one event.
 function announcementsFor(u){
   return state.announcements
-    .filter(a => DB.isVerifiedCoordinator(u) || a.audience === "all" || a.delivered ||
+    .filter(a => a.audience === "all" || a.delivered ||
       (a.recipientIds ? a.recipientIds.includes(u.id) : !DB.live &&
         [...activeRegs(+a.audience), ...waitlistFor(+a.audience)].some(r => r.userId === u.id)))
     .sort((a, b) => b.at.localeCompare(a.at));

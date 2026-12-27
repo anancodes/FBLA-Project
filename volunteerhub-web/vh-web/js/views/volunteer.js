@@ -73,31 +73,46 @@ function concernForm(e){
 }
 
 function vFind(u){
-  const f = ui.find, q = f.q.trim().toLowerCase(), origin = searchOrigin();
-  const missing = DB.live ? Sync.outstanding([...requiredFeeds("find"),"organizers"]) : [];
-  let list = state.events.filter(e => canSignUpFor(e, u)).sort(byDate);
+  const privateFeed = ui.view === "club-opportunities";
+  const f = ui.find, q = f.q.trim().toLowerCase(), origin = privateFeed ? null : searchOrigin();
+  const heading = '<header class="head"><h1>Opportunities</h1></header>';
+  const memberships = clubsOf(u.id);
+  const activeClubs = new Set(memberships.filter(club => !club.archived).map(club => club.id));
+  const membershipFeeds = DB.live ? Sync.outstanding(["memberships","clubs"]) : [];
+  if (privateFeed && membershipFeeds.length) return heading + feedFeedback(membershipFeeds,"your club memberships",1);
+  if (privateFeed && !activeClubs.size) return heading + `<section class="section opportunities-empty">
+    <h2>${memberships.length ? "You have no active clubs" : "You haven’t joined a club"}</h2>
+    <p class="muted">Join a club with a code to see its members-only opportunities.</p>
+    <div><a class="btn secondary" href="#clubs" data-act="nav" data-v="clubs">Go to Clubs</a></div></section>`;
+  const missing = DB.live ? Sync.outstanding([...requiredFeeds(ui.view),...(privateFeed ? [] : ["organizers","clubs"])]) : [];
+  let list = state.events.filter(event => {
+    const club = clubById(event.clubId);
+    const inScope = privateFeed ? activeClubs.has(event.clubId) : !event.clubId || isOpenClub(club);
+    return inScope && canSignUpFor(event,u);
+  }).sort(byDate);
   const hasOpenShifts = list.length > 0;
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
-  if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.location, e.desc, eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
+  if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.desc, privateFeed ? "" : e.location, !privateFeed && eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
   if (origin){
     const distances = new Map(list.filter(eventHasLocation).map(e => [e.id, milesTo(e, origin)]));
     if (f.radius !== "any") list = list.filter(e => distances.get(e.id) <= +f.radius);
     list.sort((a,b) => ((distances.get(a.id) ?? Infinity) - (distances.get(b.id) ?? Infinity)) || byDate(a,b));
   }
-  return `<header class="head"><h1>Opportunities</h1></header>
+  return `${heading}
   <form id="findForm" class="search-form" role="search" novalidate>
     <div class="opportunity-search">
-      <div class="field"><label for="f-q">Search opportunities</label><input id="f-q" name="q" maxlength="120" value="${esc(f.q)}" placeholder="Event name, place, or cause" aria-describedby="e-q"><span class="ferr" id="e-q"></span></div>
+      <div class="field"><label for="f-q">Search opportunities</label><input id="f-q" name="q" maxlength="120" value="${esc(f.q)}" placeholder="${privateFeed ? "Event name, club, or cause" : "Event name, place, or cause"}" aria-describedby="e-q"><span class="ferr" id="e-q"></span></div>
       <div class="field"><label for="f-cat">Cause</label><select id="f-cat" name="cat"><option value="all">All causes</option>${CATS.map(c => `<option ${f.cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
       <button class="btn" type="submit">Search</button>
     </div>
-    <details class="disclosure location-filters" id="nearby-filters"><summary>Search near<span class="muted">${origin ? esc(origin.zip) + (f.radius === "any" ? ", any distance" : `, within ${f.radius} miles`) : "All locations"}</span></summary>
+    ${privateFeed ? "" : `<details class="disclosure location-filters" id="nearby-filters"><summary>Search near<span class="muted">${origin ? esc(origin.zip) + (f.radius === "any" ? ", any distance" : `, within ${f.radius} miles`) : "All locations"}</span></summary>
       <div class="grid2">${zipField("f-location",origin?.zip,"Search near ZIP code")}<div class="field"><label for="f-radius">Distance from ZIP code</label><select id="f-radius" name="radius">${[["5","Within about 5 miles"],["10","Within about 10 miles"],["25","Within about 25 miles"],["50","Within about 50 miles"],["any","Any distance"]].map(([v,l]) => `<option value="${v}" ${f.radius === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-    </details>
+    </details>`}
   </form>
-  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
+  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><div class="spread results-heading"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
+    ${privateFeed && list.length ? listCalToggle(f.mode || "list","find") : ""}</div>
     ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
-    ${list.length ? `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u),e.clubId ? `<span class="muted small">${esc(clubById(e.clubId)?.short || "")}</span>` : "")).join("")}</ul>` : `<p class="empty">${hasOpenShifts ? `No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.` : "No open shifts yet. Opportunities will appear here as organizers post them."}</p>`}</section>`
+    ${list.length ? privateFeed && f.mode === "calendar" ? calendarView(list,event=>calChip(event,"open","Open shift")) : `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u),e.clubId ? `<span class="muted small">${esc(clubById(e.clubId)?.short || "")}</span>` : "")).join("")}</ul>` : `<p class="empty">${hasOpenShifts ? `No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.` : privateFeed ? "No open shifts from your clubs right now. Check back when your clubs post new events." : "No open shifts yet. Opportunities will appear here as organizers post them."}</p>`}</section>`
   } `;
 }
 
@@ -121,13 +136,24 @@ function vShifts(u){
 }
 
 const outsideRows = uid => state.hourLogs.filter(l => l.userId === uid && l.status === "approved")
-  .map(l => ({r:{hours:l.hours}, e:{clubId:l.clubId, date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
+  .map(l => ({r:{hours:l.hours,supervisorEmail:l.source !== "coordinator" && !V.email(l.contact || "") ? l.contact : ""}, e:{clubId:l.clubId, date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
 
-function serviceLedger(rows){
-  return `<ol class="service-preview service-ledger">${rows.map(({r,e}) => `<li>
-    <time datetime="${esc(e.date)}">${fmtDate(e.date, {month:"short",day:"numeric",year:"numeric"})}</time>
-    <span>${esc(e.title)}</span><strong class="num">${fmtH(r.hours)} <span class="muted small">hrs</span></strong>
-  </li>`).join("")}</ol>`;
+function serviceLedger(rows, label){
+  const actions = rows.some(row => row.action);
+  return `<div class="tablewrap service-table" tabindex="0" role="region" aria-label="${esc(label)}">
+    <table role="table"><caption class="sr-only">${esc(label)}</caption>
+      <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Date</th><th scope="col" role="columnheader">Service</th><th scope="col" role="columnheader">Organizer email</th>
+        <th scope="col" role="columnheader" class="num">Hours</th><th scope="col" role="columnheader">Status</th>${actions ? '<th scope="col" role="columnheader">Action</th>' : ""}</tr></thead>
+      <tbody role="rowgroup">${rows.map(row => `<tr role="row">
+        <td role="cell"><time datetime="${esc(row.date)}">${fmtDate(row.date,{month:"short",day:"numeric",year:"numeric"})}</time></td>
+        <th scope="row" role="rowheader"><strong>${esc(row.title)}</strong>${row.source ? `<span class="sub">${esc(row.source)}</span>` : ""}
+          ${row.note ? `<span class="sub">${esc(row.note)}</span>` : ""}</th>
+        <td role="cell">${row.email ? emailLink(row.email) : '<span class="muted">Unavailable</span>'}</td>
+        <td role="cell" class="num">${fmtH(row.hours)}</td>
+        <td role="cell"><strong class="service-status ${row.tone}">${esc(row.status)}</strong></td>
+        ${actions ? `<td role="cell">${row.action || ""}</td>` : ""}</tr>`).join("")}</tbody>
+    </table>
+  </div>`;
 }
 
 function monthlyService(rows){
@@ -147,7 +173,13 @@ function monthlyService(rows){
 function vHours(u){
   const attended = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r,e:eventById(r.eventId)})).filter(x => x.e);
   const rs = attended.concat(outsideRows(u.id)).sort((a,b) => byDate(b.e,a.e)), total = sum(rs.map(x => x.r.hours));
-  const recent = rs.slice(0,5), older = rs.slice(recent.length);
+  // Club records stay itemized in Clubs. Keep former-club records available here.
+  const clubRecords = new Set(clubsOf(u.id).map(club => club.id));
+  const history = rs.filter(({e}) => !clubRecords.has(e.clubId)).map(({r,e}) => ({
+    date:e.date,title:e.title,source:e.location,email:e.category === "Outside service" ? r.supervisorEmail || "" : publishedEventEmail(e),
+    hours:r.hours,status:"Confirmed",tone:"good"
+  }));
+  const recent = history.slice(0,5), older = history.slice(recent.length);
   ui.csv = {name:`volunteer-hours-${u.name.toLowerCase().replace(/\s+/g,"-")}.csv`,build:() => hoursCSV(
     ["Date","Event","Cause","Location","Hours"],[
       ...rs.map(({r,e}) => [[e.date,e.title,e.category,e.location,r.hours],publishedEventEmail(e)]),
@@ -159,36 +191,35 @@ function vHours(u){
       <p class="muted small">${fmtH(sum(attended.map(x => x.r.hours)))} from events and ${fmtH(approvedOutsideHours(u.id))} from approved outside service</p></div>
     <div class="hours-goal"><p>Progress toward ${HOUR_GOAL} hours</p>
       ${progressMeter(total,HOUR_GOAL,"Service hour goal","progressbar",`${fmtH(total)} of ${HOUR_GOAL} hours`)}
-      <p class="muted small">${total >= HOUR_GOAL ? "Goal reached" : `${fmtH(HOUR_GOAL - total)} hours to go`}</p></div>
+</div>
   </section>
   ${monthlyService(rs)}
-  <section class="section" aria-labelledby="service-history-title"><h2 id="service-history-title">Recent service</h2>
-    ${recent.length ? serviceLedger(recent) : `<p class="empty">Hours appear here after a coordinator records attendance or a club approves your service.</p>`}
-    ${older.length ? `<details class="disclosure history-disclosure" id="hours-record"><summary>View ${older.length} older ${older.length === 1 ? "record" : "records"}</summary>${serviceLedger(older)}</details>` : ""}
+  <section class="section" aria-labelledby="service-history-title"><h2 id="service-history-title">Service record</h2>
+    ${clubRecords.size ? `<p class="muted">See <a href="#clubs" data-act="nav" data-v="clubs">Clubs</a> for each club’s service record. The verified total and CSV include all your approved hours.</p>` : ""}
+    ${recent.length ? serviceLedger(recent,"Recent verified service") : `<p class="empty">No individual records to show here yet.</p>`}
+    ${older.length ? `<details class="disclosure history-disclosure" id="hours-record"><summary>View ${older.length} older ${older.length === 1 ? "record" : "records"}</summary>${serviceLedger(older,"Older verified service")}</details>` : ""}
   </section>`;
 }
 
 function vProfile(u){
-  return `<div class="head"><div><h1>Profile</h1><p class="muted">Save a ZIP code to see nearby opportunities first.</p></div></div>
-  ${u.guest ? guestSaveCard() : (!DB.isVerifiedCoordinator(u) ? `<section class="section"><h2>Organization events</h2>
-    ${isOrganizationOrganizer(u) ? '<p class="muted">Your request is awaiting administrator approval.</p>'
-    : '<p class="muted">Request administrator approval to publish events outside your clubs.</p><button class="btn secondary" type="button" data-act="requestOrganizer">Request organizer access</button>'}</section>` : "")}
-  <form id="profileForm" class="card stack" novalidate style="max-width:720px">
-    <div class="grid2">
-      <div class="field"><label for="p-name">Full name</label><input id="p-name" name="name" maxlength="80" value="${esc(u.name)}"><span class="ferr" id="e-name"></span></div>
-      <div class="field"><label for="p-email">Email</label><input id="p-email" value="${esc(u.guest ? "None (guest pass)" : u.email)}" disabled><span class="muted small">${u.guest ? "Add an email above to keep your hours on any device." : "Contact a coordinator to change your email."}</span></div>
-      <div class="field"><label for="p-phone">Phone</label><input id="p-phone" name="phone" maxlength="30" value="${esc(u.phone)}"><span class="ferr" id="e-phone"></span></div>
-      <div class="field"><label for="p-emergency">Emergency contact <span class="muted">(optional)</span></label><input id="p-emergency" name="emergency" maxlength="100" value="${esc(u.emergency || "")}" placeholder="Name and phone, e.g. Ana Chen 555-201-3344"><span class="muted small">Only verified coordinators can see this.</span><span class="ferr" id="e-emergency"></span></div>
-      ${zipField("p-location", u.zip || "")}
-    </div>
-    <div class="field"><span class="lbl">Skills</span><div class="checks">${SKILLS.map(s => `<label class="check"><input type="checkbox" name="skills" value="${s}" ${u.skills.includes(s) ? "checked" : ""}> ${s}</label>`).join("")}</div></div>
-    <div class="field"><span class="lbl">Availability</span><div class="checks">${AVAIL.map(s => `<label class="check"><input type="checkbox" name="availability" value="${s}" ${u.availability.includes(s) ? "checked" : ""}> ${s}</label>`).join("")}</div></div>
-    <div class="row"><button class="btn" type="submit">Save profile</button><button class="btn secondary" type="button" data-act="tour">Replay the tour</button></div>
-  </form>
-  <section class="card stack" style="max-width:720px">
-    <h2>Privacy and your account</h2>
-    <p class="muted">Your phone, saved ZIP code, and emergency contact are only shown to you and verified coordinators.</p>
-    <div class="row">${!isOrganizationOrganizer(u) && !u.admin ? armBtn("delacct:me", u.guest ? "Delete my guest profile" : "Delete my account", "Yes, delete it permanently") : ""}</div>
-    <p class="muted small">This cancels your upcoming shifts and removes your profile. Hours you've already served stay in the organization's records.</p>
-  </section>`;
+  return `<header class="head"><h1>Profile</h1></header>
+  <div class="profile-content">
+    <form id="profileForm" class="stack" novalidate>
+      <h2>Contact details</h2>
+      <div class="grid2">
+        <div class="field"><label for="p-name">Full name</label><input id="p-name" name="name" autocomplete="name" maxlength="80" value="${esc(u.name)}"><span class="ferr" id="e-name"></span></div>
+        ${zipField("p-location",u.zip || "")}
+        <div class="field"><label for="p-email">Contact email (optional)</label><input id="p-email" name="contactEmail" type="email" autocomplete="email" maxlength="254" value="${esc(u.contactEmail || "")}" aria-describedby="contact-email-hint e-contactEmail"><small class="muted" id="contact-email-hint">Event organizers can use it to reach you. Your sign-in email stays the same.</small><span class="ferr" id="e-contactEmail"></span></div>
+        <div class="field"><label for="p-phone">Phone number (optional)</label><input id="p-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(u.phone || "")}" aria-describedby="contact-phone-hint e-phone"><small class="muted" id="contact-phone-hint">Shared with organizers on new sign-ups.</small><span class="ferr" id="e-phone"></span></div>
+      </div>
+      <p class="formerr" role="alert"></p>
+      <div><button class="btn" type="submit">Save profile</button></div>
+    </form>
+    ${u.guest ? guestSaveCard() : `<section class="profile-section"><h2>Password</h2>
+      <div><button class="btn secondary" type="button" data-act="changePassword" aria-haspopup="dialog">Change password</button></div></section>`}
+    <section class="profile-section"><h2>Account</h2><div class="row">
+      <button class="btn secondary" type="button" data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button>
+      <button class="btn danger" type="button" data-act="deleteAccountReview" aria-haspopup="dialog">${u.guest ? "Delete guest account" : "Delete account"}</button>
+    </div></section>
+  </div>`;
 }

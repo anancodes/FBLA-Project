@@ -17,6 +17,9 @@ function windowLimit(maxKeys = 2048, now = Date.now){
   };
 }
 
+// Only this authenticated import accepts a PDF payload. All other actions keep their JSON limit.
+const requestBodyLimit = action => action === "importSchoolinksHours" ? 700 * 1024 : 16 * 1024;
+
 function guard({local, origin, appId, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
   return async (req,res) => {
     res.set({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"});
@@ -33,7 +36,7 @@ function guard({local, origin, appId, verify = token => getAppCheck().verifyToke
     if (req.method === "OPTIONS"){ res.status(204).end(); return false; }
     if (req.method !== "POST") return deny(405,"Use POST for this request.");
     if (!req.is("application/json")) return deny(415,"Send a JSON request.");
-    if (req.rawBody?.length > 16384) return deny(413,"This request exceeds 16 KiB.");
+    if (req.rawBody?.length > requestBodyLimit(req.action)) return deny(413,"This request is too large.");
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) return deny(400,"Invalid request.");
     if (local) return true;
     // Use the platform's address, never a caller-supplied forwarding header.
@@ -51,4 +54,4 @@ function guard({local, origin, appId, verify = token => getAppCheck().verifyToke
   };
 }
 
-module.exports = {guard,windowLimit};
+module.exports = {guard,windowLimit,requestBodyLimit};

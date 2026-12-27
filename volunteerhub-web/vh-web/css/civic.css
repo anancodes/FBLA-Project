@@ -257,8 +257,8 @@ body.open-agenda .att-text{gap:2px}
 body.open-agenda .att-text b{font-size:1rem}
 body.open-agenda .att-text span{font-size:var(--t-small);color:var(--muted)}
 /* Shift and event rows */
-body.open-agenda .shift-list,body.open-agenda .pending-hour-list{border-top:0}
-body.open-agenda .shift-row,body.open-agenda .pending-hour-list>li{padding:var(--s4) 0;border-bottom:1px solid var(--line);column-gap:var(--lead-gap)}
+body.open-agenda .shift-list{border-top:0}
+body.open-agenda .shift-row{padding:var(--s4) 0;border-bottom:1px solid var(--line);column-gap:var(--lead-gap)}
 body.open-agenda .shift-copy h3{font-size:1.0625rem;line-height:1.35;font-weight:600}
 body.open-agenda .shift-copy h3 .linkbtn{color:var(--accent);text-decoration:none;font-weight:600}
 body.open-agenda .shift-copy h3 .linkbtn:hover{text-decoration:underline;text-decoration-thickness:2px}
@@ -301,7 +301,7 @@ body.open-agenda .hours-overview{background:var(--surface-2);border:0;border-blo
 body.open-agenda .hours-overview h2{font-family:var(--f-body);font-size:var(--t-small);font-weight:600;color:var(--muted)}
 body.open-agenda .hours-total strong{font-family:var(--f-display);font-size:3rem;font-weight:600}
 body.open-agenda :is(.hours-goal,.club-progress) .meter{background:var(--surface-3);border:0}
-body.open-agenda .club-progress .meter>span{background:var(--accent)}
+
 body.open-agenda .mail-panel,body.open-agenda .club-alert-panel,body.open-agenda .alert-options{border:1px solid var(--line-strong);border-radius:var(--radius-pop);background:var(--surface);color:var(--ink);grid-template-columns:minmax(0,1fr);min-width:0}
 body.open-agenda .mail-symbol{width:auto;height:auto;background:none;border-radius:0;color:var(--accent)}
 body.open-agenda :is(.mail-status,.club-alert-panel h3 .icon){color:var(--accent)}
@@ -326,7 +326,6 @@ body.open-agenda tbody tr:hover .btn.secondary.sm{border-color:var(--control-lin
 body.open-agenda .inbox-head{align-items:flex-end;padding-bottom:var(--s4);border-bottom:2px solid var(--ink)}
 body.open-agenda .inbox-list-head{background:none;border:0;border-bottom:1px solid var(--line-strong);padding:0 0 var(--s3)}
 body.open-agenda .inbox-list{border:0}
-body.open-agenda .message-icon{background:none;border-radius:0;color:var(--muted)}
 body.open-agenda .message.unread:not([open]) > summary{background:var(--accent-soft)}
 body.open-agenda .message > summary:hover,body.open-agenda .message[open] > summary{background:var(--surface-2)}
 
@@ -592,14 +591,9 @@ body.open-agenda .auth-entry .auth-options summary{min-height:44px}
 
 
 .subtab-short{display:none;position:relative}
-.club-service-record{list-style:none;padding:0;margin:0;border-top:2px solid var(--ink)}
-.club-service-record li{display:grid;grid-template-columns:1.4fr 1fr;gap:var(--s3);align-items:baseline;padding:var(--s3) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.club-service-meta{display:flex;gap:var(--s2) var(--s4);align-items:baseline;flex-wrap:wrap;color:var(--muted);font-size:.875rem}
-.club-service-meta .num{margin-inline-start:auto;font-weight:600;color:var(--ink)}
 @media(max-width:760px){
   .subtab-full{display:none}
   .subtab-short{display:inline}
-  .club-service-record li{grid-template-columns:minmax(0,1fr);gap:var(--s1)}
 }
 
 /* Secondary links stay in the left rail on desktop and fold into the top nav on phones. */
@@ -751,15 +745,119 @@ body.open-agenda .tour-feature { outline: 2px solid var(--accent); outline-offse
 }
 .club-review dt { color: var(--muted); }
 .club-review dd { margin: 0; overflow-wrap: anywhere; }
-.club-service-record .service-record-entry {
-  grid-template-columns: minmax(0,1fr) max-content;
-  align-items: start;
-  padding-block: var(--s4);
+/* Read messages in a single column, ordered by date. */
+.discussion-column{display:grid;gap:var(--s6);max-inline-size:50rem;min-width:0}
+.discussion-column .inbox-list-head h2{font-size:var(--t-h2)}
+.discussion-column .empty.inbox-empty{padding-inline:0}
+.discussion-column .message-note{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;
+  gap:var(--s3);padding:var(--s3) var(--s4)
 }
-.service-record-entry p { margin: var(--s1) 0 0; }
-.service-record-result { display: grid; gap: var(--s1); justify-items: end; }
-.service-record-result .pill { white-space: normal; text-align: end; }
-@media (max-width: 480px) {
-  .club-service-record .service-record-entry { grid-template-columns: minmax(0,1fr); }
-  .service-record-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.discussion-column .message-note time{padding-top:2px}
+.discussion-column .message[open] > summary{margin-bottom:0}
+.discussion-column .update-row{gap:var(--s2) var(--s4)}
+.discussion-column .update-row strong{overflow-wrap:anywhere}
+
+body.open-agenda .opportunities-empty p{margin-block:var(--s2) var(--s4)}
+
+/* Keep each service entry and its confirmation action together on phones. */
+.service-table{container-type:inline-size}
+.service-table table{table-layout:fixed}
+.service-table thead th:nth-child(2){width:27%}
+.service-table thead th:nth-child(3){width:23%}
+.service-table thead th:nth-child(4){width:10%}
+body.open-agenda .service-table tbody th{font-size:inherit;font-weight:400;text-align:start;border-top:1px solid var(--line);border-bottom:0}
+.service-table :is(th,td){white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
+.service-table :is(th,td) .sub{display:block;margin-top:var(--s1);color:var(--muted);font-size:var(--t-micro)}
+.service-table td time{color:var(--muted);font-variant-numeric:tabular-nums}
+.service-status.good{color:var(--good)}
+.service-status.warn{color:var(--warn)}
+.service-status.bad{color:var(--bad)}
+@container(max-width:47rem){
+  .service-table table,.service-table tbody{display:block}
+  .service-table thead{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+  }
+  .service-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+  body.open-agenda .service-table tbody :is(th,td){border:0;padding:0;display:block}
+  body.open-agenda .service-table tbody tr:hover :is(th,td){background:transparent}
+  .service-table tbody th,.service-table td:nth-child(3){grid-column:1/-1}
+  .service-table tbody td:nth-child(4){grid-column:2;text-align:end;grid-row:1}
+  .service-table tbody td:nth-child(4)::after{content:" hrs"}
+  .service-table tbody td:nth-child(6){justify-self:end}
+  .service-table tbody td:nth-child(3)::before{content:"Organizer email: ";color:var(--muted)}
 }
+
+/* The club review queue follows the same reading order as other record lists. */
+.hour-review-title[tabindex="-1"]:focus{outline:none}
+.hour-review-list{display:grid;gap:var(--s4)}
+.hour-review-member{padding-block-start:var(--s3);border-block-start:1px solid var(--line-strong)}
+.hour-review-heading{gap:var(--s2) var(--s4);align-items:start}
+.hour-review-heading h2{overflow-wrap:anywhere}
+.hour-review-member ul,.schoolinks-instructions ol{margin:var(--s2) 0 0;padding-inline-start:1.5em}
+.schoolinks-instructions li + li{margin-block-start:var(--s1)}
+.schoolinks-entry-picker{min-inline-size:0;max-block-size:17rem;overflow:auto;margin:0;padding:0;border:0}
+.schoolinks-entry-picker legend{font-weight:600;margin-block-end:var(--s1)}
+.schoolinks-entry{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--s3);padding-block:var(--s2);border-block-end:1px solid var(--line)}
+.schoolinks-entry > input{margin-block-start:var(--s1)}
+.schoolinks-entry > span{display:grid;overflow-wrap:anywhere}
+.schoolinks-decision.good{color:var(--good)}
+.schoolinks-decision.warn{color:var(--warn)}
+@media(max-width:620px){
+  .hour-review-entry{grid-template-columns:minmax(0,1fr) max-content}
+  .hour-review-action{grid-column:1/-1}
+  .hour-review-action .row{justify-content:flex-start}
+}
+
+/* Task directories and forms share the existing reading column and its rules. */
+.profile-content,.help-directory,.help-utilities{max-inline-size:52rem}
+.profile-content,.help-directory{display:grid;gap:var(--s5)}
+.profile-section,.help-topic,.help-utilities{border-block-start:1px solid var(--line);padding-block-start:var(--s4)}
+.profile-section,.help-topic,.help-utilities{display:grid;gap:var(--s2)}
+.help-topic p,.help-utilities p{max-inline-size:67ch;color:var(--muted)}
+.help-links{display:flex;flex-wrap:wrap;column-gap:var(--s5);align-items:center}
+.help-links a,.help-links button{display:inline-flex;align-items:center;min-block-size:44px}
+.delete-implications{padding-inline-start:1.25em}
+.delete-implications li + li{margin-block-start:var(--s2)}
+.compose-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6)}
+.compose-options section{display:flex;flex-direction:column;gap:var(--s2)}
+.compose-options section + section{padding-inline-start:var(--s6);border-inline-start:1px solid var(--line)}
+.compose-options section > div{margin-block-start:auto;padding-block-start:var(--s2)}
+.sent-events{margin-block-start:var(--s6)}
+.alert-club-list{max-inline-size:52rem}
+.alert-club-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);flex-wrap:wrap;padding-block:var(--s4);border-block-end:1px solid var(--line)}
+.alert-club-row h2{margin-block-end:var(--s1)}
+@media(max-width:640px){
+  .compose-options{grid-template-columns:1fr;gap:var(--s5)}
+  .compose-options section + section{padding-inline-start:0;border-inline-start:0;padding-block-start:var(--s4);border-block-start:1px solid var(--line)}
+}
+.help-topic:first-child{border:0;padding-block-start:0}
+
+/* Desktop month grid, with day-by-day entries at reading widths. */
+.view-toggle{align-self:start;display:inline-flex;padding:3px;border:1px solid var(--line-strong);border-radius:var(--radius)}
+.view-toggle button{min-block-size:38px;padding:0 var(--s3);font:inherit;font-size:var(--t-small);border:0;border-radius:var(--radius);background:transparent;color:var(--ink);cursor:pointer}
+.view-toggle button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);font-weight:650}
+.workspace-calendar{display:grid;gap:var(--s3);min-inline-size:0}
+.calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4);flex-wrap:wrap}
+body.open-agenda .workspace-calendar .cal-grid{border:0;gap:0 var(--s1)}
+body.open-agenda .workspace-calendar :is(.cal-cell,.cal-dow){border:0;border-block-start:1px solid var(--line);background:transparent}
+body.open-agenda .workspace-calendar .cal-dow{padding:var(--s2);border-block-start:2px solid var(--ink)}
+body.open-agenda .workspace-calendar .cal-chip{border:0;padding:.4rem;font-size:var(--t-micro);white-space:normal;overflow-wrap:anywhere;background:var(--accent-soft)}
+body.open-agenda .workspace-calendar .cal-chip:hover{background:var(--surface-3)}
+.calendar-agenda{display:none;list-style:none;padding:0;margin:0}
+@media(max-width:760px){
+  body.open-agenda .workspace-calendar .cal-grid{display:none}
+  .calendar-agenda{display:block}
+  .calendar-agenda li{display:grid;gap:var(--s2);border-block-start:1px solid var(--line);padding-block:var(--s3)}
+  .calendar-agenda li > div{display:grid;gap:var(--s1)}
+  .calendar-agenda time{font-size:var(--t-small);font-weight:600}
+  body.open-agenda .calendar-agenda .cal-chip{min-block-size:44px}
+  body.open-agenda .calendar-agenda .cal-chip b{display:inline}
+}
+@media print{.view-toggle{display:none!important}}
+
+@media(min-width:900px){body.open-agenda .pv-account > .pv-profile{display:none}}
+@media(max-width:899px){body.open-agenda .rail a[data-v="profile"]{display:none}}
+body.open-agenda .pv-page > .section > .results-heading{border:0;padding-block:0;margin-block-end:var(--s3)}
+body.open-agenda .section > .spread:has(.view-toggle){border-bottom:0;padding-block-end:var(--s3)}

@@ -5,7 +5,7 @@ const {FieldValue}=require("firebase-admin/firestore");
 const {requireValue:check}=require("./workspace");
 const {tooMany}=require("./limits");
 
-function discussionActions({db,doc,query,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile,secret,transact,stamp,audit,hash}){
+function discussionActions({db,doc,query,value,member,isManager,fullAccount,expiredEvent,managesEvent,roster,profile,secret,transact,stamp,audit,hash}){
   const box=(uid,kind)=>doc("users",uid).collection(kind);
   const key=crypto.createHmac("sha256",secret).update("VolunteerHub feed cursors v1").digest();
   // Opaque cursors hide internal document names. They grant no access.
@@ -32,7 +32,7 @@ function discussionActions({db,doc,query,value,member,isManager,fullAccount,orgM
     const result=await tx.get(q.limit(limit+1)), docs=result.docs.slice(0,limit);
     return {docs,cursor:result.size>limit?handle(scope,docs.at(-1).id):null};
   }
-  const active=r=>r && !r.guestEmail && ["registered","attended","no-show","waitlist"].includes(r.status);
+  const active=r=>r && !r.guestEmail && !r.guestName && !String(r.userId).startsWith("guest_") && ["registered","waitlist"].includes(r.status);
   async function throttle(tx,key){
     const ref=doc("broadcastLimits",key);
     if((await value(ref,tx))?.at.toMillis()>Date.now()-60000) tooMany();
@@ -72,33 +72,29 @@ function discussionActions({db,doc,query,value,member,isManager,fullAccount,orgM
     return {cursor,items:docs.filter(r=>delivered(current.get(r.get("clubId")),r)).map(r=>r.data())};
   }
   async function postAnnouncement(d,a,tx){
-    check(orgManager(a),"Only approved organizers can send organization updates.",403);
     const {id,audience}=d;
     const ref=doc("announcements",id), prior=await value(ref,tx);
     if(prior){
       check(prior.authorId===a.id && Object.keys(d).every(k=>d[k]===prior[k]),"This announcement already exists.",409);
       return {id};
     }
-    let recipients=[],clubId=null;
-    if(audience!=="all"){
-      const event=await value(doc("events",audience),tx);
-      check(event && await managesEvent(event,a,tx),"Choose an event you manage.",403);
-      clubId=event.clubId;
-      recipients=(await roster(tx,event.id)).filter(active).map(row=>row.userId);
-    }
-    await throttle(tx,clubId?"club-"+clubId:"org-"+audience);
-    const record={...d,recipientCount:recipients.length,authorId:a.id,at:new Date().toISOString(),createdAt:stamp()};
+    const event=await value(doc("events",audience),tx);
+    check(event && !event.sample && await managesEvent(event,a,tx),"Choose an event you manage.",403);
+    check(!expiredEvent(event),"This event has ended.",409);
+    const recipients=[...new Set((await roster(tx,event.id)).filter(active).map(row=>row.userId))];
+    check(recipients.length,"There are no volunteers with accounts signed up or waitlisted for this event.",409);
+    await throttle(tx,event.clubId ? "club-"+event.clubId : "org-"+audience);
+    const record={...d,eventTitle:event.title,senderName:a.name,recipientCount:recipients.length,
+      authorId:a.id,at:new Date().toISOString(),createdAt:stamp()};
     tx.create(ref,record);
-    if(recipients.length){
-      tx.create(doc("announcementTargets",id),{recipients});
-      for(const uid of recipients) tx.create(box(uid,"eventMail").doc(String(id)),record);
-    }
-    audit(tx,a,clubId,"postAnnouncement",id);
+    tx.create(doc("announcementTargets",id),{recipients});
+    for(const uid of recipients) tx.create(box(uid,"eventMail").doc(String(id)),record);
+    audit(tx,a,event.clubId,"postAnnouncement",id);
     return {id};
   }
   async function deleteAnnouncement({id},a,tx){
     const ref=doc("announcements",id), message=await value(ref,tx);
-    check(message && (a.admin || message.authorId===a.id && orgManager(a)),"You cannot remove this announcement.",403);
+    check(message && (a.admin || message.authorId===a.id),"You cannot remove this announcement.",403);
     const target=doc("announcementTargets",id), recipients=(await value(target,tx))?.recipients||[];
     for(const uid of recipients) tx.delete(box(uid,"eventMail").doc(String(id)));
     tx.delete(target); tx.delete(ref);

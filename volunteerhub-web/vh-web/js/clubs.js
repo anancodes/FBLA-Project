@@ -79,10 +79,6 @@ function clubHours(clubId, uid){
   const totals = HourPace.totals(club, state.events, state.regs, state.hourLogs);
   return memberTotals(club, totals.get(uid));
 }
-function progressStatus(h, req){
-  const pace = HourPace.progress(req, h.total);
-  return {cls:pace.behind ? "warn" : pace.status === "Complete" ? "good" : "accent", text:pace.status};
-}
 // Approved outside hours count toward a person's overall total too.
 const approvedOutsideHours = uid => sum(state.hourLogs.filter(l => l.userId === uid && l.status === "approved").map(l => l.hours));
 
@@ -124,9 +120,9 @@ function joinClub(form){
 
 function saveHourLog(form){
   const fd = new FormData(form), u = currentUser(), d = Object.fromEntries(fd.entries());
-  const hours = Number(d.hours), clubId = asId(d.club);
+  const hours = Number(d.hours), clubId = asId(d.club), club = clubById(clubId);
   const errs = {
-    club: !clubById(clubId) || isOpenClub(clubById(clubId)) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
+    club: !club || club.archived || isOpenClub(club) || !membershipOf(clubId,u.id) ? "Choose a club you belong to." : "",
     date: !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "Choose the date you volunteered." : d.date > TODAY ? "You can't log hours for a future date." : d.date < addDays(-365) ? "Hours must be from the past year." : "",
     hours: !(hours >= 0.25 && hours <= 24) ? "Enter between 0.25 and 24 hours." : Math.round(hours * 4) !== hours * 4 ? "Use quarter hours, like 1.5 or 2.25." : "",
     place:V.text(d.place.trim(), "the location", 2, 160),
@@ -161,6 +157,7 @@ function reviewLog(id, status, note = "", trigger){
   const fields = {status,reviewedBy:u.name,reviewedAt:TODAY,note};
   const done = () => {
     if (!DB.live || !Cloud.workspaceURL()) notify(l.userId, status === "approved" ? `${clubById(l.clubId).name} approved your ${fmtH(l.hours)} hours at ${l.place}.` : `${clubById(l.clubId).name} didn't approve your ${fmtH(l.hours)} hours at ${l.place}${note ? `: ${note}` : "."}`, `log-${l.id}-${status}`, l.clubId);
+    if (status === "rejected") closeModal();
     save(); toast(status === "approved" ? `Approved ${fmtH(l.hours)} hours for ${l.name}.` : `Hours not approved. ${l.name} was told why.`);
   };
   if (DB.live && Cloud.workspaceURL()) return runPending(`review-hours:${id}`,"Saving review…",trigger,
@@ -170,6 +167,7 @@ function reviewLog(id, status, note = "", trigger){
 }
 
 function confirmHourWithdrawal(id,opener){
+  if (ui.view !== "clubs" && !clubHoursRoute(ui.view)) return;
   const log = state.hourLogs.find(record => record.id === id);
   if (log?.status !== "pending" || log.userId !== currentUser()?.id) return;
   const key = `withdraw-hours:${id}`;
@@ -449,7 +447,7 @@ async function loadHistory(clubId,button){
   const labels={removeMember:"Removed a membership",addOfficer:"Granted officer access",demoteOfficer:"Removed officer access",
     deleteEvent:"Cancelled an event",removeRegistrant:"Removed a registration",rotateCode:"Replaced the join code",
     attendance:"Updated attendance",checkInAll:"Checked in volunteers",walkIn:"Added a walk-in",
-    creditClubHours:"Added approved hours",reviewHours:"Reviewed a service entry",postClubAnnouncement:"Sent a club announcement",
+    creditClubHours:"Added approved hours",reviewHours:"Reviewed a service entry",postClubAnnouncement:"Sent a club announcement",importSchoolinksHours:"Imported SchooLinks hours",
     postAnnouncement:"Sent an event announcement",archiveClub:"Archived the club",restoreClub:"Restored the club"};
   const user=currentUser()?.id;
   if (!button || button.disabled || !DB.live || !isClubManager(clubId)) return;
@@ -470,4 +468,209 @@ async function loadHistory(clubId,button){
   }catch(err){
     if(button.isConnected){button.disabled=false; button.textContent="Try again"; toast(Cloud.friendly(err),"bad");}
   }
+}
+
+let schoolinksPDFLoader, schoolinksPDFRetry = 0;
+function getSchoolinksPDF(){
+  return schoolinksPDFLoader ||= (async () => {
+    if (window.VH_OFFLINE_PDF_MODULES){
+      const [main,worker] = window.VH_OFFLINE_PDF_MODULES;
+      globalThis.pdfjsWorker = await import(worker);
+      return import(main);
+    }
+    const url = new URL("js/pdfjs/pdf.min.mjs",document.baseURI);
+    if (schoolinksPDFRetry) url.searchParams.set("retry",String(schoolinksPDFRetry));
+    const pdfjs = await import(url.href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("js/pdfjs/pdf.worker.min.mjs",document.baseURI).href;
+    return pdfjs;
+  })().catch(async () => {
+    schoolinksPDFLoader = null;
+    schoolinksPDFRetry++;
+    if (!window.VH_OFFLINE_PDF_MODULES){
+      try {
+        const reader = await fetch(new URL("js/pdfjs/pdf.min.mjs",document.baseURI),{method:"HEAD",cache:"no-store"});
+        if (reader.status === 503) throw {workspaceMessage:"The site is temporarily unavailable. Keep your PDF and try once the site is back."};
+      } catch (error){ if (error.workspaceMessage) throw error; }
+    }
+    throw new Error("The PDF reader is unavailable. Choose Review report to retry, or try again later.");
+  });
+}
+
+function openSchoolinksImport(id){
+  const club = clubById(id), user = currentUser();
+  if (!club || club.archived || isOpenClub(club) || !user || !membershipOf(id,user.id)) return;
+  openModal(`<form id="schoolinksForm" data-club="${esc(id)}" class="stack" novalidate>
+    <h2>Import SchooLinks hours</h2>
+    <div class="schoolinks-instructions">
+      <h3>Download your Detailed Report</h3>
+      <ol>
+        <li>Open SchooLinks through your school portal.</li>
+        <li>Go to <strong>Engage → Experience Tracking</strong> and open your club’s service hour tracker.</li>
+        <li>Download the <strong>Detailed Report</strong> as a PDF and choose it below.</li>
+      </ol>
+    </div>
+    <div class="field"><label for="schoolinks-file">SchooLinks Detailed Report PDF</label>
+      <input type="file" id="schoolinks-file" name="file" accept=".pdf,application/pdf" aria-describedby="schoolinks-hint e-file">
+      <small class="muted" id="schoolinks-hint">Use your own report. PDF size limit is 512 KB.</small>
+      <span class="ferr" id="e-file" role="alert"></span></div>
+    ${progressRegion("read-schoolinks")}
+    <div class="row"><button class="btn secondary" type="button" data-act="close">Cancel</button>
+      <button class="btn" type="submit" data-operation="read-schoolinks">Review report</button></div></form>`,{dismissOnBackdrop:false});
+}
+
+function schoolinksReviewForm(club,report){
+  const earliest = addDays(-365);
+  const entries = report.map((row,index)=>({...row,index})).filter(row =>
+    row.decision !== "skip" && row.date >= earliest && row.date <= TODAY);
+  const skipped = report.length - entries.length;
+  return `<form class="stack" id="schoolinksReviewForm" novalidate><h2>Review service entries</h2>
+    <p>Approved entries will count for ${esc(club.name)}. Entries pending school staff approval will go to your club’s officers.</p>
+    ${skipped ? `<p class="muted small">${skipped} ${skipped === 1 ? "entry was" : "entries were"} skipped because of status or date. Service dates must be within the past year.</p>` : ""}
+    ${entries.length ? `<fieldset class="schoolinks-entry-picker">
+      <legend>Select entries to import</legend>
+      ${entries.map(row=>`<label class="schoolinks-entry">
+        <input type="checkbox" name="row" value="${row.index}" checked>
+        <span><strong>${esc(row.activity)}</strong>
+          <span class="muted small">${fmtDate(row.date)} · ${fmtH(row.hours)} hrs</span>
+          <span class="small schoolinks-decision ${row.decision === "approved" ? "good" : "warn"}">${row.decision === "approved" ? "Auto-confirm" : "Send for officer review"}</span>
+        </span></label>`).join("")}
+      </fieldset>` : '<p class="empty">There are no eligible entries in this report.</p>'}
+    <p class="formerr" id="schoolinks-review-error" role="alert" hidden></p>
+    ${progressRegion("schoolinks-import")}
+    <div class="row">
+      <button class="btn secondary" type="button" data-act="schoolinksImport" data-id="${esc(club.id)}">Choose another PDF</button>
+      ${entries.length ? '<button class="btn" type="submit" data-operation="schoolinks-import">Import selected hours</button>' : ""}
+      <button class="linkbtn" type="button" data-act="close">Cancel</button>
+    </div></form>`;
+}
+
+function previewSchoolinksImport(form){
+  const file = form.elements.file.files[0], clubId = asId(form.dataset.club), user = currentUser();
+  if (!file || !file.size || file.size > SchoolinksPDF.maxBytes){
+    return showErrors(form,{file:"Choose a Detailed Report PDF of 512 KB or less."});
+  }
+  const trigger = form.querySelector('[type="submit"]');
+  return runPending("read-schoolinks","Reading service entries…",trigger,async () => {
+    const header = new Uint8Array(await file.slice(0,5).arrayBuffer());
+    if (String.fromCharCode(...header) !== "%PDF-"){
+      throw new Error("This file isn’t a PDF. In SchooLinks, download the Detailed Report PDF instead of taking a screenshot.");
+    }
+    const pdfjs = await getSchoolinksPDF();
+    return SchoolinksPDF.read(pdfjs,new Uint8Array(await file.arrayBuffer()));
+  }, report => {
+    const club = clubById(clubId);
+    if (!form.isConnected || file !== form.elements.file.files[0] || !club || club.archived || !membershipOf(clubId,user.id)) return;
+    openModal(schoolinksReviewForm(club,report),{dismissOnBackdrop:false});
+    $("#schoolinksReviewForm").report = {file,clubId,report};
+  }, error => {
+    if (form.isConnected) showErrors(form,{file:error.workspaceMessage || error.message || "This report couldn’t be opened."});
+  });
+}
+
+async function schoolinksBase64(file){
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.toBase64) return bytes.toBase64();
+  let data = "";
+  for (let i=0;i<bytes.length;i+=8192) data += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(data);
+}
+
+function importSchoolinksReport(form){
+  const {file,clubId,report} = form.report || {};
+  const user = currentUser(), club = clubById(clubId);
+  if (!file || !club || club.archived || !user || !membershipOf(clubId,user.id)) return;
+  const error = $("#schoolinks-review-error"), rows = new FormData(form).getAll("row").map(Number);
+  const say = message => { error.textContent = message; error.hidden = !message; };
+  if (!rows.length) return say("Select at least one entry to import.");
+  say("");
+  return runPending("schoolinks-import","Importing service hours…",form.querySelector('[type="submit"]'),async () => {
+    if (DB.live) return Cloud.workspace("importSchoolinksHours",{clubId,pdf:await schoolinksBase64(file),rows,confirm:true});
+    const result = {approved:0,pending:0,duplicates:0,skipped:0};
+    const earliest = addDays(-365);
+    for (const index of new Set(rows)){
+      const row = report[index];
+      if (!row || row.decision === "skip" || row.date < earliest || row.date > TODAY){ result.skipped++; continue; }
+      const importSignature = JSON.stringify([row.fingerprint,row.occurrence]);
+      const record = state.hourLogs.find(log=>log.clubId===clubId && log.userId===user.id && log.source==="schoolinks" &&
+        log.importSignature===importSignature);
+      const approved = row.decision === "approved";
+      const fields = approved ? {status:"approved",autoConfirmed:true,reviewedBy:"SchooLinks report",reviewedAt:TODAY,schoolStatus:row.schoolStatus} :
+        {status:"pending",schoolStatus:row.schoolStatus};
+      if (record){
+        if (approved && record.status==="pending") DB.update("hourLogs",record,fields);
+        else { result.duplicates++; continue; }
+      } else {
+        const {date,hours,activity,place,experience,supervisor,contact} = row;
+        DB.add("hourLogs",{id:DB.newId("hourLogs"),clubId,userId:user.id,name:user.name,date,hours,activity,place,experience,
+          supervisor,contact,...fields,source:"schoolinks",importSignature,at:new Date().toISOString()});
+      }
+      result[row.decision]++;
+    }
+    return result;
+  }, result => {
+    save(); closeModal(); render();
+    toast(`${result.approved} confirmed, ${result.pending} sent for review.` +
+      (result.duplicates ? ` ${result.duplicates} already recorded.` : "") + (result.skipped ? ` ${result.skipped} skipped.` : ""));
+  }, failure => say(Cloud.friendly(failure)));
+}
+
+function openHourDecline(id){
+  const log = state.hourLogs.find(row=>row.id===id);
+  const user = currentUser();
+  if (!log || log.status !== "pending" || log.userId === user?.id ||
+      !reviewClubs(user).some(club=>club.id===log.clubId)) return;
+  openModal(`<form id="declineHourForm" class="stack" data-id="${esc(id)}" novalidate>
+    <h2>Decline hours</h2>
+    <p>${esc(log.name)} · ${esc(log.activity)} · ${fmtH(log.hours)} hrs</p>
+    <div class="field"><label for="hour-decline-note">Reason for declining</label>
+      <textarea id="hour-decline-note" name="note" rows="3" maxlength="240" aria-describedby="e-note" required></textarea>
+      <span id="e-note" class="ferr"></span></div>
+    <div class="row"><button class="btn secondary" type="button" data-act="close">Cancel</button>
+      <button class="btn" type="submit" aria-haspopup="dialog">Review decision</button></div>
+  </form>`,{dismissOnBackdrop:false});
+}
+
+function submitHourDecline(form){
+  const note = form.elements.note.value.trim();
+  if (showErrors(form,{note:V.text(note,"the reason",5,240,true)})){
+    confirmHourReview(asId(form.dataset.id),"rejected",note,form.querySelector('[type="submit"]'));
+  }
+}
+
+function confirmClubHourBatch(uid,opener){
+  const user = currentUser(), club = reviewClubs(user).find(record=>record.id===ui.club);
+  if (ui.view !== "review-hours" || !club || Sync.more(reviewFeeds(club.id))) return;
+  // Capture exactly what the officer sees. Rows arriving after confirmation stay pending.
+  const entries = pendingClubReviews(club.id).filter(row =>
+    row.userId !== user.id && (uid == null || String(row.userId) === String(uid)) &&
+    membershipOf(club.id,row.userId));
+  if (!entries.length) return;
+  const ids = entries.map(row=>row.id), key = "approve-club-hours:"+club.id;
+  const people = new Set(entries.map(row=>row.userId)).size;
+  const title = uid != null ? "Approve all hours for this member?" : "Approve all eligible member hours?";
+  let completed = 0;
+  openConfirmation({title,subject:uid != null ? entries[0].name : club.name,key,opener,
+    detail:`Approve ${entries.length} ${entries.length === 1 ? "entry" : "entries"} for ${people} ${people === 1 ? "member" : "members"} totaling ${fmtH(sum(entries.map(row=>row.hours)))} hours. Your own hours still need another reviewer.`,
+    label:"Confirm approval"}, trigger => runPending(key,"Approving hours…",trigger,async () => {
+      if (DB.live){
+        while (completed < ids.length){
+          const batch = ids.slice(completed,completed+80);
+          await Cloud.workspace("approveHourBatch",{clubId:club.id,ids:batch,confirm:true});
+          completed += batch.length;
+        }
+      } else {
+        const latest = pendingClubReviews(club.id);
+        if (!reviewClubs(currentUser()).some(row=>row.id===club.id) ||
+            !ids.every(id=>latest.some(row=>row.id===id && row.userId!==currentUser()?.id && membershipOf(club.id,row.userId)))){
+          throw {workspaceMessage:"The queue changed. Review the entries again."};
+        }
+        for (const row of latest.filter(row=>ids.includes(row.id))){
+          DB.update("hourLogs",row,{status:"approved",reviewedBy:user.name,reviewedAt:TODAY,note:""});
+          notify(row.userId,`${club.name} approved your ${fmtH(row.hours)} hours at ${row.place}.`,`log-${row.id}-approved`,club.id);
+        }
+      }
+    }, () => {
+      save(); render();
+      toast(`Approved ${ids.length} ${ids.length === 1 ? "entry" : "entries"}.`);
+    }, error => confirmationError(trigger,(completed ? `${completed} entries processed. ` : "")+Cloud.friendly(error))));
 }

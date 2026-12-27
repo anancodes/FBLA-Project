@@ -45,7 +45,7 @@ function progressPercent(value, max){ return Number.isFinite(value) && Number.is
 function progressMeter(value, max, label, role = "meter", text = ""){
   const pct = progressPercent(value,max), low = pct <= 50, mix = low ? pct * 2 : (pct - 50) * 2;
   const color = `color-mix(in oklch, var(--progress-${low ? "low" : "mid"}) ${100-mix}%, var(--progress-${low ? "mid" : "full"}) ${mix}%)`;
-  return `<div class="meter" role="${role}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${esc(text || `${fmtH(value)} of ${max}`)}" style="--progress-color:${color}"><span style="width:${pct}%"></span></div>`;
+  return `<div class="meter" role="${role}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${esc(text || `${fmtH(value)} of ${max}`)}" ${role === "progressbar" ? `style="--progress-color:${color}"` : ""}><span style="width:${pct}%"></span></div>`;
 }
 function fillMeter(e){ return progressMeter(activeRegs(e.id).length,e.slots,`Spots filled for ${e.title}`); }
 function toast(msg, kind = ""){
@@ -76,7 +76,7 @@ function modalControls(){
 }
 function openModal(html, {dismissOnBackdrop = true} = {}){
   if (!$("#modal").firstElementChild) modalOpener = document.activeElement;
-  ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null;
+  ui.ciEvent = null; ui.modalEvent = null;
   $("#modal").innerHTML = `<div class="overlay" ${dismissOnBackdrop ? 'data-act="overlay"' : ''}><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   const dialog = $("#modal .modal"), title = dialog.querySelector("h2");
   if (title){ title.id = "modal-title"; dialog.setAttribute("aria-labelledby",title.id); }
@@ -89,7 +89,7 @@ function openModal(html, {dismissOnBackdrop = true} = {}){
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
   const opener = modalOpener, rosterId = ui.ciEvent;
-  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; ui.modalClub = null; modalOpener = null; $("#app").inert = false;
+  $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; modalOpener = null; $("#app").inert = false;
   if (rosterId && DB.live && Cloud.me && ui.view === "events"){
     ui.csv = null;
     Cloud.syncRosters(state.events);
@@ -285,32 +285,42 @@ function exportBar(copyEmailsFor){
 
 /* ----- Month calendar ----- */
 // events: the events to show. chipFor(e): returns the HTML for one event inside a day.
-function calendarView(events, chipFor, legend = ""){
-  const [y, m] = ui.cal.split("-").map(Number);
-  const first = new Date(y, m - 1, 1), lead = first.getDay(), days = new Date(y, m, 0).getDate();
-  const perDay = {};
-  events.forEach(e => (perDay[e.date] = perDay[e.date] || []).push(e));
-  const cells = [];
-  for (let i = 0; i < lead; i++) cells.push(`<div class="cal-cell blank" aria-hidden="true"></div>`);
-  for (let d = 1; d <= days; d++){
-    const key = `${ui.cal}-${String(d).padStart(2, "0")}`, evs = (perDay[key] || []).sort(byDate);
-    cells.push(`<div class="cal-cell${key === TODAY ? " today" : ""}${key < TODAY ? " past" : ""}"><span class="cal-day">${d}</span>${evs.map(chipFor).join("")}</div>`);
+function calendarView(events, chipFor){
+  const [year, month] = ui.cal.split("-").map(Number);
+  const first = new Date(year,month-1,1), days = new Date(year,month,0).getDate();
+  const perDay = new Map();
+  for (const event of events.filter(event=>event.date.slice(0,7)===ui.cal).sort(byDate)){
+    if (!perDay.has(event.date)) perDay.set(event.date,[]);
+    perDay.get(event.date).push(event);
   }
-  const label = first.toLocaleDateString("en-US", {month:"long", year:"numeric"});
-  return `<section class="card cal stack">
-    <div class="spread"><h2>${label}</h2><div class="row">
-      <button class="btn secondary sm" data-act="calMonth" data-v="-1" aria-label="Previous month">&lsaquo; Prev</button>
-      <button class="btn secondary sm" data-act="calMonth" data-v="0">This month</button>
-      <button class="btn secondary sm" data-act="calMonth" data-v="1" aria-label="Next month">Next &rsaquo;</button></div></div>
-    <div class="cal-grid">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => `<div class="cal-dow">${d}</div>`).join("")}${cells.join("")}</div>
-    ${legend}</section>`;
+  const cells = Array.from({length:first.getDay()},()=>'<div class="cal-cell blank" aria-hidden="true"></div>');
+  for (let day=1;day<=days;day++){
+    const key = `${ui.cal}-${String(day).padStart(2,"0")}`;
+    cells.push(`<div class="cal-cell${key===TODAY ? " today" : ""}${key<TODAY ? " past" : ""}">
+      <time class="cal-day" datetime="${key}"${key===TODAY ? ' aria-current="date"' : ""}>${day}</time>
+      ${(perDay.get(key) || []).map(chipFor).join("")}</div>`);
+  }
+  const label = first.toLocaleDateString("en-US",{month:"long",year:"numeric"});
+  return `<section class="workspace-calendar" aria-labelledby="calendar-month">
+    <div class="calendar-toolbar"><h3 id="calendar-month">${label}</h3>
+      <div class="row calendar-navigation">
+        <button class="btn secondary sm" data-act="calMonth" data-v="-1" aria-label="Previous month">&lsaquo; Prev</button>
+        <button class="btn secondary sm" data-act="calMonth" data-v="0">This month</button>
+        <button class="btn secondary sm" data-act="calMonth" data-v="1" aria-label="Next month">Next &rsaquo;</button>
+      </div>
+    </div>
+    ${perDay.size ? `<div class="cal-grid">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="cal-dow">${d}</div>`).join("")}${cells.join("")}</div>
+      <ul class="calendar-agenda">${[...perDay].map(([date,shifts])=>`<li>
+        <time datetime="${date}">${fmtDate(date,{weekday:"long",month:"short",day:"numeric"})}</time>
+        <div>${shifts.map(chipFor).join("")}</div></li>`).join("")}</ul>` : '<p class="empty">No matching shifts this month.</p>'}
+  </section>`;
 }
 function calChip(e, cls, label = ""){
   const name = `${e.title}, ${fmtDate(e.date)}, ${timeRange(e)}${label ? ` (${label})` : ""}`;
   return `<button class="cal-chip ${cls}" data-act="calEvent" data-id="${esc(e.id)}" aria-label="${esc(name)}" title="${esc(name)}"><b>${fmtTime(e.start).replace(":00", "").replace(" ", "").toLowerCase()}</b> ${esc(e.title)}</button>`;
 }
 function listCalToggle(mode, key){
-  return `<div class="tabs" role="group" aria-label="View as">
+  return `<div class="view-toggle" role="group" aria-label="View as">
     <button type="button" aria-pressed="${mode === "list"}" data-act="viewMode" data-v="${key}:list">List</button>
     <button type="button" aria-pressed="${mode === "calendar"}" data-act="viewMode" data-v="${key}:calendar">Calendar</button></div>`;
 }

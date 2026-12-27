@@ -410,7 +410,7 @@ test("sign-in keeps a single static form across reloads", async t => {
 test("a refused profile save keeps the draft and confirms only a successful retry", async t => {
   const page = await livePage(t);
   await page.evaluate(initialRecords,"volunteer");
-  await page.locator('.pv-profile').click();
+  await page.locator('a[data-v="profile"]:visible').click();
   const name = page.locator("#p-name"), submit = page.getByRole("button",{name:"Save profile"});
   await name.fill("River Morgan"); await submit.click();
   await page.locator('#profileForm button[type="submit"]').dispatchEvent("click");

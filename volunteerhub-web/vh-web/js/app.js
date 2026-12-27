@@ -101,15 +101,7 @@ function render(){
       }
     }
   }
-  if (m && ui.modalClub){
-    if (!u || !clubsOf(u.id).some(club => club.id === ui.modalClub)) closeModal();
-    else {
-      const hadFocus = m.contains(a);
-      m.innerHTML = vClubHours(u,ui.modalClub,true);
-      m.querySelector("h2").id = "modal-title";
-      if (hadFocus) (replacementControl(a,m) || modalControls()[0] || m).focus({preventScroll:true});
-    }
-  }
+
   if (m && ui.modalEvent && !eventById(ui.modalEvent)) closeModal(false);
   if (m && ui.modalEvent && eventById(ui.modalEvent) && u){
     const hadFocus = m.contains(a);
@@ -140,45 +132,50 @@ function render(){
 // Navigation. Each menu item is a section; some sections have tabs for related screens,
 // so the menu stays short (5–7 items) while every screen is still one click away.
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
-const VIEWS = {dashboard:volunteerHome, find:vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
-  manage:manageClubsView, members:clubMembersView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
-  profile:vProfile, help:helpView, events:cEvents, settings:cSettings, organizers:cOrganizers};
+const VIEWS = {dashboard:volunteerHome, find:vFind, "club-opportunities":vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
+  manage:manageClubsView, members:clubMembersView, "review-hours":hourReviewView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
+  profile:vProfile, help:helpView, events:cEvents, "site-administration":cSettings, organizers:cOrganizers};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
-  manage:"shield", settings:"sliders"};
+  manage:"shield", profile:"users"};
 const THEME_LABEL = {auto:"Auto", light:"Light", dark:"Dark"};
 function menuFor(u){
   const menu = [...NAV];
   if (canCreateClub(u)) menu.push(["manage","Admin"]);
-  if (DB.live ? u.admin : DB.isVerifiedCoordinator(u)) menu.push(["settings","Settings"]);
+  menu.push(["profile","Profile"]);
   return menu;
 }
 function tabsFor(u, sec){
   const manager = managedClubs(u).length > 0 || DB.isVerifiedCoordinator(u);
-  if (sec === "shifts") return [["shifts","Schedule"],["hours","My hours"],
-    ...clubsOf(u.id).map(c=>[`shift-hours-${c.id}`,c.name,c.short])];
+  if (sec === "find") return [["find","Public"],["club-opportunities","My clubs"]];
+  if (sec === "shifts") return [["shifts","Schedule"],["hours","My hours"]];
   if (sec === "clubs") return [["clubs","Memberships"],
     ...clubsOf(u.id).map(club => [`club-hours-${club.id}`,club.name,club.short])];
   if (sec === "manage" && manager){
     const clubs = managedClubs(u);
     const tabs = [["manage","My clubs"],["events","Event management","Events"]];
     if (clubs.length) tabs.push(["members",clubs.every(isOpenClub) ? "Volunteers" : clubs.some(isOpenClub) ? "Members & volunteers" : "Members"]);
+    if (reviewClubs(u).length) tabs.push(["review-hours","Review hours"]);
+    if (u.admin) tabs.push(["organizers","Organizers"]);
     return tabs;
   }
   if (sec === "news"){
     const tabs = [["news","Inbox"]];
-    const privateClubs = managedClubs(u).filter(c => !c.archived && !isOpenClub(c));
-    if (DB.isVerifiedCoordinator(u) || privateClubs.some(c => membershipOf(c.id,u.id))) tabs.push(["updates","Send updates"]);
-    if (u.admin || privateClubs.length) tabs.push(["hour-alerts","Low-hours alerts","Alerts"]);
+    if (canSendUpdates(u)) tabs.push(["updates","Send updates"]);
+    if (u.admin || alertClubs(u).length) tabs.push(["hour-alerts","Low-hours alerts","Alerts"]);
     return tabs.length > 1 ? tabs : [];
   }
-  if (sec === "settings" && u.admin) return [["settings","Settings"],["organizers","Organizers"]];
   return [];
 }
-function clubHoursRoute(view){ return /^(?:club|shift)-hours-[1-9]\d*$/.test(view || ""); }
+function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
+function canonicalWorkspaceView(view){
+  if (view === "settings") return currentUser()?.admin ? "site-administration" : "profile";
+  return /^shift-hours-[1-9]\d*$/.test(view || "") ? view.replace(/^shift-/, "club-") : view;
+}
 function sectionOf(u, view){
+  if (view === "site-administration") return u.admin ? "manage" : null;
   if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
-    if (clubHoursRoute(view)) return view.startsWith("shift-")?"shifts":"clubs";
-    if (canCreateClub(u) && ["members","events"].includes(view)) return "manage";
+    if (clubHoursRoute(view)) return "clubs";
+    if (canCreateClub(u) && ["members","events","review-hours"].includes(view)) return "manage";
     if (canCreateClub(u) && ["updates","hour-alerts"].includes(view)) return "news";
   }
   const sections = menuFor(u).map(n => n[0]);
@@ -186,6 +183,7 @@ function sectionOf(u, view){
   return sections.find(sec => tabsFor(u,sec).some(([v]) => v === view)) || null;
 }
 function shell(u){
+  ui.view = canonicalWorkspaceView(ui.view);
   if (!(VIEWS[ui.view] || clubHoursRoute(ui.view)) || (!sectionOf(u,ui.view) && !["profile","help"].includes(ui.view))) ui.view = "dashboard";
   return websiteShell(u);
 }
@@ -244,6 +242,7 @@ function handleSubmit(form){
   if (form.id === "guestUpgradeForm") doGuestUpgrade(form);
   if (form.id === "resetForm") doReset(form);
   if (form.id === "profileForm") saveProfile(form);
+  if (form.id === "changePasswordForm") savePasswordChange(form);
   if (form.id === "findForm") findOpportunities(form);
   if (form.id === "eventForm") saveEventForm(form);
   if (form.id === "annForm") postAnnouncement(form);
@@ -251,6 +250,9 @@ function handleSubmit(form){
   if (form.id === "orgForm") saveOrgSettings(form);
   if (form.id === "joinForm") joinClub(form);
   if (form.id === "logForm") saveHourLog(form);
+  if (form.id === "schoolinksForm") previewSchoolinksImport(form);
+  if (form.id === "schoolinksReviewForm") importSchoolinksReport(form);
+  if (form.id === "declineHourForm") submitHourDecline(form);
   if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
   if (form.id === "clubCreditForm") saveClubCredit(form);
   if (form.id === "hourAlertsForm") saveHourAlertSettings(form);

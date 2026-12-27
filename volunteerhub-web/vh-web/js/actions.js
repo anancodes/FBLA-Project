@@ -58,23 +58,53 @@ function doReset(form){
 }
 
 function saveProfile(form){
-  const fd = new FormData(form), u = currentUser(), zip = fd.get("zip").trim(), emergency = fd.get("emergency").trim();
-  const errs = {name:V.name(fd.get("name")), phone:V.phone(fd.get("phone")), zip:zip ? zipError(zip) : "",
-    emergency:V.text(emergency, "the emergency contact", 0, 100)};
-  if (!showErrors(form, errs)) return;
-  const fields = {name:fd.get("name").trim(), phone:fd.get("phone").trim(), skills:fd.getAll("skills"), availability:fd.getAll("availability"), zip, location:null, emergency};
-  return saveFormRecord(form,"users",{id:u.id,fields},"Saving profile…", () => {
-    ui.find.location = null;
-    save(); render(); toast("Profile saved.");
-  });
+  const fd = new FormData(form), u = currentUser(), zip = fd.get("zip").trim();
+  const contactEmail = fd.get("contactEmail").trim().toLowerCase();
+  const errs = {name:V.name(fd.get("name")),phone:V.phone(fd.get("phone")),
+    zip:zip ? zipError(zip) : "",contactEmail:contactEmail ? V.email(contactEmail) : ""};
+  if (!u || !showErrors(form, errs)) return;
+  const fields = {name:fd.get("name").trim(),phone:fd.get("phone").trim(),zip,contactEmail};
+  const done = () => { ui.find.location = null; save(); render(); toast("Profile saved."); };
+  const trigger = form.querySelector('[type="submit"]'), feedback = form.querySelector(".formerr");
+  feedback.textContent = "";
+  if (DB.live) return runPending("profileForm","Saving profile…",trigger,
+    () => DB.commit("users",[{id:u.id,fields}]),done,error=>{
+      if (form.isConnected) feedback.textContent = Cloud.friendly(error);
+      else toast(Cloud.friendly(error),"bad");
+    });
+  DB.update("users",u,fields); done();
+}
+
+function openPasswordChange(){
+  if (!currentUser() || currentUser().guest) return;
+  openModal(`<form id="changePasswordForm" class="stack" novalidate>
+    <h2>Change password</h2>
+    <div class="field"><label for="current-password">Current password</label><input id="current-password" name="current" type="password" autocomplete="current-password" maxlength="4096"><span id="e-current" class="ferr"></span></div>
+    <div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" maxlength="128" aria-describedby="password-policy e-password"><small id="password-policy" class="muted">At least 8 characters, a number, and a capital letter.</small><span id="e-password" class="ferr"></span></div>
+    <div class="field"><label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" maxlength="128"><span id="e-confirm" class="ferr"></span></div>
+    <div class="row"><button class="btn" type="submit">Save password</button><button class="btn secondary" type="button" data-act="close">Cancel</button></div>
+  </form>`,{dismissOnBackdrop:false});
+}
+
+function savePasswordChange(form){
+  const user = currentUser(), {current,password,confirm} = Object.fromEntries(new FormData(form));
+  if (!user || user.guest || !showErrors(form,{current:current ? "" : "Enter your current password.",
+    password:V.password(password),confirm:password===confirm ? "" : "The new passwords don’t match."})) return;
+  const done = () => { closeModal(); toast("Password changed."); };
+  if (DB.live) return runPending("change-password","Changing password…",form.querySelector('[type="submit"]'),
+    () => Cloud.changePassword(current,password),done,error=>showErrors(form,{current:Cloud.friendly(error)}));
+  if (!checkPassword(current,user)) return showErrors(form,{current:"That current password doesn’t match."});
+  const next = hashPassword(password);
+  DB.update("users",user,{passSalt:next.salt,passHash:next.hash}); save(); done();
 }
 
 function findOpportunities(form){
-  const fd = new FormData(form), q = fd.get("q").trim(), zip = fd.get("zip").trim();
+  const fd = new FormData(form), q = fd.get("q").trim(), zip = fd.get("zip")?.trim() || "";
   const errors = {q:V.text(q,"the search",0,120), zip:zip ? zipError(zip) : ""};
-  if (errors.zip) form.querySelector("details").open = true;
+  if (errors.zip && form.querySelector("details")) form.querySelector("details").open = true;
   if (!showErrors(form,errors)) return;
-  Object.assign(ui.find,{q,location:zip,cat:fd.get("cat"),radius:fd.get("radius")});
+  Object.assign(ui.find,{q,cat:fd.get("cat")});
+  if (ui.view === "find") Object.assign(ui.find,{location:zip,radius:fd.get("radius")});
   render();
   const results = document.getElementById("search-results"); if (results) results.focus();
 }
@@ -373,29 +403,34 @@ function confirmWalkIn(form){
 
 function postAnnouncement(form, trigger, draftId = DB.newId("announcements")){
   const fd = new FormData(form), title = fd.get("title").trim(), body = fd.get("body").trim();
-  const errs = {
+  const event = eventById(asId(fd.get("audience")));
+  const allowed = canEditEvent(event);
+  const errors = {
     title:V.text(title, "the headline", 3, 100),
     body:V.text(body, "the message", 10, 3000, true),
+    audience:allowed ? "" : "Choose a current event you manage."
   };
-  if (!showErrors(form, errs)) return;
-  const audience = fd.get("audience"), event = eventById(asId(audience));
-  if (audience !== "all" && (!event || !canManageEvent(event))) return confirmationError(trigger,"Choose an event you manage.");
-  const recipientIds = event ? [...new Set([...activeRegs(event.id), ...waitlistFor(event.id)].map(r => r.userId))] : [];
-  if (recipientIds.length > 500) return toast("This group exceeds the 500-person limit for a targeted announcement.", "bad");
-  if (!DB.isVerifiedCoordinator()) return confirmationError(trigger,"You no longer have permission to publish this update.");
-  if (!trigger) return openConfirmation({title:"Post this organization update?",subject:title,key:"post-announcement",
-    detail:event ? `Shares this update with the people signed up or waitlisted for ${event.title}.` : "Shares this update with everyone in the workspace.",
-    content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Post update",opener:form.querySelector('[type="submit"]')},
+  if (!allowed && trigger) return confirmationError(trigger,errors.audience);
+  if (!showErrors(form, errors)) return;
+  const recipientIds = DB.live ? [] : [...new Set([...activeRegs(event.id), ...waitlistFor(event.id)]
+    .filter(reg => !isGuestRegistration(reg) && !userById(reg.userId).guest).map(reg => reg.userId))];
+  if (!DB.live && !recipientIds.length){
+    const error = "There are no volunteers with accounts signed up or waitlisted for this event.";
+    return trigger ? confirmationError(trigger,error) : showErrors(form,{audience:error});
+  }
+  if (!trigger) return openConfirmation({title:"Send this event update?",subject:title,key:"post-announcement",
+    detail:`Shares this update in Discussions with signed-up and waitlisted account holders for ${event.title}.`,
+    content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Send event update",opener:form.querySelector('[type="submit"]')},
     button => postAnnouncement(form,button,draftId));
-  const record = {id:draftId,title,body,audience,recipientIds,authorId:currentUser().id,at:new Date().toISOString()};
+  const audience = String(event.id), user = currentUser();
   const done = () => {
     save(); if (form.isConnected) closeModal(); render();
-    const count = reach(record);
-    toast(`Posted. It reaches ${count} ${count === 1 ? "volunteer" : "volunteers"}.`);
+    toast("Event update sent.");
   };
-  if (DB.live) return runPending("post-announcement","Posting announcement…",trigger,
+  if (DB.live) return runPending("post-announcement","Sending event update…",trigger,
     ()=>Cloud.workspace("postAnnouncement",{id:draftId,title,body,audience}),done,error=>confirmationError(trigger,Cloud.friendly(error)));
-  DB.add("announcements",record);
+  DB.add("announcements",{id:draftId,title,body,audience,recipientIds,authorId:user.id,senderName:user.name,
+    eventTitle:event.title,at:new Date().toISOString()});
   done();
 }
 
@@ -449,37 +484,56 @@ function confirmAction(kind, id, trigger){
     DB.update("users", u, fields);
     done();
   }
-  if (kind === "delacct") return deleteMyAccount();
 }
 
-// Privacy: a person can delete their own account. Upcoming sign-ups are cancelled first
-// so their spots open up for others.
+// Page one explains what happens. Page two requires an explicit final decision.
 function deleteMyAccount(){
-  if (DB.live && currentUser()?.guest){
-    const me = currentUser(), shifts = state.regs.filter(r => r.userId === me.id && ["registered","waitlist"].includes(r.status) && eventById(r.eventId)?.date >= TODAY);
-    return runPending("delete-account", "Deleting guest profile…", null, () => Cloud.deleteAccount(null, shifts), null, err => toast(Cloud.friendly(err), "bad"));
-  }
-  if (DB.live) return openModal(`<form id="deleteAccountForm" class="stack" novalidate>
-    <h2>Confirm account deletion</h2>
-    <p class="muted">Enter your password to delete your sign-in and profile. Service and attendance records may be retained by your organization.</p>
-    <div class="field"><label for="delete-account-password">Password</label><input id="delete-account-password" name="password" type="password" autocomplete="current-password" maxlength="4096"></div>
-    <p class="formerr" role="alert"></p>
-    <div class="row"><button class="btn danger" type="submit">Delete my account</button><button class="btn secondary" type="button" data-act="close">Cancel</button></div></form>`);
-  const u = currentUser();
-  state.regs.filter(r => r.userId === u.id && (r.status === "registered" || r.status === "waitlist") && eventById(r.eventId).date >= TODAY)
-    .forEach(r => DB.update("regs", r, {status:"cancelled"}));
+  if (!currentUser()) return;
+  openModal(`<div class="stack">
+    <h2>Review account deletion</h2>
+    <ul class="delete-implications">
+      <li>Your sign-in and profile will be removed.</li>
+      <li>Upcoming sign-ups and waitlist spots will be canceled. Your club memberships will end.</li>
+      <li>Organizers may retain past attendance and service records.</li>
+    </ul>
+    <div class="row"><button class="btn danger" type="button" data-act="deleteAccountFinal" aria-haspopup="dialog">Continue to deletion</button>
+      <button class="btn secondary" type="button" data-act="close">Keep account</button></div>
+  </div>`,{dismissOnBackdrop:false});
+}
 
-  DB.remove("users", u.id);
-  state.session.userId = null; ui.view = "dashboard"; save(); render(); toast("Your account was deleted.");
+function openAccountDeletionFinal(){
+  const user = currentUser();
+  if (!user) return;
+  openModal(`<form id="deleteAccountForm" class="stack" novalidate>
+    <h2>Permanently delete your account?</h2>
+    <p>This action is permanent. ${user.guest ? "You’ll lose access to this guest pass." : "Enter your password to confirm."}</p>
+    ${user.guest ? "" : '<div class="field"><label for="delete-account-password">Password</label><input id="delete-account-password" name="password" type="password" autocomplete="current-password" maxlength="4096"></div>'}
+    <p class="formerr" role="alert"></p>
+    <div class="row"><button class="btn danger" type="submit">Delete my account permanently</button><button class="btn secondary" type="button" data-act="deleteAccountReview">Back</button></div>
+  </form>`,{dismissOnBackdrop:false});
 }
 
 function confirmAccountDeletion(form){
   const password = new FormData(form).get("password"), error = form.querySelector(".formerr");
-  if (!password || password.length > 4096){ error.textContent = "Enter your password."; return; }
   const user = currentUser();
-  const shifts = state.regs.filter(r => r.userId === user.id && ["registered","waitlist"].includes(r.status) && eventById(r.eventId)?.date >= TODAY);
-  return runPending("delete-account", "Deleting account…", form.querySelector('[type="submit"]'),
-    () => Cloud.deleteAccount(password, shifts), null, err => { error.textContent = Cloud.friendly(err); });
+  if (!user || !form.isConnected) return;
+  if (!user.guest && !password){ error.textContent = "Enter your password."; return; }
+  const shifts = state.regs.filter(r => r.userId === user.id && ["registered","waitlist"].includes(r.status) && !eventHasEnded(eventById(r.eventId)));
+  if (DB.live) return runPending("delete-account","Deleting account…",form.querySelector('[type="submit"]'),
+    () => Cloud.deleteAccount(password,shifts),null,err=>{ error.textContent = Cloud.friendly(err); });
+  if (!user.guest && !checkPassword(password,user)){ error.textContent = "That password doesn’t match."; return; }
+  if (user.admin || clubsCreatedBy(user).length || state.clubs.some(club=>club.createdBy===user.id)){
+    error.textContent = "Contact an administrator about your club ownership or site permissions first.";
+    return;
+  }
+  if (state.events.some(event=>event.postedBy===user.id && !eventHasEnded(event))){
+    error.textContent = "Finish or cancel your upcoming events first.";
+    return;
+  }
+  shifts.forEach(r=>DB.update("regs",r,{status:"cancelled"}));
+  for (const membership of membershipsOf(user.id)) DB.remove("memberships",membership.id);
+  DB.remove("users",user.id);
+  handlers.logout("confirm"); toast("Your account was deleted.");
 }
 
 /* ----- Pop-ups ----- */
@@ -511,21 +565,25 @@ function startDemo({resume = false, replace = resume} = {}){
 /* ----- Button handlers ----- */
 
 const handlers = {
+  changePassword: () => openPasswordChange(),
+  deleteAccountReview: () => deleteMyAccount(),
+  deleteAccountFinal: () => openAccountDeletionFinal(),
   editHourAlerts: (_,id) => openHourAlertSettings(asId(id)),
   gmailStatus:() => GmailAlerts.act("status"),
   gmailConnect:() => GmailAlerts.act("connect"),
   gmailDisconnectPrompt:() => openModal(`<h2>Disconnect Gmail?</h2><p>Scheduled hour alerts will pause for all clubs until an administrator reconnects a sending account.</p><div class="row"><button class="btn secondary" data-act="close">Keep connected</button><button class="btn danger" data-act="gmailDisconnect">Disconnect Gmail</button></div>`),
   gmailDisconnect:() => { closeModal(); GmailAlerts.act("disconnect"); },
-  pacePreview:(uid,clubId) => previewHourAlert(clubId,uid),
   composeAnnouncement: () => {
-    const user = currentUser();
-    if (DB.isVerifiedCoordinator(user)) openModal(announcementForm(), {dismissOnBackdrop:false});
+    if (eventUpdateOptions().length) openModal(announcementForm(), {dismissOnBackdrop:false});
   },
   // Navigation and account
   nav: (v) => {
+    v = canonicalWorkspaceView(v);
     if (v !== ui.view){
       ui.clubDraft = null;
       ui.find.cat = "all";
+      ui.find.mode = "list";
+      if ([ui.view,v].includes("club-opportunities")) ui.find.q = "";
       ui.find.radius = "25";
     }
     const u = currentUser();
@@ -688,8 +746,13 @@ const handlers = {
   // Calendar
   viewMode: (v) => {
     const [key, mode] = v.split(":");
-    if (key !== "ev" && key !== "shifts") return;
+    if (!["shifts","find"].includes(key) || !["list","calendar"].includes(mode)) return;
+    if (key === "find" && ui.view !== "club-opportunities") return;
     ui[key].mode = mode;
+    if (key === "find" && mode === "calendar"){
+      const next = $("#open-shifts time")?.dateTime;
+      ui.cal = (next || TODAY).slice(0,7);
+    }
     if (key === "shifts" && mode === "calendar"){
       const next = userStats(currentUser().id).upcoming.map(r => eventById(r.eventId)).sort(byDate)[0];
       ui.cal = (next?.date || TODAY).slice(0,7);
@@ -725,12 +788,11 @@ const handlers = {
   },
 
   // Clubs
-  logHours: (_,id) => openModal(logForm(currentUser(),asId(id))),
-  clubService: (_,id) => {
-    const user = currentUser(), clubId = asId(id);
-    if (!user || !clubsOf(user.id).some(club => club.id === clubId)) return;
-    openModal(vClubHours(user,clubId,true));
-    ui.modalClub = clubId;
+  schoolinksImport: (_,id) => openSchoolinksImport(asId(id)),
+  logHours: (_,id) => {
+    const club = clubById(asId(id)), user = currentUser();
+    if (club && !club.archived && !isOpenClub(club) && user && membershipOf(club.id,user.id) &&
+        ui.view === `club-hours-${club.id}`) openModal(logForm(club));
   },
   clubGoal: (_,id) => {
     const club = clubById(asId(id));
@@ -739,6 +801,7 @@ const handlers = {
   clubCredit: (_,id) => openClubCredit(id),
   clubHistory: (_,id) => showHistory(asId(id)),
   olderHistory: (_,id,event) => loadHistory(asId(id),event.target.closest("button")),
+  reviewClub: (_,id) => { ui.club = asId(id); handlers.nav("review-hours"); },
   manageClub: (_, id) => { ui.vq = ""; ui.club = asId(id); handlers.nav("members"); },
   clubEvents: (_, id) => { ui.club = asId(id); handlers.nav("events"); },
   pickClub: (_, id) => {
@@ -762,9 +825,8 @@ const handlers = {
   archiveClub: (_,id,ev) => confirmArchiveClub(asId(id),ev.target.closest("button")),
   clubBroadcast: (_,id) => openClubBroadcast(asId(id)),
   eventBroadcast: (_,id) => {
-    if (!DB.isVerifiedCoordinator()) return;
-    openModal(announcementForm(), {dismissOnBackdrop:false});
-    $("#an-aud").value = id;
+    const event = eventById(asId(id));
+    if (canEditEvent(event)) openModal(announcementForm(event.id), {dismissOnBackdrop:false});
   },
   revokeEventLink: (code,_,ev) => revokeEventLink(code,ev.target.closest("button")),
   addOfficer: (_,id) => openAddOfficer(asId(id)),
@@ -794,12 +856,9 @@ const handlers = {
   copyCode: (v) => copyText(v, `the join code ${v}`),
   rotateClubCode: (_, id, ev) => confirmClubCode(asId(id),ev.target.closest("button")),
   withdrawLog: (_, id, ev) => confirmHourWithdrawal(asId(id),ev.target.closest("button")),
+  approveHourBatch: (uid,_,ev) => confirmClubHourBatch(uid,ev.target.closest("button")),
+  declineHourEntry: (_,id) => openHourDecline(asId(id)),
   approveLog: (_, id, ev) => confirmHourReview(asId(id),"approved","",ev.target.closest("button")),
-  rejectLog: (_, id, ev) => {
-    const note = (document.getElementById(`note-${id}`) || {}).value || "";
-    if (V.text(note.trim(), "the reason", 5, 240, true)){ toast("Enter a reason between 5 and 240 characters.", "bad"); const el = document.getElementById(`note-${id}`); if (el) el.focus(); return; }
-    confirmHourReview(asId(id),"rejected",note.trim(),ev.target.closest("button"));
-  },
   toggleOfficer: (_, id, ev) => {
     const member = state.memberships.find(m => m.id === id);
     if (!member || isOpenClub(clubById(member.clubId)) || !canManageOwnership(member.clubId) || clubRole(member) !== "officer") return;

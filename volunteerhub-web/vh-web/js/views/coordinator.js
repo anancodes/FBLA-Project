@@ -105,7 +105,8 @@ function rosterPerson(record){
   // The public directory deliberately omits email. Contact comes from this authorized roster.
   const known = state.users.some(person => person.id === record.userId);
   return {...user, name:known ? user.name : record.participantName || memberName(record.userId),
-    email:record.participantEmail || user.email || ""};
+    email:DB.live ? record.participantEmail || user.email || "" : user.contactEmail || record.participantEmail || user.email || "",
+    phone:record.participantPhone || user.phone || ""};
 }
 
 function rosterContent(e){
@@ -136,7 +137,7 @@ function rosterContent(e){
   </div>
   <div class="spread"><h3>Attendance</h3><div class="row">${!more && !locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${more ? "" : exportBar(e.id)}</div></div>
   <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
-  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${u.email ? emailLink(u.email) : esc(u.phone || "")}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
+  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${emailLink(u.email)}</span>${u.phone ? `<span class="sub">${esc(u.phone)}</span>` : ""}${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
     <td>${statusPill(r.status)}</td>
     <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" id="attendance-hours-${esc(r.id)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
     <td><div class="actions">${locked || r.userId === currentUser().id ? "" : r.status === "registered"
@@ -178,7 +179,7 @@ function openVolunteers(club, user){
   return `<header class="head"><h1>${esc(club.name)}</h1>${rows.length ? hoursExport() : ""}</header>
     <section class="stack"><h2>Volunteers (${attendance.size})</h2>
     <p><strong>${fmtH(totalHours)} total club hours</strong> <span class="muted">including guests checked in at events</span></p>
-    <p class="muted">Individual records show volunteers who used a VolunteerHub account.</p>
+    <p class="muted">Individual records show volunteers who used an account. ${club.contact ? `Organizer email: ${emailLink(club.contact)}` : "Organizer email unavailable."}</p>
     ${attendance.size ? `<div class="field"><label for="v-q">Search volunteers</label><input id="v-q" data-filter="vq" value="${esc(ui.vq)}" placeholder="Name or email"></div>
     <div class="tablewrap organization-directory"><table><thead><tr><th>Volunteer</th><th>Events attended</th><th>Hours</th></tr></thead><tbody>
     ${rows.map(({person,shifts,hours}) => `<tr><td><b>${esc(person.name)}</b><span class="sub">${emailLink(person.email)}</span></td><td>${shifts}</td><td>${fmtH(hours)}</td></tr>`).join("") || '<tr><td colspan="3">No volunteers match.</td></tr>'}
@@ -198,7 +199,7 @@ function eventDetail(e){
     ${e.desc ? `<p class="shift-description">${esc(e.desc)}</p>` : ""}
     ${concerns ? `<p class="formerr">${concerns} open ${concerns === 1 ? "concern" : "concerns"} about this listing. See Admin.</p>` : ""}
     <p>${n} of ${esc(e.slots)} signed up${w ? `, ${w} on the waitlist` : ""}</p>
-    <div class="row">${rosterButton(e)}${DB.isVerifiedCoordinator() && !eventHasEnded(e) ? `<button type="button" class="btn secondary" data-act="eventBroadcast" data-id="${e.id}">Send update</button>` : ""}${canEditEvent(e) ? `<button class="btn" data-act="editEvent" data-id="${esc(e.id)}">Edit event</button>` : ""}${eventQRButton(e)}</div>
+    <div class="row">${rosterButton(e)}${canEditEvent(e) ? `<button type="button" class="btn secondary" data-act="eventBroadcast" data-id="${e.id}" aria-haspopup="dialog">Send event update</button>` : ""}${canEditEvent(e) ? `<button class="btn" data-act="editEvent" data-id="${esc(e.id)}">Edit event</button>` : ""}${eventQRButton(e)}</div>
     <details class="disclosure event-details"><summary>Event options</summary>
       ${!isVerified(e) ? trustBox(e) : ""}
       ${eventFacts(e)}

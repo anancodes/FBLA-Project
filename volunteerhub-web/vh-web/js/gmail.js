@@ -14,7 +14,7 @@ const GmailAlerts = {
 
   observe(user){
     if (!DB.live || !user?.admin){ this.owner = null; this.phase = "idle"; this.info = null; this.note = ""; return; }
-    if (ui.view !== "settings"){ this.owner = null; return; }
+    if (ui.view !== "hour-alerts"){ this.owner = null; return; }
     const url = new URL(location.href), result = url.searchParams.get("gmail");
     if (result){
       url.searchParams.delete("gmail"); history.replaceState(history.state, "", url);
@@ -35,10 +35,10 @@ const GmailAlerts = {
     const feedback = setTimeout(() => {
       if (this.pending !== pending || this.owner !== owner || this.phase !== "busy") return;
       pending.show = true;
-      if (ui.view === "settings") render();
+      if (ui.view === "hour-alerts") render();
     }, LOADING_DELAY);
     // Defer the initial redraw when called from render() and keep auth changes isolated.
-    queueMicrotask(() => { if (this.owner === owner && ui.view === "settings") render(); });
+    queueMicrotask(() => { if (this.owner === owner && ui.view === "hour-alerts") render(); });
     try {
       const result = await this.request(action);
       if (this.pending !== pending || this.owner !== owner || currentUser()?.id !== owner || !DB.live) return;
@@ -58,7 +58,7 @@ const GmailAlerts = {
     } finally {
       clearTimeout(feedback);
     }
-    if (ui.view === "settings") render();
+    if (ui.view === "hour-alerts") render();
   },
 
   panel(){
@@ -88,63 +88,77 @@ const GmailAlerts = {
 };
 
 function alertClubs(user){
-  if (!user) return [];
-  return managedClubs(user).filter(club => !club.archived && !isOpenClub(club) &&
-    (club.createdBy === user.id || membershipOf(club.id,user.id)?.role === "officer"));
+  return user ? managedClubs(user).filter(club => !club.archived) : [];
 }
 
-function clubAlertPanel(club){
-  const threshold = club.req.alertGap ?? HourPace.defaultGap(club.req.hours);
-  return `<div class="club-alert-panel"><p>Email alerts ${club.req.emailAlerts ? "on" : "off"} · ${fmtH(threshold)}-hour shortfall threshold</p>
-    <div><button class="btn secondary sm" data-act="editHourAlerts" data-id="${esc(club.id)}" aria-haspopup="dialog">Configure alerts</button></div></div>`;
+function eligibleAlertClubs(user){
+  return alertClubs(user).filter(club=>!isOpenClub(club) && club.req);
 }
 
 function hourAlertsView(user){
-  const clubs = alertClubs(user);
-  return `<header class="head"><h1>Low-hours alerts</h1></header>
-    <div class="stack alert-club-list">
-      ${clubs.map(club => `<section class="section"><div class="spread"><h2>${esc(club.name)}</h2>
-        ${club.req ? "" : `<button class="btn secondary sm" data-act="clubGoal" data-id="${club.id}">Set hour goal</button>`}</div>
-        ${club.req ? clubAlertPanel(club) : '<p class="muted">Set a term goal to enable alerts for this club.</p>'}</section>`).join("")}
-    </div>`;
+  const clubs = alertClubs(user).sort((a,b)=>a.name.localeCompare(b.name));
+  const eligible = eligibleAlertClubs(user);
+  return `<header class="head"><h1>Low-hours alerts</h1>
+    ${eligible.length > 1 && eligible.length <= 100 ? '<button class="btn" type="button" data-act="editHourAlerts" aria-haspopup="dialog">Configure all eligible clubs</button>' : ""}</header>
+    <div class="alert-club-list">
+      ${clubs.length ? clubs.map(club=>{
+        const open = isOpenClub(club), threshold = club.req?.alertGap ?? HourPace.defaultGap(club.req?.hours);
+        return `<section class="alert-club-row">
+          <div><h2>${esc(club.name)}</h2><p class="muted">${open ? "Open clubs don’t have member hour goals." :
+            club.req ? `Email alerts ${club.req.emailAlerts ? "on" : "off"} · ${fmtH(threshold)}-hour shortfall threshold` :
+            "Set a term goal to enable alerts."}</p></div>
+          ${open ? "" : club.req ? `<div><button class="btn secondary" data-act="editHourAlerts"
+            data-id="${esc(club.id)}" aria-haspopup="dialog">Configure alerts</button></div>` :
+            `<button class="btn secondary" data-act="clubGoal" data-id="${club.id}" aria-haspopup="dialog">Set hour goal</button>`}
+        </section>`;
+      }).join("") : '<p class="empty">You don’t manage any active clubs.</p>'}
+    </div>
+    ${user.admin ? GmailAlerts.panel() : ""}`;
 }
 
 function openHourAlertSettings(id){
-  const club = clubById(id);
-  if (!club?.req || club.archived || isOpenClub(club) || !alertClubs(currentUser()).some(item => item.id === id)) return;
-  openModal(`<form class="stack" id="hourAlertsForm" data-club="${esc(id)}" novalidate>
-    <h2>Low-hours alerts for ${esc(club.name)}</h2>
-    <label class="toggle-inline"><input id="cl-alerts" type="checkbox" name="emailAlerts" ${club.req.emailAlerts ? "checked" : ""}> Email members who fall behind</label>
+  const eligible = eligibleAlertClubs(currentUser());
+  const selected = id ? eligible.filter(club=>club.id===id) : eligible;
+  if (!selected.length) return;
+  const club = id ? selected[0] : null;
+  const maximum = Math.min(...selected.map(club=>club.req.hours));
+  openModal(`<form class="stack" id="hourAlertsForm" data-club="${esc(id || "")}" data-clubs="${esc(selected.map(club=>club.id).join(","))}" novalidate>
+    <h2>${club ? `Low-hours alerts for ${esc(club.name)}` : "Configure all eligible clubs"}</h2>
+    ${club ? "" : `<p>Apply the same alert setting to ${esc(selected.map(club=>club.name).join(", "))}.</p>`}
+    ${club ? `<label class="toggle-inline"><input id="cl-alerts" type="checkbox" name="emailAlerts" ${club.req.emailAlerts ? "checked" : ""}> Email members who fall behind</label>` :
+      '<div class="field"><label for="cl-mode">Email alerts</label><select id="cl-mode" name="mode" aria-describedby="e-mode"><option value="">Choose a setting</option><option value="on">Turn on for these clubs</option><option value="off">Turn off for these clubs</option></select><span class="ferr" id="e-mode"></span></div>'}
     <div class="field"><label for="cl-gap">Shortfall threshold in hours</label>
-      <input id="cl-gap" name="alertGap" type="number" min=".25" max="${club.req.hours}" step=".25"
-        value="${esc(club.req.alertGap ?? "")}" aria-describedby="alert-gap-hint e-alertGap">
-      <small id="alert-gap-hint" class="muted">Leave blank to use ${fmtH(HourPace.defaultGap(club.req.hours))} hours.</small><span id="e-alertGap" class="ferr"></span>
+      <input id="cl-gap" name="alertGap" type="number" min=".25" max="${maximum}" step=".25"
+        value="${esc(club?.req.alertGap ?? "")}" aria-describedby="alert-gap-hint e-alertGap">
+      <small id="alert-gap-hint" class="muted">Leave blank to use ${club ? `${fmtH(HourPace.defaultGap(club.req.hours))} hours` : "each club’s default"}. Maximum ${fmtH(maximum)} hours.</small><span id="e-alertGap" class="ferr"></span>
     </div>
-    <p class="muted">Members receive an email, with a private copy to the club owner.</p>
-    ${progressRegion(`club-alerts:${id}`)}
+    <p class="muted small">Members receive an email, with a private copy to their club owner.</p>
+    ${progressRegion(`club-alerts:${id || "all"}`)}
     <p id="hour-alert-error" role="alert" class="formerr" hidden></p>
     <div class="row"><button type="button" class="btn secondary" data-act="close">Cancel</button><button type="submit" class="btn">Save alerts</button></div>
   </form>`,{dismissOnBackdrop:false});
 }
 
 function saveHourAlertSettings(form){
-  const club = clubById(asId(form.dataset.club));
-  if (!club?.req || club.archived || isOpenClub(club) || !alertClubs(currentUser()).some(item => item.id === club.id)) return;
-  const text = form.elements.alertGap.value.trim(), gap = Number(text);
-  const badGap = form.elements.alertGap.validity.badInput || (text && !(gap >= .25 && gap <= club.req.hours && Number.isInteger(gap*4)));
-  if (!showErrors(form,{alertGap:badGap ? "Enter quarter hours up to the club’s term goal." : ""})) return;
-  const req = {...club.req,emailAlerts:form.elements.emailAlerts.checked};
-  if (text) req.alertGap = gap;
-  else delete req.alertGap;
+  const ids = form.dataset.clubs.split(",").map(asId), eligible = eligibleAlertClubs(currentUser());
+  const clubs = ids.map(id=>eligible.find(club=>club.id===id));
+  if (!ids.length || clubs.some(club=>!club)) return;
+  const text = form.elements.alertGap.value.trim(), threshold = text ? Number(text) : null;
+  const maximum = Math.min(...clubs.map(club=>club.req.hours));
+  const invalid = form.elements.alertGap.validity.badInput || (text && !(threshold>=.25 && threshold<=maximum && Number.isInteger(threshold*4)));
+  if (!showErrors(form,{mode:form.elements.mode && !form.elements.mode.value ? "Choose an alert setting." : "",alertGap:invalid ? "Enter quarter hours up to the smallest selected term goal." : ""})) return;
+  const enabled = form.elements.emailAlerts ? form.elements.emailAlerts.checked : form.elements.mode.value === "on";
   const message = form.querySelector("#hour-alert-error");
   message.hidden = true;
   const done = () => { if (form.isConnected) closeModal(); render(); toast("Alert settings saved."); };
-  if (DB.live) return saveLiveRecords(`club-alerts:${club.id}`,"Saving alerts…",form.querySelector('[type="submit"]'),
-    "clubs",[{id:club.id,fields:{req}}],done,error => {
-      const text = `Couldn’t save alerts. ${Cloud.friendly(error)}`;
-      if (!form.isConnected) return toast(text,"bad");
-      message.textContent = text;
+  if (DB.live) return runPending(`club-alerts:${form.dataset.club || "all"}`,"Saving alerts…",form.querySelector('[type="submit"]'),
+    () => Cloud.workspace("setHourAlertPreferences",{clubIds:ids,enabled,threshold}),done,error => {
+      message.textContent = Cloud.friendly(error);
       message.hidden = false;
     });
-  DB.update("clubs",club,{req}); save(); done();
+  for (const club of clubs){
+    const {alertGap,...req} = club.req;
+    DB.update("clubs",club,{req:{...req,emailAlerts:enabled,...(threshold===null ? {} : {alertGap:threshold})}});
+  }
+  save(); done();
 }

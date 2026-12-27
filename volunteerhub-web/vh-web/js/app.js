@@ -134,14 +134,14 @@ function render(){
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, "club-opportunities":vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
   manage:manageClubsView, members:clubMembersView, "review-hours":hourReviewView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
-  profile:vProfile, help:helpView, events:cEvents, settings:cSettings, organizers:cOrganizers};
+  profile:vProfile, help:helpView, events:cEvents, "site-administration":cSettings, organizers:cOrganizers};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
-  manage:"shield", settings:"sliders"};
+  manage:"shield", profile:"users"};
 const THEME_LABEL = {auto:"Auto", light:"Light", dark:"Dark"};
 function menuFor(u){
   const menu = [...NAV];
   if (canCreateClub(u)) menu.push(["manage","Admin"]);
-  if (DB.live ? u.admin : DB.isVerifiedCoordinator(u)) menu.push(["settings","Settings"]);
+  menu.push(["profile","Profile"]);
   return menu;
 }
 function tabsFor(u, sec){
@@ -155,22 +155,24 @@ function tabsFor(u, sec){
     const tabs = [["manage","My clubs"],["events","Event management","Events"]];
     if (clubs.length) tabs.push(["members",clubs.every(isOpenClub) ? "Volunteers" : clubs.some(isOpenClub) ? "Members & volunteers" : "Members"]);
     if (reviewClubs(u).length) tabs.push(["review-hours","Review hours"]);
+    if (u.admin) tabs.push(["organizers","Organizers"]);
     return tabs;
   }
   if (sec === "news"){
     const tabs = [["news","Inbox"]];
     if (canSendUpdates(u)) tabs.push(["updates","Send updates"]);
-    if (alertClubs(u).length) tabs.push(["hour-alerts","Low-hours alerts","Alerts"]);
+    if (u.admin || alertClubs(u).length) tabs.push(["hour-alerts","Low-hours alerts","Alerts"]);
     return tabs.length > 1 ? tabs : [];
   }
-  if (sec === "settings" && u.admin) return [["settings","Settings"],["organizers","Organizers"]];
   return [];
 }
 function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
 function canonicalWorkspaceView(view){
+  if (view === "settings") return currentUser()?.admin ? "site-administration" : "profile";
   return /^shift-hours-[1-9]\d*$/.test(view || "") ? view.replace(/^shift-/, "club-") : view;
 }
 function sectionOf(u, view){
+  if (view === "site-administration") return u.admin ? "manage" : null;
   if (DB.live && Sync.outstanding(["memberships","clubs"]).length){
     if (clubHoursRoute(view)) return "clubs";
     if (canCreateClub(u) && ["members","events","review-hours"].includes(view)) return "manage";
@@ -240,6 +242,7 @@ function handleSubmit(form){
   if (form.id === "guestUpgradeForm") doGuestUpgrade(form);
   if (form.id === "resetForm") doReset(form);
   if (form.id === "profileForm") saveProfile(form);
+  if (form.id === "changePasswordForm") savePasswordChange(form);
   if (form.id === "findForm") findOpportunities(form);
   if (form.id === "eventForm") saveEventForm(form);
   if (form.id === "annForm") postAnnouncement(form);

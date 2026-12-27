@@ -58,23 +58,53 @@ function doReset(form){
 }
 
 function saveProfile(form){
-  const fd = new FormData(form), u = currentUser(), zip = fd.get("zip").trim(), emergency = fd.get("emergency").trim();
-  const errs = {name:V.name(fd.get("name")), phone:V.phone(fd.get("phone")), zip:zip ? zipError(zip) : "",
-    emergency:V.text(emergency, "the emergency contact", 0, 100)};
-  if (!showErrors(form, errs)) return;
-  const fields = {name:fd.get("name").trim(), phone:fd.get("phone").trim(), skills:fd.getAll("skills"), availability:fd.getAll("availability"), zip, location:null, emergency};
-  return saveFormRecord(form,"users",{id:u.id,fields},"Saving profile…", () => {
-    ui.find.location = null;
-    save(); render(); toast("Profile saved.");
-  });
+  const fd = new FormData(form), u = currentUser(), zip = fd.get("zip").trim();
+  const contactEmail = fd.get("contactEmail").trim().toLowerCase();
+  const errs = {name:V.name(fd.get("name")),phone:V.phone(fd.get("phone")),
+    zip:zip ? zipError(zip) : "",contactEmail:contactEmail ? V.email(contactEmail) : ""};
+  if (!u || !showErrors(form, errs)) return;
+  const fields = {name:fd.get("name").trim(),phone:fd.get("phone").trim(),zip,contactEmail};
+  const done = () => { ui.find.location = null; save(); render(); toast("Profile saved."); };
+  const trigger = form.querySelector('[type="submit"]'), feedback = form.querySelector(".formerr");
+  feedback.textContent = "";
+  if (DB.live) return runPending("profileForm","Saving profile…",trigger,
+    () => DB.commit("users",[{id:u.id,fields}]),done,error=>{
+      if (form.isConnected) feedback.textContent = Cloud.friendly(error);
+      else toast(Cloud.friendly(error),"bad");
+    });
+  DB.update("users",u,fields); done();
+}
+
+function openPasswordChange(){
+  if (!currentUser() || currentUser().guest) return;
+  openModal(`<form id="changePasswordForm" class="stack" novalidate>
+    <h2>Change password</h2>
+    <div class="field"><label for="current-password">Current password</label><input id="current-password" name="current" type="password" autocomplete="current-password" maxlength="4096"><span id="e-current" class="ferr"></span></div>
+    <div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" maxlength="128" aria-describedby="password-policy e-password"><small id="password-policy" class="muted">At least 8 characters, a number, and a capital letter.</small><span id="e-password" class="ferr"></span></div>
+    <div class="field"><label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" maxlength="128"><span id="e-confirm" class="ferr"></span></div>
+    <div class="row"><button class="btn" type="submit">Save password</button><button class="btn secondary" type="button" data-act="close">Cancel</button></div>
+  </form>`,{dismissOnBackdrop:false});
+}
+
+function savePasswordChange(form){
+  const user = currentUser(), {current,password,confirm} = Object.fromEntries(new FormData(form));
+  if (!user || user.guest || !showErrors(form,{current:current ? "" : "Enter your current password.",
+    password:V.password(password),confirm:password===confirm ? "" : "The new passwords don’t match."})) return;
+  const done = () => { closeModal(); toast("Password changed."); };
+  if (DB.live) return runPending("change-password","Changing password…",form.querySelector('[type="submit"]'),
+    () => Cloud.changePassword(current,password),done,error=>showErrors(form,{current:Cloud.friendly(error)}));
+  if (!checkPassword(current,user)) return showErrors(form,{current:"That current password doesn’t match."});
+  const next = hashPassword(password);
+  DB.update("users",user,{passSalt:next.salt,passHash:next.hash}); save(); done();
 }
 
 function findOpportunities(form){
-  const fd = new FormData(form), q = fd.get("q").trim(), zip = fd.get("zip").trim();
+  const fd = new FormData(form), q = fd.get("q").trim(), zip = fd.get("zip")?.trim() || "";
   const errors = {q:V.text(q,"the search",0,120), zip:zip ? zipError(zip) : ""};
-  if (errors.zip) form.querySelector("details").open = true;
+  if (errors.zip && form.querySelector("details")) form.querySelector("details").open = true;
   if (!showErrors(form,errors)) return;
-  Object.assign(ui.find,{q,location:zip,cat:fd.get("cat"),radius:fd.get("radius")});
+  Object.assign(ui.find,{q,cat:fd.get("cat")});
+  if (ui.view === "find") Object.assign(ui.find,{location:zip,radius:fd.get("radius")});
   render();
   const results = document.getElementById("search-results"); if (results) results.focus();
 }
@@ -454,37 +484,56 @@ function confirmAction(kind, id, trigger){
     DB.update("users", u, fields);
     done();
   }
-  if (kind === "delacct") return deleteMyAccount();
 }
 
-// Privacy: a person can delete their own account. Upcoming sign-ups are cancelled first
-// so their spots open up for others.
+// Page one explains what happens. Page two requires an explicit final decision.
 function deleteMyAccount(){
-  if (DB.live && currentUser()?.guest){
-    const me = currentUser(), shifts = state.regs.filter(r => r.userId === me.id && ["registered","waitlist"].includes(r.status) && eventById(r.eventId)?.date >= TODAY);
-    return runPending("delete-account", "Deleting guest profile…", null, () => Cloud.deleteAccount(null, shifts), null, err => toast(Cloud.friendly(err), "bad"));
-  }
-  if (DB.live) return openModal(`<form id="deleteAccountForm" class="stack" novalidate>
-    <h2>Confirm account deletion</h2>
-    <p class="muted">Enter your password to delete your sign-in and profile. Service and attendance records may be retained by your organization.</p>
-    <div class="field"><label for="delete-account-password">Password</label><input id="delete-account-password" name="password" type="password" autocomplete="current-password" maxlength="4096"></div>
-    <p class="formerr" role="alert"></p>
-    <div class="row"><button class="btn danger" type="submit">Delete my account</button><button class="btn secondary" type="button" data-act="close">Cancel</button></div></form>`);
-  const u = currentUser();
-  state.regs.filter(r => r.userId === u.id && (r.status === "registered" || r.status === "waitlist") && eventById(r.eventId).date >= TODAY)
-    .forEach(r => DB.update("regs", r, {status:"cancelled"}));
+  if (!currentUser()) return;
+  openModal(`<div class="stack">
+    <h2>Review account deletion</h2>
+    <ul class="delete-implications">
+      <li>Your sign-in and profile will be removed.</li>
+      <li>Upcoming sign-ups and waitlist spots will be canceled. Your club memberships will end.</li>
+      <li>Organizers may retain past attendance and service records.</li>
+    </ul>
+    <div class="row"><button class="btn danger" type="button" data-act="deleteAccountFinal" aria-haspopup="dialog">Continue to deletion</button>
+      <button class="btn secondary" type="button" data-act="close">Keep account</button></div>
+  </div>`,{dismissOnBackdrop:false});
+}
 
-  DB.remove("users", u.id);
-  state.session.userId = null; ui.view = "dashboard"; save(); render(); toast("Your account was deleted.");
+function openAccountDeletionFinal(){
+  const user = currentUser();
+  if (!user) return;
+  openModal(`<form id="deleteAccountForm" class="stack" novalidate>
+    <h2>Permanently delete your account?</h2>
+    <p>This action is permanent. ${user.guest ? "You’ll lose access to this guest pass." : "Enter your password to confirm."}</p>
+    ${user.guest ? "" : '<div class="field"><label for="delete-account-password">Password</label><input id="delete-account-password" name="password" type="password" autocomplete="current-password" maxlength="4096"></div>'}
+    <p class="formerr" role="alert"></p>
+    <div class="row"><button class="btn danger" type="submit">Delete my account permanently</button><button class="btn secondary" type="button" data-act="deleteAccountReview">Back</button></div>
+  </form>`,{dismissOnBackdrop:false});
 }
 
 function confirmAccountDeletion(form){
   const password = new FormData(form).get("password"), error = form.querySelector(".formerr");
-  if (!password || password.length > 4096){ error.textContent = "Enter your password."; return; }
   const user = currentUser();
-  const shifts = state.regs.filter(r => r.userId === user.id && ["registered","waitlist"].includes(r.status) && eventById(r.eventId)?.date >= TODAY);
-  return runPending("delete-account", "Deleting account…", form.querySelector('[type="submit"]'),
-    () => Cloud.deleteAccount(password, shifts), null, err => { error.textContent = Cloud.friendly(err); });
+  if (!user || !form.isConnected) return;
+  if (!user.guest && !password){ error.textContent = "Enter your password."; return; }
+  const shifts = state.regs.filter(r => r.userId === user.id && ["registered","waitlist"].includes(r.status) && !eventHasEnded(eventById(r.eventId)));
+  if (DB.live) return runPending("delete-account","Deleting account…",form.querySelector('[type="submit"]'),
+    () => Cloud.deleteAccount(password,shifts),null,err=>{ error.textContent = Cloud.friendly(err); });
+  if (!user.guest && !checkPassword(password,user)){ error.textContent = "That password doesn’t match."; return; }
+  if (user.admin || clubsCreatedBy(user).length || state.clubs.some(club=>club.createdBy===user.id)){
+    error.textContent = "Contact an administrator about your club ownership or site permissions first.";
+    return;
+  }
+  if (state.events.some(event=>event.postedBy===user.id && !eventHasEnded(event))){
+    error.textContent = "Finish or cancel your upcoming events first.";
+    return;
+  }
+  shifts.forEach(r=>DB.update("regs",r,{status:"cancelled"}));
+  for (const membership of membershipsOf(user.id)) DB.remove("memberships",membership.id);
+  DB.remove("users",user.id);
+  handlers.logout("confirm"); toast("Your account was deleted.");
 }
 
 /* ----- Pop-ups ----- */
@@ -516,6 +565,9 @@ function startDemo({resume = false, replace = resume} = {}){
 /* ----- Button handlers ----- */
 
 const handlers = {
+  changePassword: () => openPasswordChange(),
+  deleteAccountReview: () => deleteMyAccount(),
+  deleteAccountFinal: () => openAccountDeletionFinal(),
   editHourAlerts: (_,id) => openHourAlertSettings(asId(id)),
   gmailStatus:() => GmailAlerts.act("status"),
   gmailConnect:() => GmailAlerts.act("connect"),
@@ -530,6 +582,8 @@ const handlers = {
     if (v !== ui.view){
       ui.clubDraft = null;
       ui.find.cat = "all";
+      ui.find.mode = "list";
+      if ([ui.view,v].includes("club-opportunities")) ui.find.q = "";
       ui.find.radius = "25";
     }
     const u = currentUser();
@@ -692,8 +746,13 @@ const handlers = {
   // Calendar
   viewMode: (v) => {
     const [key, mode] = v.split(":");
-    if (key !== "ev" && key !== "shifts") return;
+    if (!["shifts","find"].includes(key) || !["list","calendar"].includes(mode)) return;
+    if (key === "find" && ui.view !== "club-opportunities") return;
     ui[key].mode = mode;
+    if (key === "find" && mode === "calendar"){
+      const next = $("#open-shifts time")?.dateTime;
+      ui.cal = (next || TODAY).slice(0,7);
+    }
     if (key === "shifts" && mode === "calendar"){
       const next = userStats(currentUser().id).upcoming.map(r => eventById(r.eventId)).sort(byDate)[0];
       ui.cal = (next?.date || TODAY).slice(0,7);

@@ -550,7 +550,7 @@ const Cloud = {
       case "users":
         if (fields.toured) return this.workspace("finishTour");
         if (fields.organizer) return this.workspace("requestOrganizer");
-        return this.workspace("saveProfile",this.person(fields));
+        return this.workspace("saveProfile",{name:fields.name,phone:fields.phone,zip:fields.zip,contactEmail:fields.contactEmail});
       case "hourLogs": {
         const {name,userId,status,at,...entry}=record;
         return this.workspace("submitHours",entry);
@@ -678,6 +678,12 @@ const Cloud = {
   },
   setOrganizerVerification(profile, fields){
     return this.workspace("reviewOrganizer",{userId:profile.id,approve:fields.verified});
+  },
+  async changePassword(current, next){
+    const user = this.auth.currentUser;
+    if (!user?.email) throw {workspaceMessage:"Sign in with your email to change your password."};
+    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email,current));
+    await user.updatePassword(next);
   },
   async deleteAccount(password, shifts){
     const user = this.auth.currentUser, guest = user.isAnonymous;

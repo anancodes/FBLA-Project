@@ -8,9 +8,9 @@
 "use strict";
 
 function cSettings(u){
-  const o = state.org, canEdit = DB.live ? !!u.admin : DB.isVerifiedCoordinator(u);
-  if (!canEdit) return `<div class="head"><div><h1>Settings</h1></div></div><div class="empty">Only site admins can change organization settings.</div>`;
-  return `<div class="head"><div><h1>Settings</h1><p class="muted">Your organization's details. Changes show up everywhere on the site right away.</p></div></div>
+  const o = state.org, canEdit = !!u.admin;
+  if (!canEdit) return `<div class="head"><div><h1>Site administration</h1></div></div><div class="empty">Only site admins can change organization settings.</div>`;
+  return `<div class="head"><div><h1>Site administration</h1><p class="muted">Your organization's details. Changes show up everywhere on the site right away.</p></div></div>
   <form id="orgForm" class="settings-form stack" novalidate>
     <h2>Organization</h2>
     <div class="field"><label for="org-name">Organization name</label><input id="org-name" name="name" maxlength="60" value="${esc(o.name)}" placeholder="e.g. Lakeside Food Bank"><span class="ferr" id="e-name"></span></div>
@@ -21,6 +21,5 @@ function cSettings(u){
     <div class="field"><label for="org-about">Short description <span class="muted">(optional)</span></label><textarea id="org-about" name="about" rows="2" maxlength="160" placeholder="One sentence about your mission, shown on the login page.">${esc(o.about)}</textarea><span class="ferr" id="e-about"></span></div>
     <div class="row"><button class="btn" type="submit">Save settings</button></div>
   </form>
-  ${u.admin ? GmailAlerts.panel() : ""}
   `;
 }

@@ -195,7 +195,7 @@ function requiredFeeds(view, role){
     case "organizers": return ["users"];
     case "updates": return ["clubs","memberships","events","clubEvents","sent"];
     case "news": return ["announcements","targetedAnnouncements","notices"];
-    case "settings": return ["settings"];
+    case "site-administration": return ["settings"];
     default: return [];
   }
 }

@@ -83,7 +83,7 @@ test('display preferences open in a popover, survive redraws, and dismiss from o
 
 test('Open agenda stays consistent across profile, help and coordinator routes',async t=>{
  const p=await helper.page(t);await helper.signIn(p);
- await p.locator('.pv-profile').click();assert.equal(await p.locator('#profileForm').count(),1);assert.equal(await p.locator('body.open-agenda').count(),1);
+ await p.locator('a[data-v="profile"]:visible').click();assert.equal(await p.locator('#profileForm').count(),1);assert.equal(await p.locator('body.open-agenda').count(),1);
  await p.locator('.rail [data-v="dashboard"]').click();assert.equal(await p.locator('body.open-agenda').count(),1);
  await p.locator('.pv-utility[data-v="help"]').click();assert.equal(await p.locator('h1').textContent(),'Help');
  await p.evaluate(()=>{state.session.userId=1;ui.view='dashboard';render()});

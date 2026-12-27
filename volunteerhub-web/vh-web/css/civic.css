@@ -809,3 +809,55 @@ body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
   .hour-review-action{grid-column:1/-1}
   .hour-review-action .row{justify-content:flex-start}
 }
+
+/* Task directories and forms share the existing reading column and its rules. */
+.profile-content,.help-directory,.help-utilities{max-inline-size:52rem}
+.profile-content,.help-directory{display:grid;gap:var(--s5)}
+.profile-section,.help-topic,.help-utilities{border-block-start:1px solid var(--line);padding-block-start:var(--s4)}
+.profile-section,.help-topic,.help-utilities{display:grid;gap:var(--s2)}
+.help-topic p,.help-utilities p{max-inline-size:67ch;color:var(--muted)}
+.help-links{display:flex;flex-wrap:wrap;column-gap:var(--s5);align-items:center}
+.help-links a,.help-links button{display:inline-flex;align-items:center;min-block-size:44px}
+.delete-implications{padding-inline-start:1.25em}
+.delete-implications li + li{margin-block-start:var(--s2)}
+.compose-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6)}
+.compose-options section{display:flex;flex-direction:column;gap:var(--s2)}
+.compose-options section + section{padding-inline-start:var(--s6);border-inline-start:1px solid var(--line)}
+.compose-options section > div{margin-block-start:auto;padding-block-start:var(--s2)}
+.sent-events{margin-block-start:var(--s6)}
+.alert-club-list{max-inline-size:52rem}
+.alert-club-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);flex-wrap:wrap;padding-block:var(--s4);border-block-end:1px solid var(--line)}
+.alert-club-row h2{margin-block-end:var(--s1)}
+@media(max-width:640px){
+  .compose-options{grid-template-columns:1fr;gap:var(--s5)}
+  .compose-options section + section{padding-inline-start:0;border-inline-start:0;padding-block-start:var(--s4);border-block-start:1px solid var(--line)}
+}
+.help-topic:first-child{border:0;padding-block-start:0}
+
+/* Desktop month grid, with day-by-day entries at reading widths. */
+.view-toggle{align-self:start;display:inline-flex;padding:3px;border:1px solid var(--line-strong);border-radius:var(--radius)}
+.view-toggle button{min-block-size:38px;padding:0 var(--s3);font:inherit;font-size:var(--t-small);border:0;border-radius:var(--radius);background:transparent;color:var(--ink);cursor:pointer}
+.view-toggle button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);font-weight:650}
+.workspace-calendar{display:grid;gap:var(--s3);min-inline-size:0}
+.calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4);flex-wrap:wrap}
+body.open-agenda .workspace-calendar .cal-grid{border:0;gap:0 var(--s1)}
+body.open-agenda .workspace-calendar :is(.cal-cell,.cal-dow){border:0;border-block-start:1px solid var(--line);background:transparent}
+body.open-agenda .workspace-calendar .cal-dow{padding:var(--s2);border-block-start:2px solid var(--ink)}
+body.open-agenda .workspace-calendar .cal-chip{border:0;padding:.4rem;font-size:var(--t-micro);white-space:normal;overflow-wrap:anywhere;background:var(--accent-soft)}
+body.open-agenda .workspace-calendar .cal-chip:hover{background:var(--surface-3)}
+.calendar-agenda{display:none;list-style:none;padding:0;margin:0}
+@media(max-width:760px){
+  body.open-agenda .workspace-calendar .cal-grid{display:none}
+  .calendar-agenda{display:block}
+  .calendar-agenda li{display:grid;gap:var(--s2);border-block-start:1px solid var(--line);padding-block:var(--s3)}
+  .calendar-agenda li > div{display:grid;gap:var(--s1)}
+  .calendar-agenda time{font-size:var(--t-small);font-weight:600}
+  body.open-agenda .calendar-agenda .cal-chip{min-block-size:44px}
+  body.open-agenda .calendar-agenda .cal-chip b{display:inline}
+}
+@media print{.view-toggle{display:none!important}}
+
+@media(min-width:900px){body.open-agenda .pv-account > .pv-profile{display:none}}
+@media(max-width:899px){body.open-agenda .rail a[data-v="profile"]{display:none}}
+body.open-agenda .pv-page > .section > .results-heading{border:0;padding-block:0;margin-block-end:var(--s3)}
+body.open-agenda .section > .spread:has(.view-toggle){border-bottom:0;padding-block-end:var(--s3)}

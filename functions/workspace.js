@@ -73,7 +73,7 @@ function workspace(db,{secret}={}){
     if (action === "createProfile") return {id:auth.uid,verifiedEmail:email(auth.email),creating:true};
     const p = await profile(auth.uid);
     requireValue(p && p.id === auth.uid && (!auth.firebase || auth.firebase.sign_in_provider !== "anonymous" || p.guest === true), "Finish setting up your profile first.", 403);
-    requireValue(!p.guest || action==="upgradeGuest" || action==="deleteCheck" || action==="deleteProfile","Verify your email first.",403);
+    requireValue(!p.guest || action==="upgradeGuest" || action==="saveProfile" || action==="deleteCheck" || action==="deleteProfile","Verify your email first.",403);
     return {...p, id:auth.uid,authTime:auth.auth_time, verifiedEmail:auth.email || ""};
   }
 
@@ -422,7 +422,7 @@ function workspace(db,{secret}={}){
       const status = count < event.slots ? "registered" : "waitlist";
       const id = event.id + "_" + uid;
       tx.set(doc("regs",id),{id,userId:uid,eventId:event.id,status,hours:0,comments,linked:viaLink,
-        ...(guest ? {guestName,guestEmail} : {participantName:actor.name,participantEmail:actor.email}),
+        ...(guest ? {guestName,guestEmail} : {participantName:actor.name,participantEmail:actor.contactEmail || actor.email,participantPhone:actor.phone || ""}),
         createdAt:FieldValue.serverTimestamp()});
       tx.update(eventDoc(event.id),{registeredCount:count + Number(status === "registered"),waitlistCount:waiting-promoted.length+Number(status==="waitlist"),version:(event.version||0)+1});
       if (lock) tx.set(lock,{updatedAt:FieldValue.serverTimestamp()});
@@ -455,7 +455,7 @@ function workspace(db,{secret}={}){
       requireValue(count < event.slots,"The shift is full.",409);
       const id = eventId + "_" + userId;
       tx.set(doc("regs",id),{id,userId,eventId,status:"attended",hours:earned,
-        participantName:user.name,participantEmail:user.email || "",createdAt:FieldValue.serverTimestamp()});
+        participantName:user.name,participantEmail:user.contactEmail || user.email || "",participantPhone:user.phone || "",createdAt:FieldValue.serverTimestamp()});
       tx.update(eventDoc(eventId),{registeredCount:count+1,waitlistCount:waiters(records).length-Number(!!existing),version:(event.version||0)+1});
       tally(tx,event.clubId,userId,earned);
       audit(tx,actor,event.clubId,"walkIn",id,earned);
@@ -571,7 +571,7 @@ function workspace(db,{secret}={}){
     return meteredTransaction(db,async tx=>{
       if(actor && !actor.creating){
         const current=await profile(actor.id,tx);
-        requireValue(current && ["id","admin","organizer","role","verified","guest","email","name"].every(k=>current[k]===actor[k]),
+        requireValue(current && ["id","admin","organizer","role","verified","guest","email","name","contactEmail","phone"].every(k=>current[k]===actor[k]),
           "Your account changed. Refresh and try again.",403);
       }
       return fn(tx);

@@ -29,11 +29,12 @@ const page = {limit:z.int().min(1).max(50).default(25),cursor};
 const announcement = {id,title:line(3,100),body:body(10,3000),audience:z.string().regex(/^[1-9]\d{0,15}$/)};
 const report = z.enum(["Asks for money, bank details, or ID numbers","Doesn't seem like a real organization","Feels unsafe","Wrong date, time, or place","Something else"]);
 const schemas = {
-  ready:object({}),createProfile:object(person),saveProfile:object(person),finishTour:object({}),upgradeGuest:object({}),
+  ready:object({}),createProfile:object(person),saveProfile:object({...person,skills:person.skills.optional(),availability:person.availability.optional(),emergency:person.emergency.optional(),contactEmail:address.or(z.literal("")).optional()}),finishTour:object({}),upgradeGuest:object({}),
   requestOrganizer:object({}),reviewOrganizer:object({userId:uid,approve:z.boolean()}),deleteCheck:object({}),deleteProfile:object({confirm:z.literal(true)}),
   saveSettings:object({name:line(2,60),zip,about:body(0,160),contact:address.optional()}),
   createClub:object({id,...club,req:term.optional()}),archiveClub:object({clubId:id,archived:z.boolean()}),
   editClub:object({clubId:id,...club}),setGoal:object({clubId:id,req:term}),
+  setHourAlertPreferences:object({clubIds:z.array(id).min(1).max(100),enabled:z.boolean(),threshold:quarter.max(500).nullable()}),
   joinClub:object({code:line(9,19).toUpperCase().regex(/^[A-Z0-9]{2,6}-(?:[A-Z0-9]{6}|[A-Z0-9]{12})$/)}),
   rotateCode:object({clubId:id}),removeMember:object({clubId:id,userId:uid,confirm:z.literal(true)}),
   demoteOfficer:object({clubId:id,userId:uid}),addOfficer:object({clubId:id,address}),

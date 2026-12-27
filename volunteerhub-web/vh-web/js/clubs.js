@@ -470,7 +470,7 @@ async function loadHistory(clubId,button){
   }
 }
 
-let schoolinksPDFLoader;
+let schoolinksPDFLoader, schoolinksPDFRetry = 0;
 function getSchoolinksPDF(){
   return schoolinksPDFLoader ||= (async () => {
     if (window.VH_OFFLINE_PDF_MODULES){
@@ -478,12 +478,21 @@ function getSchoolinksPDF(){
       globalThis.pdfjsWorker = await import(worker);
       return import(main);
     }
-    const pdfjs = await import(new URL("js/pdfjs/pdf.min.mjs",document.baseURI));
+    const url = new URL("js/pdfjs/pdf.min.mjs",document.baseURI);
+    if (schoolinksPDFRetry) url.searchParams.set("retry",String(schoolinksPDFRetry));
+    const pdfjs = await import(url.href);
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("js/pdfjs/pdf.worker.min.mjs",document.baseURI).href;
     return pdfjs;
-  })().catch(() => {
+  })().catch(async () => {
     schoolinksPDFLoader = null;
-    throw new Error("The PDF reader couldn’t load. Reload the page and try again.");
+    schoolinksPDFRetry++;
+    if (!window.VH_OFFLINE_PDF_MODULES){
+      try {
+        const reader = await fetch(new URL("js/pdfjs/pdf.min.mjs",document.baseURI),{method:"HEAD",cache:"no-store"});
+        if (reader.status === 503) throw {workspaceMessage:"The site is temporarily unavailable. Keep your PDF and try once the site is back."};
+      } catch (error){ if (error.workspaceMessage) throw error; }
+    }
+    throw new Error("The PDF reader is unavailable. Choose Review report to retry, or try again later.");
   });
 }
 
@@ -542,6 +551,10 @@ function previewSchoolinksImport(form){
   }
   const trigger = form.querySelector('[type="submit"]');
   return runPending("read-schoolinks","Reading service entries…",trigger,async () => {
+    const header = new Uint8Array(await file.slice(0,5).arrayBuffer());
+    if (String.fromCharCode(...header) !== "%PDF-"){
+      throw new Error("This file isn’t a PDF. In SchooLinks, download the Detailed Report PDF instead of taking a screenshot.");
+    }
     const pdfjs = await getSchoolinksPDF();
     return SchoolinksPDF.read(pdfjs,new Uint8Array(await file.arrayBuffer()));
   }, report => {
@@ -550,7 +563,7 @@ function previewSchoolinksImport(form){
     openModal(schoolinksReviewForm(club,report),{dismissOnBackdrop:false});
     $("#schoolinksReviewForm").report = {file,clubId,report};
   }, error => {
-    if (form.isConnected) showErrors(form,{file:error.message || "This report couldn’t be opened."});
+    if (form.isConnected) showErrors(form,{file:error.workspaceMessage || error.message || "This report couldn’t be opened."});
   });
 }
 

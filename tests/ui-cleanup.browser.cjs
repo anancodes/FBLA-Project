@@ -234,18 +234,20 @@ test('Admin opens the current roster in a dialog and preserves the event list',a
 
 });
 
-test('settings and organizer controls follow permissions and contain actual organization fields',async t => {
+test('site administration stays in Admin and Profile stays personal',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => { state.session.userId = state.users.find(u => u.role === 'coordinator' && !u.verified).id; ui.view = 'dashboard'; ui.tour = null; render(); });
   assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
-  await p.evaluate(() => handlers.nav('settings')); assert.equal(await p.locator('h1').textContent(),'Welcome back, Casey');
-  await p.evaluate(() => { currentUser().verified = true; handlers.nav('settings'); });
+  await p.evaluate(() => handlers.nav('settings'));
+  assert.equal(await p.locator('h1').textContent(),'Profile');
+  assert.equal(await p.locator('#org-name,#org-zip').count(),0);
+  await p.evaluate(() => { state.session.userId = state.users.find(user=>user.admin).id; handlers.nav('site-administration'); });
   assert.equal(await p.locator('#org-name,#org-zip').count(),2);
   assert.equal(await p.locator('#org-waiver').count(),0);
   await p.locator('#org-contact').fill('public@example.org');
   await p.locator('#orgForm [type=submit]').click();
   assert.equal(await p.evaluate(()=>eventEmail(state.events.find(e=>!e.clubId))),'public@example.org');
-  assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),0);
+  assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),1);
 });
 
 test('Inbox combines shift updates with announcements and expands messages without cards',async t => {
@@ -469,8 +471,9 @@ test('a club announcement reaches its members and ordinary volunteers have only 
   await p.locator('.rail [data-v=news]').tap();
   await p.locator('.subtabs [data-v=updates]').tap();
   const send = p.locator('[data-act=clubBroadcast]').first();
-  const clubId = Number(await send.getAttribute('data-id'));
+  const clubId = await p.evaluate(()=>announcementClubs(currentUser())[0].id);
   await send.tap();
+  if (await p.locator("#broadcast-club").count()) await p.locator("#broadcast-club").selectOption(String(clubId));
   await p.locator('#broadcast-body').fill('Meet outside the gym at noon.');
   await p.locator('#clubBroadcastForm [type=submit]').tap();
   await p.locator('#confirm-action').tap();
@@ -493,6 +496,25 @@ test('SchooLinks PDF previews mixed statuses and routes each entry', async t => 
   await p.evaluate(()=>handlers.nav("club-hours-1"));
   const date=await p.evaluate(()=>TODAY);
   const fixture = require('./schoolinks-fixture.cjs')(date);
+  await p.getByRole("button",{name:"Import SchooLinks hours"}).click();
+  let readerRequests = 0;
+  const reader = /\/js\/pdfjs\/pdf\.min\.mjs(?:\?.*)?$/;
+  await p.route(reader,async route=>{
+    readerRequests++;
+    if (new URL(route.request().url()).searchParams.has("retry")) return route.continue();
+    await route.fulfill({status:503,body:"DEPLOYMENT_PAUSED"});
+  });
+  await p.locator("#schoolinks-file").setInputFiles({name:"screenshot.png",mimeType:"image/png",buffer:Buffer.from("image data")});
+  await p.getByRole("button",{name:"Review report"}).click();
+  await p.getByText(/instead of taking a screenshot/).waitFor();
+  assert.equal(readerRequests,0);
+  await p.locator("#schoolinks-file").setInputFiles({name:"schoolinks.pdf",mimeType:"application/pdf",buffer:fixture});
+  await p.getByRole("button",{name:"Review report"}).click();
+  await p.getByText(/The site is temporarily unavailable/).waitFor();
+  await p.getByRole("button",{name:"Review report"}).click();
+  await p.getByRole("dialog",{name:"Review service entries"}).waitFor();
+  await p.getByRole("button",{name:"Cancel",exact:true}).click();
+  await p.unroute(reader);
   const preview=async()=>{
     await p.getByRole("button",{name:"Import SchooLinks hours"}).click();
     await p.getByRole("heading",{name:"Download your Detailed Report"}).waitFor();
@@ -520,4 +542,52 @@ test('SchooLinks PDF previews mixed statuses and routes each entry', async t => 
   await p.locator("#confirm-action").click();
   assert.equal(await p.evaluate(()=>state.hourLogs.find(row=>row.activity==="Help with returns").status),"approved");
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+});
+
+test("Profile saves a contact address, changes a password, and requires two deletion screens", async t => {
+  const p = await helper.page(t);
+  await helper.signIn(p,3);
+  await p.locator('a[data-v="profile"]:visible').click();
+  assert.equal(await p.locator('#p-emergency,[data-act="requestOrganizer"]').count(),0);
+  await p.locator("#p-name").fill("Fixture name");
+  await p.locator("#p-email").fill("contact@example.org");
+  await p.locator("#p-phone").fill("555-0100-123");
+  await p.locator("#p-location").fill("02108");
+  await p.getByRole("button",{name:"Save profile"}).click();
+  const u=await p.evaluate(()=>currentUser());
+  assert.equal(u.contactEmail,"contact@example.org");
+  assert.equal(u.zip,"02108");
+  assert.notEqual(u.email,u.contactEmail);
+  await p.getByRole("button",{name:"Change password"}).click();
+  await p.locator("#current-password").fill("demo1234");
+  await p.locator("#new-password").fill("SampleNew123");
+  await p.locator("#confirm-password").fill("SampleNew123");
+  await p.getByRole("button",{name:"Save password"}).click();
+  assert.equal(await p.evaluate(()=>checkPassword("SampleNew123",currentUser())),true);
+  await p.getByRole("button",{name:"Delete account",exact:true}).click();
+  const first = p.getByRole("dialog",{name:"Review account deletion"});
+  await first.getByText(/retain past attendance/).waitFor();
+  assert.equal(await first.getByRole("button",{name:/permanently/i}).count(),0);
+  await first.getByRole("button",{name:"Continue to deletion"}).click();
+  const last = p.getByRole("dialog",{name:"Permanently delete your account?"});
+  await last.getByLabel("Password").fill("SampleNew123");
+  await last.getByRole("button",{name:"Delete my account permanently"}).click();
+  await p.waitForFunction(()=>!currentUser());
+});
+
+test("Club opportunities omit proximity filters and show a readable calendar", async t => {
+  const p = await helper.page(t,{viewport:{width:390,height:844}});
+  await helper.signIn(p);
+  await p.evaluate(()=>{
+    const club=clubsOf(currentUser().id)[0];
+    state.events.push({...state.events[0],id:99100,title:"Distant club event",date:addDays(7),
+      clubId:club.id,zip:"02108",slots:20,registeredCount:0,location:"Distant location"});
+    handlers.nav("club-opportunities");
+  });
+  assert.equal(await p.locator("#nearby-filters,#f-location").count(),0);
+  await p.getByRole("button",{name:"Calendar",exact:true}).click();
+  await p.locator(".calendar-agenda").getByRole("button",{name:/Distant club event/}).waitFor();
+  assert.equal(await p.locator(".cal-grid").isVisible(),false);
+  await p.getByRole("button",{name:"List",exact:true}).click();
+  await p.locator("#open-shifts").getByText("Distant club event",{exact:true}).waitFor();
 });

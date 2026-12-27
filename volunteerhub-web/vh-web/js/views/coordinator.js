@@ -105,7 +105,8 @@ function rosterPerson(record){
   // The public directory deliberately omits email. Contact comes from this authorized roster.
   const known = state.users.some(person => person.id === record.userId);
   return {...user, name:known ? user.name : record.participantName || memberName(record.userId),
-    email:record.participantEmail || user.email || ""};
+    email:DB.live ? record.participantEmail || user.email || "" : user.contactEmail || record.participantEmail || user.email || "",
+    phone:record.participantPhone || user.phone || ""};
 }
 
 function rosterContent(e){
@@ -136,7 +137,7 @@ function rosterContent(e){
   </div>
   <div class="spread"><h3>Attendance</h3><div class="row">${!more && !locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${more ? "" : exportBar(e.id)}</div></div>
   <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
-  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${u.email ? emailLink(u.email) : esc(u.phone || "")}</span>${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
+  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${emailLink(u.email)}</span>${u.phone ? `<span class="sub">${esc(u.phone)}</span>` : ""}${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
     <td>${statusPill(r.status)}</td>
     <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" id="attendance-hours-${esc(r.id)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
     <td><div class="actions">${locked || r.userId === currentUser().id ? "" : r.status === "registered"

@@ -245,6 +245,19 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
       check(club.visibility==="private","Open clubs do not have hour goals.");
       tx.update(doc("clubs",clubId),{req,updatedAt:stamp()});
     },
+    async setHourAlertPreferences({clubIds,enabled,threshold},actor,tx){
+      const ids=[...new Set(clubIds)];
+      const clubs=await Promise.all(ids.map(id=>manager(tx,actor,id)));
+      check(clubs.every(club=>club.visibility==="private" && club.req),
+        "Set a term goal for each club before configuring alerts.",409);
+      check(threshold===null || clubs.every(club=>threshold<=club.req.hours),
+        "The threshold exceeds a selected club’s hour goal.",409);
+      for(const [index,club] of clubs.entries()){
+        const {alertGap,...req}=club.req;
+        tx.update(doc("clubs",ids[index]),{req:{...req,emailAlerts:enabled,
+          ...(threshold===null?{}:{alertGap:threshold})},updatedAt:stamp()});
+      }
+    },
     async withdrawHours({id},a,tx){
       const ref=doc("hourLogs",id), entry=await value(ref,tx);
       check(entry?.userId===a.id && entry.status==="pending","Only your pending submissions can be withdrawn.",403);
@@ -270,7 +283,7 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
     actions[action]=(d,a,tx)=>profileAction(action,d,a,tx);
   }
   const operations=Object.fromEntries(Object.entries(actions).map(([name,fn])=>[name,async(data,actor)=>{
-    if(!["upgradeGuest","deleteCheck","deleteProfile","finishTour"].includes(name)) fullAccount(actor);
+    if(!["upgradeGuest","saveProfile","deleteCheck","deleteProfile","finishTour"].includes(name)) fullAccount(actor);
     return transact(actor,async tx=>await fn(data,actor,tx) ?? {ok:true});
   }]));
   return {...operations,importSchoolinksHours};

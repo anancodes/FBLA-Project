@@ -81,25 +81,36 @@ function discussionsView(user){
 
 function updatesView(user){
   const clubs = announcementClubs(user), events = eventUpdateOptions();
-  return `<header class="head"><h1>Send updates</h1>
-      ${events.length ? '<button id="inbox-compose" type="button" class="btn" data-act="composeAnnouncement" aria-haspopup="dialog">Send event update</button>' : ""}
-    </header>
-    <div class="discussion-column">
-      ${!events.length ? '<p class="muted">Create an event in <a href="#events" data-act="nav" data-v="events">Event management</a> to send updates to its volunteers.</p>' : ""}
-      ${coordinatorInbox(user)}
-      ${clubs.length ? `<section aria-labelledby="club-announcements-title"><h2 id="club-announcements-title">Club announcements</h2>
-        <p class="muted small">Share news with all members of one club.</p>
-        ${clubs.map(club => `<div class="spread update-row"><strong>${esc(club.name)}</strong>
-          <button class="btn secondary sm" data-act="clubBroadcast" data-id="${esc(club.id)}" aria-haspopup="dialog"
-            aria-label="Post announcement for ${esc(club.name)}">Post announcement</button></div>`).join("")}</section>` : ""}
-    </div>`;
+  const history = state.announcements.some(row=>row.authorId===user.id && row.audience!=="all");
+  return `<header class="head"><h1>Send updates</h1></header>
+    <div class="compose-options">
+      <section aria-labelledby="club-announcements-title">
+        <h2 id="club-announcements-title">Club announcements</h2>
+        <p class="muted">Send news to every member of a private club.</p>
+        ${clubs.length ? `<div><button type="button" class="btn" data-act="clubBroadcast"
+          data-id="${clubs.length === 1 ? esc(clubs[0].id) : ""}" aria-haspopup="dialog">Write club announcement</button></div>`
+          : '<p class="muted small">Club announcements are available to managers of private clubs.</p>'}
+      </section>
+      <section aria-labelledby="event-updates-title">
+        <h2 id="event-updates-title">Event updates</h2>
+        <p class="muted">Notify signed-up and waitlisted volunteers about one event.</p>
+        ${events.length ? '<div><button id="inbox-compose" type="button" class="btn" data-act="composeAnnouncement" aria-haspopup="dialog">Send event update</button></div>'
+          : '<div><a href="#events" data-act="nav" data-v="events">Go to Event management</a></div>'}
+      </section>
+    </div>
+    ${history ? `<div class="discussion-column sent-events">${coordinatorInbox(user)}</div>` : ""}`;
 }
 
 function openClubBroadcast(id){
-  const club = clubById(id);
-  if (!club || isOpenClub(club) || club.archived || !membershipOf(id,currentUser().id) || !isClubManager(id)) return;
-  openModal(`<div class="spread"><h2>Announcement for ${esc(club.name)}</h2></div>
-    <form id="clubBroadcastForm" class="stack" data-scope="${id}" novalidate>
+  const clubs = announcementClubs(currentUser());
+  const club = clubs.find(item=>item.id===id);
+  if (id && !club || !clubs.length) return;
+  openModal(`<div class="spread"><h2>${club ? `Announcement for ${esc(club.name)}` : "Write club announcement"}</h2></div>
+    <form id="clubBroadcastForm" class="stack" novalidate>
+      ${club ? `<input type="hidden" name="club" value="${esc(club.id)}">` : `<div class="field">
+        <label for="broadcast-club">Club</label><select id="broadcast-club" name="club" aria-describedby="e-club">
+        <option value="">Choose a club</option>${clubs.map(item=>`<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("")}
+        </select><span class="ferr" id="e-club"></span></div>`}
       <div class="field"><label for="broadcast-body">Message to all members</label>
         <textarea id="broadcast-body" name="body" rows="4" maxlength="2000" required aria-describedby="e-body"></textarea><span class="ferr" id="e-body"></span></div>
       <div class="row"><button type="button" class="btn secondary" data-act="close">Cancel</button>
@@ -108,11 +119,12 @@ function openClubBroadcast(id){
 }
 
 function saveDiscussion(form){
-  const body = form.elements.body.value.trim(), clubId = asId(form.dataset.scope);
-  if (!showErrors(form,{body:V.text(body,"the message",1,2000,true)})) return;
-  if (form.sendKey !== body){ form.sendKey = body; form.sendID = crypto.randomUUID(); }
+  const body = form.elements.body.value.trim(), clubId = asId(form.elements.club.value);
+  const club = announcementClubs(currentUser()).find(item=>item.id===clubId);
+  if (!showErrors(form,{club:club ? "" : "Choose a club you manage.",body:V.text(body,"the message",1,2000,true)})) return;
+  if (form.sendKey !== clubId + ":" + body){ form.sendKey = clubId + ":" + body; form.sendID = crypto.randomUUID(); }
   const key = `discussion:${form.sendID}`;
-  openConfirmation({title:"Post this announcement?",detail:"Every current club member can read this in Discussions.",
+  openConfirmation({title:"Post this announcement?",subject:club.name,detail:"Every current club member can read this in Discussions.",
     content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Post announcement",key,opener:form.querySelector('[type="submit"]')},
     trigger => runPending(key,"Posting announcement…",trigger,
       () => requestDiscussion("postClubAnnouncement",{clubId,body,requestId:form.sendID}),

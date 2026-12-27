@@ -50,11 +50,11 @@ function websiteShell(u){
   const failed = outstanding.filter(feed => Sync.failed(feed));
   const loading = missing.length > 0;
   const menu = menuFor(u);
-  const labels = [...menu, ...tabs, ["profile","Profile"], ["help","Help"]];
+  const labels = [...menu, ...tabs, ["help","Help"]];
   const pending = managedClubs(u).reduce((n,c) => n + state.hourLogs.filter(l => l.clubId === c.id && l.status === "pending" && l.userId !== u.id).length,0);
   const pendingOrgs = u.admin ? state.users.filter(x => isOrganizationOrganizer(x) && !x.verified).length : 0;
-  const counts = {shifts:userStats(u.id).upcoming.length,manage:pending,news:unreadCount(u),settings:pendingOrgs};
-  const countLabel = {shifts:"upcoming shifts",manage:"hours awaiting review",news:"unread messages",settings:"items awaiting review"};
+  const counts = {shifts:userStats(u.id).upcoming.length,manage:pending + pendingOrgs,news:unreadCount(u)};
+  const countLabel = {shifts:"upcoming shifts",manage:"items awaiting review",news:"unread messages"};
   const status = u.admin ? "Site admin" : u.guest ? "Guest pass" : "";
   let content;
   if (loading && !["dashboard","find","club-opportunities"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
@@ -77,12 +77,12 @@ function websiteShell(u){
           ${displaySettingsPanel()}
         </div>
         <div class="pv-sidebar-bottom">
-          <div class="pv-account"><div><strong>${esc(u.name)}</strong>${status ? `<small>${status}</small>` : ""}</div><a class="pv-profile" href="#profile" data-act="nav" data-v="profile">Profile</a></div>
+          <div class="pv-account"><div><strong>${esc(u.name)}</strong>${status ? `<small>${status}</small>` : ""}</div><a class="pv-profile" href="#profile" data-act="nav" data-v="profile" ${section === "profile" ? 'aria-current="page"' : ""}>Profile</a></div>
         </div>
       </aside>
       <div class="pv-workspace">
         <main id="main" tabindex="-1"><div class="page pv-page">${tourCard()}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}${view === "organizers" && !loading && pendingOrgs ? ` <span class="count">${pendingOrgs}</span>` : ""}</a>`).join("")}</nav>` : ""}${content}${Sync.pageControls()}</div></main>
-        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div><div class="pv-utility-links"><button type="button" data-act="tour">Take the tour</button><button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>${accountDisclaimer()}</footer>
+        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div>${ui.view === "profile" ? "" : `<div class="pv-utility-links"><button type="button" data-act="tour">Take the tour</button><button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>`}${accountDisclaimer()}</footer>
       </div>
     </div>
   </div>`;

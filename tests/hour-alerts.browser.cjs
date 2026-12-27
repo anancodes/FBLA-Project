@@ -9,8 +9,8 @@ test("club owner saves a threshold that survives refresh", async t => {
   await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="news"]').click();
   await p.locator('.subtabs [data-v="hour-alerts"]').click();
-  assert.equal(await p.locator(".mail-panel").count(),0);
-  await p.locator("[data-act=editHourAlerts]").first().click();
+  assert.equal(await p.locator(".mail-panel").count(),1);
+  await p.getByRole("button",{name:"Configure alerts",exact:true}).first().click();
   await p.locator("#cl-alerts").check();
   await p.locator("#cl-gap").fill("501");
   await p.getByRole("button",{name:"Save alerts"}).click();
@@ -18,8 +18,8 @@ test("club owner saves a threshold that survives refresh", async t => {
   await p.locator("#cl-gap").fill("1.25");
   await p.getByRole("button",{name:"Save alerts"}).click();
   await p.reload();
-  await p.locator(".club-alert-panel").first().waitFor();
-  assert.match(await p.locator(".club-alert-panel").first().textContent(),/Email alerts on.*1.25-hour/s);
+  await p.locator(".alert-club-row").first().waitFor();
+  assert.match(await p.locator(".alert-club-row").first().textContent(),/Email alerts on.*1.25-hour/s);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 test("live settings recover from a connection failure and confirm disconnect",async t=>{
@@ -34,7 +34,7 @@ test("live settings recover from a connection failure and confirm disconnect",as
       return action==="disconnect" ? {connected:false} : {connected:true,sender:"team@example.org"};
     };
   });
-  await p.evaluate(()=>handlers.nav("settings"));
+  await p.evaluate(()=>handlers.nav("hour-alerts"));
   await p.getByRole("button",{name:"Retry connection"}).click();
   await p.getByRole("button",{name:"Disconnect Gmail"}).click();
   await p.getByRole("button",{name:"Keep connected"}).click();
@@ -60,7 +60,7 @@ test("a missing optional mailbox explains setup without offering a broken Connec
   await page.evaluate(()=>{
     DB.live=true;
     GmailAlerts.request=async()=>({configured:false,connected:false});
-    handlers.nav("settings");
+    handlers.nav("hour-alerts");
   });
   await page.getByText("Setup needed",{exact:true}).waitFor();
   assert.equal(await page.locator("[data-act=gmailConnect]").count(),0);

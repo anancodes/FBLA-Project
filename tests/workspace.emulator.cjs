@@ -377,6 +377,27 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   assert.equal((await call("editEvent",{event:scheduled,requestId:crypto.randomUUID()},owner)).status,409);
 });
 
+test("bulk alert preferences check every club and preserve their individual goals", async()=>{
+  const base=id+490;
+  for(const n of [0,1]){
+    await ok("createClub",{id:base+n,short:"AL",name:"Alert club "+n,contact:"alerts@example.org",
+      about:"Students volunteer in a school service program.",visibility:"private",
+      req:{hours:10+n,label:"Term",start:"2026-01-01",end:"2027-01-01",emailAlerts:false}},n?"other":"host");
+  }
+  const prefs={clubIds:[base,base+1],enabled:true,threshold:1.25};
+  assert.equal((await call("setHourAlertPreferences",prefs,"host")).status,403);
+  assert.equal((await db.doc("clubs/"+base).get()).get("req.emailAlerts"),false);
+  await ok("addOfficer",{clubId:base+1,address:actor.host.email},"other");
+  assert.equal((await call("setHourAlertPreferences",{...prefs,threshold:10.25},"host")).status,409);
+  await ok("setHourAlertPreferences",prefs,"host");
+  for(const n of [0,1]){
+    const req=(await db.doc("clubs/"+(base+n)).get()).get("req");
+    assert.equal(req.hours,10+n);
+    assert.equal(req.emailAlerts,true);
+    assert.equal(req.alertGap,1.25);
+  }
+});
+
 test("SchooLinks PDF statuses and club totals are applied once from the report", async()=>{
   const clubId=id+401;
   await ok("createClub",{id:clubId,short:"IMP",name:"School service",contact:"clubs@example.org",

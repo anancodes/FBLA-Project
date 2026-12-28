@@ -2,6 +2,7 @@
 const {FieldValue}=require("firebase-admin/firestore");
 const {randomBytes}=require("node:crypto");
 const {projection}=require("./directory");
+const Pace=require("../volunteerhub-web/vh-web/js/pace");
 const schoolinksPDF=require("../volunteerhub-web/vh-web/js/schoolinks-pdf");
 const {requireValue:check}=require("./workspace");
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
@@ -21,6 +22,34 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
       owner?"Only the owner can change this club.":"Only a manager of this active club can do that.",403);
     return club;
   };
+  async function hourReminderReview(tx,actor,clubId,date){
+    const club=await manager(tx,actor,clubId);
+    check(club.visibility==="private" && club.req,"Set a term goal for this private club first.",409);
+    const {start,end,hours}=club.req;
+    const threshold=club.req.alertGap ?? Pace.defaultGap(hours);
+    if(date<start || date>end) return {club,date,threshold,rows:[]};
+    const snapshot=async (source,cap)=>{
+      const result=await tx.get(source.limit(cap+1));
+      check(result.size<=cap,"This club has too many records to review reminders in one request.",409);
+      return result.docs.map(entry=>entry.data());
+    };
+    const [members,events,logs]=await Promise.all([
+      snapshot(query("memberships","clubId",clubId).select("userId","name","role"),240),
+      snapshot(query("events","clubId",clubId).where("date",">=",start).where("date","<=",date).select("id","clubId","date"),150),
+      snapshot(query("hourLogs","clubId",clubId).select("clubId","userId","date","status","hours"),1000)
+    ]);
+    const regs=[];
+    for(let i=0;i<events.length;i+=30){
+      const ids=events.slice(i,i+30).map(event=>event.id);
+      regs.push(...await snapshot(db.collection("regs").where("eventId","in",ids).where("status","==","attended")
+        .select("eventId","userId","status","hours"),1000-regs.length));
+    }
+    const rows=Pace.reminderCandidates(club,members,events,regs,logs,actor.id,date);
+    const refs=rows.map(row=>doc("notices","hour-reminder-"+hash(JSON.stringify([clubId,date,row.userId]))));
+    const prior=refs.length ? await tx.getAll(...refs) : [];
+    return {club,date,threshold,rows:rows.map((row,index)=>({...row,ref:refs[index]})).filter((_,index)=>!prior[index].exists)};
+  }
+
   async function profileAction(action,data,actor,tx){
     const ref=doc("users",actor.id), p=await value(ref,tx);
     if(action==="createProfile"){
@@ -243,20 +272,24 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
     async setGoal({clubId,req},a,tx){
       const club=await manager(tx,a,clubId);
       check(club.visibility==="private","Open clubs do not have hour goals.");
-      tx.update(doc("clubs",clubId),{req,updatedAt:stamp()});
+      const goal=req && {hours:req.hours,label:req.label,start:req.start,end:req.end,
+        ...(req.alertGap===undefined?{}:{alertGap:req.alertGap})};
+      tx.update(doc("clubs",clubId),{req:goal,updatedAt:stamp()});
     },
-    async setHourAlertPreferences({clubIds,enabled,threshold},actor,tx){
-      const ids=[...new Set(clubIds)];
-      const clubs=await Promise.all(ids.map(id=>manager(tx,actor,id)));
-      check(clubs.every(club=>club.visibility==="private" && club.req),
-        "Set a term goal for each club before configuring alerts.",409);
-      check(threshold===null || clubs.every(club=>threshold<=club.req.hours),
-        "The threshold exceeds a selected club’s hour goal.",409);
-      for(const [index,club] of clubs.entries()){
-        const {alertGap,...req}=club.req;
-        tx.update(doc("clubs",ids[index]),{req:{...req,emailAlerts:enabled,
-          ...(threshold===null?{}:{alertGap:threshold})},updatedAt:stamp()});
+    async previewHourReminders({clubId},actor,tx){
+      const {date,threshold,rows}=await hourReminderReview(tx,actor,clubId,day());
+      return {date,threshold,rows:rows.map(({userId,name,earned,expected})=>({userId,name,earned,expected}))};
+    },
+    async sendHourReminders({clubId,date,userIds},actor,tx){
+      check(date===day(),"The date changed. Review the recipients again.",409);
+      const {club,rows}=await hourReminderReview(tx,actor,clubId,date);
+      const selected=new Set(userIds), targets=rows.filter(row=>selected.has(row.userId));
+      const at=new Date().toISOString();
+      for(const {ref,userId,earned,expected} of targets){
+        tx.create(ref,{id:ref.id,...Pace.reminder(club,userId,earned,expected,at),createdAt:stamp()});
       }
+      if(targets.length) audit(tx,actor,clubId,"sendHourReminders",targets.length);
+      return {sent:targets.length,skipped:selected.size-targets.length};
     },
     async withdrawHours({id},a,tx){
       const ref=doc("hourLogs",id), entry=await value(ref,tx);

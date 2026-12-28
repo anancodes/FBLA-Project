@@ -4,7 +4,7 @@
 
 A website that helps nonprofits recruit, organize, and manage volunteers, built for the FBLA Coding & Programming 2026–27 topic, *Serving the Community: Nonprofit Volunteer Management*.
 
-Altruit includes club hour alerts, an email preview, a monthly service breakdown and member hour verification. [Competition evaluation](../../docs/FBLA-REVIEW.md) · [Connecting Gmail and enabling clubs](../../docs/GMAIL-ALERTS.md)
+Altruit includes private low-hours Inbox reminders, a monthly service breakdown and member hour verification. [Competition evaluation](../../docs/FBLA-REVIEW.md) · [How reminders work](../../docs/HOUR-REMINDERS.md)
 
 ## Accounts
 
@@ -32,7 +32,7 @@ From the repository root, run `python -m http.server 4173 --directory volunteerh
 
 **Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
 
-Set a term goal in **Admin → My clubs**. Club managers configure and preview alerts in **Discussions → Low-hours alerts**, where site administrators can also connect the sending mailbox.
+Set a term goal in **Admin → My clubs**. Club managers can review eligible members and send reminders from **Discussions → Low-hours reminders**.
 
 ## Project structure
 

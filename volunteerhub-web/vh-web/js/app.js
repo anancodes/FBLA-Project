@@ -28,7 +28,6 @@ function render(){
   }
   if (confirmation && (confirmation.userId !== u?.id || confirmation.view !== ui.view)) closeConfirmation(false);
   if (DB.live && u && !Cloud.loadPhase && Cloud.rosters) Cloud.syncRosters(state.events);
-  GmailAlerts.observe(u);
   const previousViewKey = ui.renderKey;
   const csvOption = document.getElementById("csv-organizer-email");
   const includeContact = csvOption?.checked && csvOption.dataset.scope === String(ui.club ?? "");
@@ -160,7 +159,7 @@ function tabsFor(u, sec){
   if (sec === "news"){
     const tabs = [["news","Inbox"]];
     if (canSendUpdates(u)) tabs.push(["updates","Send updates"]);
-    if (u.admin || alertClubs(u).length) tabs.push(["hour-alerts","Low-hours alerts","Alerts"]);
+    if (u.admin || alertClubs(u).length) tabs.push(["hour-alerts","Low-hours reminders","Reminders"]);
     return tabs.length > 1 ? tabs : [];
   }
   return [];
@@ -253,7 +252,7 @@ function handleSubmit(form){
   if (form.id === "declineHourForm") submitHourDecline(form);
   if (form.id === "clubForm" || form.id === "clubGoalForm") saveClub(form);
   if (form.id === "clubCreditForm") saveClubCredit(form);
-  if (form.id === "hourAlertsForm") saveHourAlertSettings(form);
+  if (form.id === "hourRemindersForm") sendHourReminders(form);
   if (form.id === "clubBroadcastForm") saveDiscussion(form);
   if (form.id === "eventGuestForm") saveEventGuest(form);
   if (form.id === "addOfficerForm") addOfficer(form);

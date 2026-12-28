@@ -20,7 +20,7 @@
 1. On a fresh phone, create a test account, verify its email, reset its password, and confirm that the new account starts empty. Confirm the personal goal persists after signing out.
 2. Create or use a pilot private club and an open club. Test the correct and incorrect join code, officer permissions, an organizer roster, a signed-in and guest QR signup, and a waitlist promotion from a second browser. Verify that organizers receive the guest contact details needed for event updates.
 3. Import a synthetic Detailed Report containing Approved, staff-pending, and another status. Confirm the resulting records and try a duplicate import. Do not use a real student’s report as the release fixture.
-4. Verify that sign-in, App Check, Firebase indexes, and Vercel functions work on the new production hostname. View usage in Firebase and Vercel. Run low-hours email checks only if the optional sending mailbox is configured.
+4. Verify that sign-in, App Check, Firebase indexes, and Vercel functions work on the new production hostname. View usage in Firebase and Vercel. Use fixture accounts to check that a manager’s selected recipient receives a private Inbox reminder and that a repeat send does not create a duplicate.
 5. Confirm the homepage on mobile and desktop and check the deployed commit in Vercel. Keep the previously verified release available for rollback.
 
 ## Pilot follow-up

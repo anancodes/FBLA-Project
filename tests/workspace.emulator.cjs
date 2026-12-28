@@ -378,25 +378,33 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   assert.equal((await call("editEvent",{event:scheduled,requestId:crypto.randomUUID()},owner)).status,409);
 });
 
-test("bulk alert preferences check every club and preserve their individual goals", async()=>{
-  const base=id+490;
-  for(const n of [0,1]){
-    await ok("createClub",{id:base+n,short:"AL",name:"Alert club "+n,contact:"alerts@example.org",
-      about:"Students volunteer in a school service program.",visibility:"private",
-      req:{hours:10+n,label:"Term",start:"2026-01-01",end:"2027-01-01",emailAlerts:false}},n?"other":"host");
-  }
-  const prefs={clubIds:[base,base+1],enabled:true,threshold:1.25};
-  assert.equal((await call("setHourAlertPreferences",prefs,"host")).status,403);
-  assert.equal((await db.doc("clubs/"+base).get()).get("req.emailAlerts"),false);
-  await ok("addOfficer",{clubId:base+1,address:actor.host.email},"other");
-  assert.equal((await call("setHourAlertPreferences",{...prefs,threshold:10.25},"host")).status,409);
-  await ok("setHourAlertPreferences",prefs,"host");
-  for(const n of [0,1]){
-    const req=(await db.doc("clubs/"+(base+n)).get()).get("req");
-    assert.equal(req.hours,10+n);
-    assert.equal(req.emailAlerts,true);
-    assert.equal(req.alertGap,1.25);
-  }
+test("manual hour reminders deliver privately only to selected eligible members",async()=>{
+  const clubId=id+490;
+  const {day,plusDays}=require("../functions/workspace");
+  const today=day();
+  await ok("createClub",{id:clubId,short:"AL",name:"Service club",contact:"alerts@example.org",
+    about:"Students volunteer in a school service program.",visibility:"private",
+    req:{hours:20,label:"Term",start:plusDays(today,-10),end:plusDays(today,10),alertGap:2}},"host");
+  const code=(await db.doc("clubSecrets/"+clubId).get()).get("code");
+  await ok("joinClub",{code},"student");
+  await ok("joinClub",{code},"classmate");
+  assert.equal((await call("previewHourReminders",{clubId},"student")).status,403);
+  const preview=await ok("previewHourReminders",{clubId},"host");
+  assert.equal(preview.date,today);
+  assert.deepEqual(preview.rows.map(member=>member.userId).sort(),[actor.classmate.uid,actor.student.uid].sort());
+  assert.ok(preview.rows.every(member=>member.expected===10 && !("email" in member)));
+  const selected={clubId,date:today,userIds:[actor.student.uid,actor.other.uid],confirm:true};
+  assert.equal((await call("sendHourReminders",selected,"student")).status,403);
+  assert.equal((await db.collection("notices").where("clubId","==",clubId).get()).size,0);
+  const sent=await Promise.all([ok("sendHourReminders",selected,"host"),ok("sendHourReminders",selected,"host")]);
+  assert.deepEqual(sent.map(result=>result.sent).sort(),[0,1]);
+  const notices=await db.collection("notices").where("clubId","==",clubId).get();
+  assert.equal(notices.size,1);
+  assert.equal(notices.docs[0].get("userId"),actor.student.uid);
+  assert.equal(notices.docs[0].get("kind"),"hourReminder");
+  assert.equal(notices.docs[0].get("read"),false);
+  const refreshed=await ok("previewHourReminders",{clubId},"host");
+  assert.deepEqual(refreshed.rows.map(member=>member.userId),[actor.classmate.uid]);
 });
 
 test("SchooLinks PDF statuses and club totals are applied once from the report", async()=>{

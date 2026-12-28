@@ -104,6 +104,8 @@ test('public pages confine the disclaimer to the footer and provide a unified re
     await p.evaluate(mode=>navigatePublic(mode),mode);
     assert.equal(await p.locator('main, header').allTextContents().then(parts=>parts.join(' ').includes('(Demo activity is fictional.)')),false);
     assert.equal(await p.locator('footer small').textContent(),'(Demo activity is fictional.)');
+    assert.equal(await p.locator('footer .public-brand').count(),0);
+    assert.equal(await p.locator('footer .public-prefs-trigger').isVisible(),true);
   }
   await p.locator('#signupForm [type="submit"]').click();
   assert.equal(await p.locator('#signupForm [name="role"]').count(),0);

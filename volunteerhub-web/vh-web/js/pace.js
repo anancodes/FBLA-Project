@@ -43,25 +43,24 @@ const HourPace = (() => {
     return results;
   }
 
-  function message(club, name, earned, pace, site){
-    const base = site.split("#")[0];
-    const paths = /^https?:\/\//.test(base) ? "Volunteer hours: " + base + "#clubs\nOwner view: " + base + "#manage" :
-      "In Altruit, open My clubs as a volunteer or People & clubs as an owner.";
-    const deadline = new Intl.DateTimeFormat("en-US", {dateStyle:"long", timeZone:"UTC"}).format(new Date(club.req.end + "T00:00:00Z"));
-    return {
-      subject: "Service hours check-in · " + club.short,
-      body: [
-        "Hi " + name + ",",
-        "For " + club.name + " (" + club.req.label + "), you have " + format(earned) +
-          " approved hours. The expected total today is " + format(pace.expected) +
-          " hours, putting you " + format(pace.gap) + " hours behind pace.",
-        "Your goal is " + format(club.req.hours) + " hours by " + deadline +
-          ". Review your hours, log any completed outside service, or find your next shift.",
-        paths,
-        "Your club owner receives this check-in too."
-      ].join("\n\n")
-    };
+  function reminderCandidates(club, members, events, regs, logs, senderId, date = today()){
+    const counts = totals(club, events, regs, logs, date);
+    return members.filter(m => m.userId !== senderId && m.userId !== club.createdBy &&
+      ["member","officer"].includes(m.role)).map(m => {
+      const hours = counts.get(m.userId);
+      const earned = hours ? hours.eventHours + hours.approved : 0;
+      const pace = progress(club.req, earned, date);
+      return {userId:m.userId,name:m.name || "Member",earned,...pace};
+    }).filter(row => row.behind);
   }
-  return {timeZone, today, day, format, defaultGap, progress, totals, message};
+
+  function reminder(club, userId, earned, expected, at){
+    return {clubId:club.id,userId,read:false,at,kind:"hourReminder",
+      text:"Service hour reminder · " + club.name,
+      body:"You have " + format(earned) + " approved hours for " + club.req.label +
+        ". The expected total today is " + format(expected) + " hours. Your goal is " +
+        format(club.req.hours) + " hours. Open Clubs to review or add service hours."};
+  }
+  return {timeZone, today, day, format, defaultGap, progress, totals, reminderCandidates, reminder};
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = HourPace;

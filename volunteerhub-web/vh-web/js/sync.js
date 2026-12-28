@@ -6,7 +6,7 @@ const feedLabels = {
   hourLogs:"service hours", notices:"personal updates", announcements:"announcements",
   targetedAnnouncements:"event announcements", concerns:"reported concerns", organizers:"organizer verification",
   users:"member directory", clubEvents:"club shifts", clubMembers:"club rosters", clubHours:"club hours",
-  clubCodes:"club join codes", invites:"guest links", settings:"organization settings", gmail:"Gmail connection", profile:"account profile",
+  clubCodes:"club join codes", invites:"guest links", settings:"organization settings", profile:"account profile",
 };
 
 const Sync = {

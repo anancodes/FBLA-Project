@@ -14,7 +14,7 @@ const quarter = z.number().min(.25).multipleOf(.25);
 const skills = z.array(z.enum(["Lifting","Driving","Spanish","Tutoring","Cooking","Tech","First Aid"])).max(7);
 const person = {name:line(2,80),phone,zip:zip.or(z.literal("")),emergency:line(0,100),skills,
   availability:z.array(z.enum(["Weekday mornings","Weekday evenings","Weekends"])).max(3)};
-const term = object({hours:quarter.max(500),label:line(2,30),start:date,end:date,emailAlerts:z.boolean(),
+const term = object({hours:quarter.max(500),label:line(2,30),start:date,end:date,emailAlerts:z.boolean().optional(),
   alertGap:quarter.optional()}).refine(r=>r.end>r.start && (r.alertGap??0)<=r.hours).nullable();
 const club = {name:line(2,80),short:line(2,6).toUpperCase().regex(/^[A-Z0-9]+$/),about:body(20,1000),
   visibility:z.enum(["private","public"]),contact:address};
@@ -34,7 +34,8 @@ const schemas = {
   saveSettings:object({name:line(2,60),zip,about:body(0,160),contact:address.optional()}),
   createClub:object({id,...club,req:term.optional()}),archiveClub:object({clubId:id,archived:z.boolean()}),
   editClub:object({clubId:id,...club}),setGoal:object({clubId:id,req:term}),
-  setHourAlertPreferences:object({clubIds:z.array(id).min(1).max(100),enabled:z.boolean(),threshold:quarter.max(500).nullable()}),
+  previewHourReminders:object({clubId:id}),
+  sendHourReminders:object({clubId:id,date,userIds:z.array(uid).min(1).max(240),confirm:z.literal(true)}),
   joinClub:object({code:line(9,19).toUpperCase().regex(/^[A-Z0-9]{2,6}-(?:[A-Z0-9]{6}|[A-Z0-9]{12})$/)}),
   rotateCode:object({clubId:id}),removeMember:object({clubId:id,userId:uid,confirm:z.literal(true)}),
   demoteOfficer:object({clubId:id,userId:uid}),addOfficer:object({clubId:id,address}),

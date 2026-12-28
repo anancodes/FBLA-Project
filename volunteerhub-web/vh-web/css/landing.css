@@ -17,7 +17,6 @@ body.open-agenda .public-site .btn{font-family:var(--f-body);min-height:46px;pad
 .public-header nav>a:not(.btn){color:var(--ink);font-size:.9375rem;min-height:44px;display:flex;align-items:center;text-decoration:none}
 .public-header nav>a:not(.btn):hover{text-decoration:underline}
 .public-footer{display:grid;gap:.4rem;padding:2rem var(--site-gutter);border-top:1px solid var(--line);font-size:.875rem}
-.public-footer .public-brand{font-size:1.25rem}
 .public-footer-links{display:flex;align-items:flex-start;flex-wrap:wrap;gap:1.5rem;color:var(--muted)}
 .public-footer .public-prefs-trigger{font:inherit;color:inherit;min-height:40px;padding:8px 0;text-align:left;align-self:flex-start}
 body.open-agenda .public-site .pv-display-head h2{font-size:1rem;font-weight:600}
@@ -43,7 +42,6 @@ body.open-agenda .public-site .pv-display-head h2{font-size:1rem;font-weight:600
   .public-header nav{width:100%;justify-content:space-between;gap:.5rem}
   .public-header nav>a:not(.btn){font-size:.8125rem}
   body.open-agenda .public-header .btn{font-size:.875rem;padding:8px 14px;min-height:44px}
-  .public-footer-row{flex-wrap:wrap}
   .public-footer-links{gap:.75rem}
   .public-auth main{padding-top:2rem}
 }
@@ -80,7 +78,7 @@ body.open-agenda .public-site .pv-display-head h2{font-size:1rem;font-weight:600
   .public-header nav>a:nth-child(2){justify-self:end}
 }
 
-.public-footer-row,.account-header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.account-header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .account-disclaimer{display:block;color:var(--muted);font-size:.78rem;line-height:1.5}
 .pv-footer .account-disclaimer{flex-basis:100%}
 .public-auth main{max-width:36rem}

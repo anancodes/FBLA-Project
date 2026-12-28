@@ -98,12 +98,12 @@ function workspace(db,{secret}={}){
     if (input.req != null){
       requireValue(input.visibility === "private", "Only private clubs have member hour requirements.");
       requireValue(typeof input.req === "object" && !Array.isArray(input.req), "Invalid hour settings.");
-      const {hours,label,start,end,emailAlerts,alertGap} = input.req;
+      const {hours,label,start,end,alertGap} = input.req;
       requireValue(typeof hours === "number" && hours >= .25 && hours <= 500 &&
-        validDay(start) && validDay(end) && end > start && typeof emailAlerts === "boolean" &&
+        validDay(start) && validDay(end) && end > start &&
         (alertGap === undefined || typeof alertGap === "number" && Number.isInteger(alertGap * 4) && alertGap >= .25 && alertGap <= hours),
         "Check the club's service-hour settings.");
-      req = {hours,label:text(label,2,30,"Enter a term name."),start,end,emailAlerts,...(alertGap === undefined ? {} : {alertGap})};
+      req = {hours,label:text(label,2,30,"Enter a term name."),start,end,...(alertGap === undefined ? {} : {alertGap})};
     }
     const id = input.id;
     const lock = doc("clubQuotas",actor.id);

@@ -1,6 +1,6 @@
 # Altruit server and permissions
 
-[Deployment guide](../volunteerhub-web/vh-web/SETUP-FIREBASE.md) · [Reproducible checks](../tests/README.md) · [Optional Gmail setup](GMAIL-ALERTS.md)
+[Deployment guide](../volunteerhub-web/vh-web/SETUP-FIREBASE.md) · [Reproducible checks](../tests/README.md) · [Low-hours reminder policy](HOUR-REMINDERS.md)
 
 The browser handles display, filters, exports and Firebase Authentication. The Firebase client reads bounded, authorized Firestore queries for live updates. Every shared application write goes through a same-origin Vercel function. The Firebase Admin SDK bypasses rules, so the server independently checks the caller and the current documents, including the club role, in the transaction. Each club has one owner. Officers manage that club. Approval to post organization-wide is separate. Individual contact uses email.
 
@@ -26,7 +26,7 @@ Each action below uses `POST /api/<action>` and a strict JSON body unless marked
 | Organization and event updates | `postAnnouncement`, `deleteAnnouncement`, `readInbox`, SDK feed | `announcements`, `announcementTargets`, `users/*/eventMail`, `users`, `regs`, `broadcastLimits`, `audit` | Approved organizers, scoped roster, recipients computed by server. 3,000 characters. Idempotent IDs. Public updates stored once, event mail delivered only to account holders. |
 | Report a concern, organizer approvals, organization settings | `reportEvent`, `resolveConcern`, `requestOrganizer`, `reviewOrganizer`, `saveSettings` | `concerns`, `users`, `organizers`, `directory`, `settings/org`, `audit` | Four reports and two organizer requests per minute. Admin review only. No self-approval. Published settings contain public fields only. |
 | Club history | `audit` | `audit` | Server writes only. Manager-scoped result, no raw target IDs or email, authenticated cursor, 50 maximum. |
-| Low-hours alerts | `setGoal`, `/api/gmail?action=` with `status`, `connect` or `disconnect`, GET OAuth callback, GET `/api/maintenance` | `mailPrivate`, `hourAlertLedger`, `requestLimits`, verified Auth accounts, club records | Administrator OAuth, single-use state, 6 mailbox operations/min. Cron requires a separate bearer secret. Optional delivery is off until connected. |
+| Low-hours Inbox reminders | `setGoal`, `previewHourReminders`, `sendHourReminders` | `clubs`, `memberships`, `events`, `regs`, `hourLogs`, `notices`, `audit`, `requestLimits` | Private-club managers only. Bounded reads, rate limits, explicit selection and confirmation, eligibility rechecked in the transaction, one private notice per recipient, club and day. |
 | Theme, accessibility, sorting, tour replay, modal navigation and demo | Local only | Browser preferences and sample data | No live write, role or membership derived from local state. |
 
 ## Cost and abuse controls

@@ -5,7 +5,7 @@ Production uses [Altruit on Vercel](https://altruit.vercel.app/) and the Firebas
 ## Before releasing
 
 1. Run `npm ci`, `npm test`, the [emulator and Playwright suites](../../tests/README.md) and `npm run build` with Node 22 at the repository root. Review [data access, costs and the route map](../../docs/SECURITY.md).
-2. Use [Firebase Authentication](https://console.firebase.google.com/project/volunteerhub-12975/authentication/providers) with Email/Password enabled. In Settings require at least eight characters, a number and an uppercase letter. Enable email enumeration protection in User actions. Keep `altruit.vercel.app` as an authorized domain. For a new domain update the Auth list, reCAPTCHA domain restriction, Vercel production origin and Gmail redirect together.
+2. Use [Firebase Authentication](https://console.firebase.google.com/project/volunteerhub-12975/authentication/providers) with Email/Password enabled. In Settings require at least eight characters, a number and an uppercase letter. Enable email enumeration protection in User actions. Keep `altruit.vercel.app` as an authorized domain. For a new domain update the Auth list, reCAPTCHA domain restriction, and Vercel production origin together.
 3. In [Firebase App Check](https://console.firebase.google.com/project/volunteerhub-12975/appcheck/apps) the web app **Altruit Web** uses Fraud Defense (reCAPTCHA Enterprise), a score-based web key restricted to the current and previous Vercel production hostnames and a one-hour token lifetime. Use the same public site key in Vercel. The API requires an App Check token. Review valid production traffic before enforcing App Check for Firebase products themselves. Plan for the [reCAPTCHA free usage limit](https://cloud.google.com/recaptcha/pricing).
 4. Use a project-scoped service account. Grant Firestore data access and read-only Firebase Auth user lookup, typically Cloud Datastore User and Firebase Authentication Viewer. Check that token revocation lookups work. Do not grant project ownership to the running application. Protect the GitHub production branch and review changes to the build or server before deploying.
 5. Set production variables on Vercel as shown below. Leave the repository root as the project root, use the Other framework preset and the checked-in `vercel.json`. Keep one Vercel function region near the database. The project starts in `iad1`. Check measured latency before changing regions. Avoid sharing production credentials with preview builds.
@@ -19,7 +19,6 @@ Production uses [Altruit on Vercel](https://altruit.vercel.app/) and the Firebas
 | `FIREBASE_APP_CHECK_SITE_KEY` | Public reCAPTCHA Enterprise web key. The build copies only this value into the site |
 | `CRON_SECRET` | Sensitive random string with at least 32 bytes of entropy for daily cleanup |
 | `ALTRUIT_URL` | Optional exact HTTPS origin override for `VERCEL_PROJECT_PRODUCTION_URL` |
-| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Optional organization mailbox OAuth credentials. Keep the secret sensitive. See [Gmail setup](../../docs/GMAIL-ALERTS.md) |
 
 ## Firestore rules and indexes
 

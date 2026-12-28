@@ -37,9 +37,9 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:8875 \
 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 GCLOUD_PROJECT=demo-volunteerhub \
 node --test --test-concurrency=1 tests/accounts.emulator.cjs tests/firestore.rules.test.cjs \
-  tests/hour-alerts.emulator.cjs tests/workspace.emulator.cjs
+  tests/workspace.emulator.cjs
 ```
 
-The browser exercises registration, verification, recovery, clubs, officer access, guest and signed-in QR flows, comments, service records, announcements and confirmation prompts. Firestore rules and server tests check role boundaries, privacy, transactional caps, duplicate requests, waitlists and removal. Mail uses a simulated provider. No paid services, live email delivery or deployed functions are required.
+The browser exercises registration, verification, recovery, clubs, officer access, guest and signed-in QR flows, comments, service records, announcements and confirmation prompts. Firestore rules and server tests check role boundaries, privacy, transactional caps, duplicate requests, waitlists and removal. Integration tests verify private reminder delivery, recipient selection and retry deduplication without a deployed service.
 
 The loopback test configuration skips App Check only for the demo project with both emulators. Unit tests exercise the production guard with a simulated verifier. Follow the [deployment guide](../volunteerhub-web/vh-web/SETUP-FIREBASE.md) for checks that require the actual domain, App Check provider, indexes or IAM.

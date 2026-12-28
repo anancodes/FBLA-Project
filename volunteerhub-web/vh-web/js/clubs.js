@@ -202,8 +202,6 @@ function saveClub(form, trigger, draftId){
   const hours = open || !d.reqHours ? 0 : Number(d.reqHours);
   if (goalOnly){
     if (!old || old.archived || !isClubManager(id,u)) return confirmationError(trigger,"You can set goals for active clubs you manage.");
-    d.emailAlerts = old.req?.emailAlerts && hours ? "on" : undefined;
-    d.alertGap = hours && old.req?.alertGap <= hours ? String(old.req.alertGap) : "";
     Object.assign(d,{name:old.name,about:old.about || "",contact:old.contact || "",short:old.short,visibility:old.visibility || "private"});
   } else if (old && !canManageOwnership(old.id,u)) return toast("Only the owner can change these club settings.", "bad");
   let short = d.short.trim().toUpperCase();
@@ -216,7 +214,6 @@ function saveClub(form, trigger, draftId){
   const threshold = customGap ? Number(d.alertGap) : HourPace.defaultGap(hours);
   const errs = {
     alertGap:hours && customGap && !(threshold >= 0.25 && threshold <= hours && Number.isInteger(threshold * 4)) ? "Use quarter hours between 0.25 and the term goal." : "",
-    emailAlerts:!open && d.emailAlerts && !hours ? "Set a term goal before enabling email alerts." : "",
     name:V.text(d.name.trim(), "the club name", 2, 80),
     about:V.text(d.about.trim(), "the club description", isNew || (d.about.trim() && old.about !== d.about.trim()) ? 20 : 0, 1000, true),
     contact:d.contact || isNew || old.contact ? V.email(d.contact.trim()) : "",
@@ -229,7 +226,7 @@ function saveClub(form, trigger, draftId){
   };
   if (!showErrors(form, errs)) return false;
   const club = {name:d.name.trim(), short, about:d.about.trim(), visibility:d.visibility,
-    ...(d.contact.trim() ? {contact:d.contact.trim().toLowerCase()} : {}), req:hours ? {hours, label:d.label.trim(), start:d.start, end:d.end, ...(customGap ? {alertGap:threshold} : {}), emailAlerts:!!d.emailAlerts} : null};
+    ...(d.contact.trim() ? {contact:d.contact.trim().toLowerCase()} : {}), req:hours ? {hours, label:d.label.trim(), start:d.start, end:d.end, ...(customGap ? {alertGap:threshold} : {})} : null};
   if (isNew && ui.clubDraft.step === 2){
     Object.assign(ui.clubDraft,club);
     return clubSetupStep(3);

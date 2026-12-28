@@ -546,11 +546,7 @@ const handlers = {
   changePassword: () => openPasswordChange(),
   deleteAccountReview: () => deleteMyAccount(),
   deleteAccountFinal: () => openAccountDeletionFinal(),
-  editHourAlerts: (_,id) => openHourAlertSettings(asId(id)),
-  gmailStatus:() => GmailAlerts.act("status"),
-  gmailConnect:() => GmailAlerts.act("connect"),
-  gmailDisconnectPrompt:() => openModal(`<h2>Disconnect Gmail?</h2><p>Scheduled hour alerts will pause for all clubs until an administrator reconnects a sending account.</p><div class="row"><button class="btn secondary" data-act="close">Keep connected</button><button class="btn danger" data-act="gmailDisconnect">Disconnect Gmail</button></div>`),
-  gmailDisconnect:() => { closeModal(); GmailAlerts.act("disconnect"); },
+  reviewHourReminders: (_,id,ev) => reviewHourReminders(asId(id),ev.target.closest("button")),
   composeAnnouncement: () => {
     if (eventUpdateOptions().length) openModal(announcementForm(), {dismissOnBackdrop:false});
   },

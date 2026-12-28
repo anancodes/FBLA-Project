@@ -21,7 +21,6 @@ function operationKey(button){
     if (id === "joinForm") return "join-club";
     if (id === "clubForm") return dataset.id ? "edit-club" : "create-club";
     if (id === "addOfficerForm") return `add-officer:${dataset.club}`;
-    if (id === "hourAlertsForm") return `club-alerts:${dataset.club || "all"}`;
     if (["profileForm","annForm","concernForm","logForm"].includes(id)) return id;
     if (id === "deleteAccountForm") return "delete-account";
     if (id === "eventForm") return `event:${dataset.id || "new"}`;

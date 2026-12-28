@@ -41,11 +41,11 @@ function followPublicURL(){
 function accountDisclaimer(){
   return '<small class="account-disclaimer">(Demo activity is fictional.)</small>';
 }
-function publicFooter(signedIn = false){
-  return `<footer class="public-footer"><div class="public-footer-row">
-    ${signedIn ? `<span class="public-brand">${LOGO}Altruit</span>` : `<a class="public-brand" href="#home" data-act="authmode" data-v="landing">${LOGO}Altruit</a>`}
+function publicFooter(){
+  return `<footer class="public-footer">
+    ${accountDisclaimer()}
     <div class="public-footer-links">${displaySettingsTrigger("linkbtn public-prefs-trigger")}${displaySettingsPanel()}</div>
-    </div>${accountDisclaimer()}</footer>`;
+  </footer>`;
 }
 function landingView(){
   return `<div class="public-site landing-page">

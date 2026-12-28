@@ -277,6 +277,9 @@ function clubForm(c, goalOnly = false){
       <div class="field"><label for="cl-start">Term starts</label><input id="cl-start" name="start" type="date" value="${esc(r.start)}"><span class="ferr" id="e-start"></span></div>
       <div class="field"><label for="cl-end">Term ends</label><input id="cl-end" name="end" type="date" value="${esc(r.end)}"><span class="ferr" id="e-end"></span></div>
     </div>
+    <div class="field"><label for="cl-reminder-gap">Reminder shortfall (hours)</label>
+      <input id="cl-reminder-gap" name="alertGap" type="number" min=".25" max="500" step=".25" value="${esc(r.alertGap ?? "")}" aria-describedby="reminder-gap-help e-alertGap">
+      <small id="reminder-gap-help" class="muted">Leave blank for a two-hour shortfall, or the full goal if it is smaller.</small><span class="ferr" id="e-alertGap"></span></div>
     <p class="muted small">Only hours earned during the term count toward this goal.</p></div>` : ""}
     ${step === 3 ? progressRegion("create-club") : ""}
     <p class="formerr" id="club-setup-error" role="alert"></p>

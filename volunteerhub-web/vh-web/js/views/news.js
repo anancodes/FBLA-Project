@@ -55,10 +55,10 @@ function volunteerInbox(u, clubUpdates = []){
   const messages = announcementsFor(u).map(a => ({...announcementMessage(a), unread:!seen.has(a.id)}))
     .concat(clubUpdates.map(update => ({key:`club-${update.id}`, title:update.clubName,
       body:update.body, unread:update.read===false, at:update.at, sender:update.from, type:"Club announcement"})))
-    .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:n.text, body:"", at:n.at,
-      sender:"Altruit", type:"Notification", unread:!!ui.newNotices?.has(n.id)})))
+    .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:n.text, body:n.body || "", at:n.at,
+      sender:"Altruit", type:n.kind === "hourReminder" ? "Hour reminder" : "Notification", unread:!!ui.newNotices?.has(n.id)})))
     .sort((a,b) => b.at.localeCompare(a.at));
-  return inboxList(messages, "Recent messages", "inbox-list-title", "No messages yet. Event updates, club announcements, and hour decisions will appear here.");
+  return inboxList(messages, "Recent messages", "inbox-list-title", "No messages yet. Event updates, club announcements, and hour reminders will appear here.");
 }
 
 function coordinatorInbox(u){

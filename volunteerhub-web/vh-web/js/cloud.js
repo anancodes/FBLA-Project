@@ -91,7 +91,7 @@ const Cloud = {
   async workspace(action, data = {}, {publicAccess = false} = {}){
     const config = this.workspaceURL();
     if (!config) throw {workspaceMessage:"The workspace service is unavailable."};
-    const read = ["deleteCheck","audit","positions","myEvents","clubAnnouncementList","eventPreview","ready"].includes(action);
+    const read = ["deleteCheck","audit","positions","myEvents","clubAnnouncementList","previewHourReminders","eventPreview","ready"].includes(action);
     return this.post(config + "/" + action,data,{publicAccess,read});
   },
 

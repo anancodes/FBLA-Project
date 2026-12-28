@@ -17,8 +17,11 @@ function windowLimit(maxKeys = 2048, now = Date.now){
   };
 }
 
-// Only this authenticated import accepts a PDF payload. All other actions keep their JSON limit.
-const requestBodyLimit = action => action === "importSchoolinksHours" ? 700 * 1024 : 16 * 1024;
+function requestBodyLimit(action){
+  if(action === "importSchoolinksHours") return 700 * 1024;
+  if(action === "sendHourReminders") return 36 * 1024;
+  return 16 * 1024;
+}
 
 function guard({local, origin, acceptsOrigin = source => source === origin(), appId, verify = token => getAppCheck().verifyToken(token), allow = windowLimit()}){
   return async (req,res) => {

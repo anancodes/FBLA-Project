@@ -1,6 +1,6 @@
 # Altruit
 
-Altruit helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes a shared member workspace, club management, event guest sign-up, announcements and scheduled Gmail check-ins. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Gmail setup](docs/GMAIL-ALERTS.md)
+Altruit helps nonprofits and school clubs recruit volunteers, schedule shifts, verify service and report hours. The site includes a shared member workspace, club management, event guest sign-up, announcements and manual low-hours Inbox reminders. [Competition scorecard and implementation plan](docs/FBLA-REVIEW.md) · [Low-hours reminders](docs/HOUR-REMINDERS.md)
 
 Vercel builds the production site and API from `main`. [Open Altruit](https://altruit.vercel.app/)
 
@@ -20,7 +20,7 @@ Run `npm ci` and `npm test` with Node 22 at the repository root. `npm run build`
 
 Volunteers need to search and join shifts from an ordinary browser, including on phones. Vanilla JavaScript and semantic HTML support native forms, links, focus and browser history. Vercel serves a static interface and a small set of Node.js functions. Self-hosted assets and the optional offline workbook let the sample workspace run without internet access. Firestore provides shared records and atomic changes to live data. Firebase Authentication establishes account identity and server-enforced permissions.
 
-Time passes even when nobody visits the app. A scheduled Node.js function therefore calculates expected club hours independently of the browser. Vercel Cron runs the worker once a day. The browser and worker import the same policy. A private Gmail OAuth credential authorizes the sending account, and a persisted draft ID lets a retry address the same message. [Delivery design and setup](docs/GMAIL-ALERTS.md)
+The browser demo and the server share the same service-hour calculation. The live API verifies management access, recalculates eligibility and creates private Inbox notices in a single transaction. Vercel Cron only prunes expired request counters. [How low-hours reminders work](docs/HOUR-REMINDERS.md)
 
 ## Features
 
@@ -36,7 +36,7 @@ Time passes even when nobody visits the app. A scheduled Node.js function theref
 
 **Accessibility** includes keyboard navigation, adjustable text size, high contrast, light and dark themes, and layouts for phones, tablets and desktops.
 
-Club managers set a term goal in **Admin → My clubs** and configure email delivery in **Discussions → Low-hours alerts**. Site administrators connect the sending mailbox there.
+Club managers set a term goal and shortfall threshold in **Admin → My clubs**. In **Discussions → Low-hours reminders**, they review eligible members and choose who receives an Inbox reminder.
 
 ## Project structure
 
@@ -61,8 +61,8 @@ Club managers set a term goal in **Admin → My clubs** and configure email deli
 | `js/tour.js` | First-login guided tour |
 | `js/actions.js` | What each button does |
 | `js/app.js` | Starts the app, draws screens and routes interaction |
-| `js/pace.js`, `js/gmail.js` | Shared pace and message logic, Gmail status and preview UI |
-| `api/` | Vercel workspace, Gmail and maintenance entry points |
+| `js/pace.js`, `js/hour-reminders.js` | Shared hour calculations and reminder review |
+| `api/` | Vercel workspace and maintenance entry points |
 | `functions/` | Validation, authorization, Firestore transactions, quota checks and optional mail delivery |
 | `js/cloud.js`, `js/sync.js` | Auth, attested requests, scoped listeners, pagination and recovery |
 | `scripts/build-vercel.cjs` | Copies public files and injects the public reCAPTCHA site key |

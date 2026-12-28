@@ -42,7 +42,7 @@ function loginView(){
       : `<div class="login-card"><h1>Opening your workspace</h1>${loadAccountStatus()}</div>`;
     return `<div class="public-site public-auth auth-entry">${accountHeader()}<main id="main" class="auth-spread auth-single" tabindex="-1">
       <div class="auth-form-panel">${panel}${ui.qrSigningIn ? '<p class="auth-account-link"><a href="#join" data-act="returnQR">Back to event sign-up</a></p>' : ""}</div>
-      </main>${publicFooter(true)}</div>`;
+      </main>${publicFooter()}</div>`;
   }
   if (ui.authMode === "landing") return landingView();
   if (ui.authMode === "join") return guestView();

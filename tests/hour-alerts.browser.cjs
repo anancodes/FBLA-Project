@@ -3,47 +3,36 @@ const assert = require("node:assert/strict");
 const helper = require("./browser-helpers.cjs");
 test.before(helper.start); test.after(helper.stop);
 
-test("club owner saves a threshold that survives refresh", async t => {
+test("a manager selects a recipient and the reminder appears in that member’s Inbox", async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}});
   await helper.signIn(p,1);
+  await p.evaluate(()=>{
+    clubById(1).req={hours:20,label:"Current term",start:addDays(-10),end:addDays(10)};
+  });
   await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="news"]').click();
   await p.locator('.subtabs [data-v="hour-alerts"]').click();
-  assert.equal(await p.locator(".mail-panel").count(),1);
-  await p.getByRole("button",{name:"Configure alerts",exact:true}).first().click();
-  await p.locator("#cl-alerts").check();
-  await p.locator("#cl-gap").fill("501");
-  await p.getByRole("button",{name:"Save alerts"}).click();
-  assert.equal(await p.locator("#cl-gap").getAttribute("aria-invalid"),"true");
-  await p.locator("#cl-gap").fill("1.25");
-  await p.getByRole("button",{name:"Save alerts"}).click();
-  await p.reload();
-  await p.locator(".alert-club-row").first().waitFor();
-  assert.match(await p.locator(".alert-club-row").first().textContent(),/Email alerts on.*1.25-hour/s);
+  await p.locator('.alert-club-row').filter({hasText:"HOSA"}).getByRole("button",{name:"Review recipients"}).click();
+  const dialog=p.getByRole("dialog",{name:/Remind members of HOSA/});
+  const choices=dialog.getByRole("checkbox");
+  assert.ok(await choices.count()>1);
+  for(const choice of await choices.all()) await choice.uncheck();
+  const send=dialog.getByRole("button",{name:"Send reminders"});
+  await send.click();
+  await dialog.getByText("Choose at least one member.").waitFor();
+  await dialog.getByRole("checkbox",{name:/Maya Chen/}).check();
+  await send.click();
+  const notices=await p.evaluate(()=>state.notices.filter(row=>row.kind==="hourReminder"));
+  assert.deepEqual(notices.map(row=>row.userId),[2]);
+  assert.equal(notices[0].read,false);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await p.evaluate(()=>{ state.session.userId=2; handlers.nav("news"); });
+  const reminder=p.locator("summary").filter({hasText:"Service hour reminder · HOSA – Future Health Professionals"});
+  await reminder.click();
+  await p.getByText(/The expected total today is 10 hours/).waitFor();
+  assert.equal(await p.evaluate(()=>state.notices.find(row=>row.kind==="hourReminder").read),true);
 });
-test("live settings recover from a connection failure and confirm disconnect",async t=>{
-  const p=await helper.page(t);
-  await helper.signIn(p,1);
-  await p.evaluate(()=>{
-    DB.live=true;
-    window.mailCalls=[];
-    GmailAlerts.request=async(action)=>{
-      mailCalls.push(action);
-      if (mailCalls.length===1) throw Error("Unavailable");
-      return action==="disconnect" ? {connected:false} : {connected:true,sender:"team@example.org"};
-    };
-  });
-  await p.evaluate(()=>handlers.nav("hour-alerts"));
-  await p.getByRole("button",{name:"Retry connection"}).click();
-  await p.getByRole("button",{name:"Disconnect Gmail"}).click();
-  await p.getByRole("button",{name:"Keep connected"}).click();
-  assert.deepEqual(await p.evaluate(()=>mailCalls),["status","status"]);
-  await p.getByRole("button",{name:"Disconnect Gmail"}).click();
-  await p.getByRole("dialog").getByRole("button",{name:"Disconnect Gmail"}).click();
-  await p.getByRole("button",{name:"Connect Gmail",exact:true}).waitFor();
-  assert.deepEqual(await p.evaluate(()=>mailCalls),["status","status","disconnect"]);
-});
+
 test("monthly totals reconcile with approved entries",async t=>{
   const p=await helper.page(t);
   await helper.signIn(p,2);await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
@@ -52,17 +41,4 @@ test("monthly totals reconcile with approved entries",async t=>{
   assert.equal(monthly,await p.evaluate(()=>userStats(currentUser().id).hours));
   await p.locator("[data-act=logout]").click();await helper.signIn(p,1);
   assert.equal(await p.locator('.rail [data-v="reports"]').count(),0);
-});
-
-test("a missing optional mailbox explains setup without offering a broken Connect button",async t=>{
-  const page=await helper.page(t);
-  await helper.signIn(page,1);
-  await page.evaluate(()=>{
-    DB.live=true;
-    GmailAlerts.request=async()=>({configured:false,connected:false});
-    handlers.nav("hour-alerts");
-  });
-  await page.getByText("Setup needed",{exact:true}).waitFor();
-  assert.equal(await page.locator("[data-act=gmailConnect]").count(),0);
-  assert.match(await page.locator(".mail-panel").textContent(),/enable email delivery/);
 });

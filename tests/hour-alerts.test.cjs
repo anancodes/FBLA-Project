@@ -1,10 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Pace = require("../volunteerhub-web/vh-web/js/pace");
-const {gmailMailbox, checkMember, rawMessage} = require("../functions/delivery");
 const club = {id:1, name:"Service Club", short:"SC", req:{label:"Fall", start:"2026-11-01", end:"2026-11-21", hours:20}};
-const message = {sender:"sender@example.org", volunteer:"volunteer@example.org", supervisor:"adviser@example.org",
-  ...Pace.message(club, "Maya", 8, Pace.progress(club.req, 8, "2026-11-11"), "https://example.org/#clubs")};
 
 test("pace includes equality, respects term boundaries, small goals and Central dates", () => {
   const progress = (earned,date,extra) => Pace.progress({...club.req,...extra},earned,date);
@@ -28,58 +25,14 @@ test("only attended club shifts and approved in-term logs contribute to the shor
   const logs = ["approved","pending","rejected"].map(status=>({clubId:1,userId:"u",date:"2026-11-05",status,hours:2}));
   assert.deepEqual(Pace.totals(club,events,regs,logs,"2026-11-11").get("u"),{eventHours:1.25, approved:2, pending:2});
 });
-function fixture(){
-  const entries = new Map(), available = new Set(), calls = [];
-  const ledger = {async change(key, fn){
-    const next = fn(entries.get(key));
-    if (next.write === null) entries.delete(key); else if (next.write) entries.set(key,next.write);
-    return next.result;
-  }};
-  const mailbox = {id:"sender", async createDraft(){ const id = "draft-" + calls.length; calls.push("create"); available.add(id); return id; },
-    async sendDraft(id){ if (!available.delete(id)) throw Object.assign(new Error(),{status:404}); calls.push("send"); }};
-  return {mailbox,calls,run:(overrides={})=>checkMember({ledger,key:"member",behind:true,mailbox,makeMessage:()=>message,...overrides})};
-}
-test("concurrent checks send once; a later observed recovery rearms the next episode", async () => {
-  const f = fixture();
-  assert.deepEqual((await Promise.all([f.run(),f.run()])).sort(),["busy","sent"]);
-  assert.equal(await f.run(),"alreadySent");
-  assert.equal(await f.run({behind:false}),"onTrack");
-  assert.equal(await f.run(),"sent");
-  assert.deepEqual(f.calls,["create","send","create","send"]);
-});
-test("a temporary Gmail failure retries the persisted draft", async () => {
-  const f=fixture(), send=f.mailbox.sendDraft;
-  f.mailbox.sendDraft=async()=>{throw new Error("timeout");};
-  await assert.rejects(f.run());
-  f.mailbox.sendDraft=send;
-  assert.equal(await f.run(),"sent");assert.deepEqual(f.calls,["create","send"]);
-});
-test("a lost acknowledgement flags a missing draft without sending a replacement",async()=>{
-  const f=fixture(), send=f.mailbox.sendDraft;
-  f.mailbox.sendDraft=async id=>{await send(id);throw new Error("response lost");};
-  await assert.rejects(f.run());f.mailbox.sendDraft=send;
-  assert.equal(await f.run(),"review");assert.equal(await f.run(),"review");
-  assert.deepEqual(f.calls,["create","send"]);
-});
-test("both recipients are required, including when resuming an existing draft",async()=>{
-  const f=fixture(), send=f.mailbox.sendDraft;
-  assert.equal(await f.run({makeMessage:()=>null}),"missingRecipient");
-  assert.deepEqual(f.calls,[]);
-  f.mailbox.sendDraft=async()=>{throw new Error("timeout");};await assert.rejects(f.run());
-  f.mailbox.sendDraft=send;
-  assert.equal(await f.run({makeMessage:()=>({...message,supervisor:"new@example.org"})}),"review");
-  assert.deepEqual(f.calls,["create"]);
-});
-test("Gmail transport sends a UTF-8 draft to the volunteer with a private adviser copy",async()=>{
-  const calls=[];
-  const api=gmailMailbox("id","test-access",async(url,options)=>{
-    calls.push([url,JSON.parse(options.body)]);
-    return {ok:true,json:async()=>({id:"id1"})};
-  });
-  const draft=await api.createDraft(message);await api.sendDraft(draft);
-  const wire=Buffer.from(calls[0][1].message.raw,"base64url").toString();
-  assert.match(wire,/To: volunteer@example.org\r\nBcc: adviser@example.org\r\n/);
-  assert.match(Buffer.from(wire.split("\r\n\r\n")[1],"base64").toString(),/2 hours behind pace/);
-  assert.match(calls[1][0],/drafts\/send$/);assert.deepEqual(calls[1][1],{id:"id1"});
-  assert.throws(()=>rawMessage({...message,supervisor:"x@example.org\r\nBcc: other@example.org"}));
+test("reminder previews exclude the owner, the sender, and members on pace",()=>{
+  const members=[["owner","owner"],["sender","officer"],["member","member"],["on-pace","member"]]
+    .map(([userId,role])=>({userId,name:userId,role}));
+  const logs=[{userId:"on-pace",clubId:1,date:"2026-11-11",status:"approved",hours:10}];
+  const rows=Pace.reminderCandidates({...club,createdBy:"owner"},members,[],[],logs,"sender","2026-11-11");
+  assert.deepEqual(rows.map(row=>row.userId),["member"]);
+  const notice=Pace.reminder(club,rows[0].userId,rows[0].earned,rows[0].expected,"2026-11-11T15:00:00Z");
+  assert.equal(notice.read,false);
+  assert.equal(notice.kind,"hourReminder");
+  assert.match(notice.body,/expected total today is 10 hours/);
 });

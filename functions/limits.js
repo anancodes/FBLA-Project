@@ -7,7 +7,7 @@ const {windowLimit} = require("./guard");
 // A warm process can reject a burst cheaply. Only the database can grant quota.
 const localLimit = windowLimit(8192);
 const perAccount = {
-  gmail:6, createProfile:3, requestOrganizer:2, reportEvent:4, createClub:2, createEvents:5,
+  previewHourReminders:8, sendHourReminders:3, createProfile:3, requestOrganizer:2, reportEvent:4, createClub:2, createEvents:5,
   importSchoolinksHours:6, approveHourBatch:6, joinClub:8, addOfficer:5, postAnnouncement:3, postClubAnnouncement:5,
   register:10, createLink:12, deleteCheck:3, deleteProfile:2, rotateCode:3
 };

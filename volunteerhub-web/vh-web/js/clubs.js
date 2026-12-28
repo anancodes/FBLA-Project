@@ -524,7 +524,7 @@ function schoolinksReviewForm(club,report){
     row.decision !== "skip" && row.date >= earliest && row.date <= TODAY);
   const skipped = report.length - entries.length;
   return `<form class="stack" id="schoolinksReviewForm" novalidate><h2>Review service entries</h2>
-    <p>Approved entries will count for ${esc(club.name)}. Entries pending school staff approval will go to your club’s officers.</p>
+    <p>Entries marked Approved in your report will count for ${esc(club.name)}. Entries pending school staff approval go to your club’s officers. All other statuses are skipped.</p>
     ${skipped ? `<p class="muted small">${skipped} ${skipped === 1 ? "entry was" : "entries were"} skipped because of status or date. Service dates must be within the past year.</p>` : ""}
     ${entries.length ? `<fieldset class="schoolinks-entry-picker">
       <legend>Select entries to import</legend>

@@ -609,7 +609,7 @@ const Cloud = {
     }
   },
   async saveNewProfile(user, profile){
-    const saved=await this.workspace("createProfile",this.person(profile));
+    const saved=await this.workspace("createProfile",{...this.person(profile),ageConfirmed:profile.ageConfirmed});
     if (!user.emailVerified) this.showAccountProfile(user, saved);
   },
   showAccountProfile(user, profile){

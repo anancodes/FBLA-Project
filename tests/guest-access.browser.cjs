@@ -30,6 +30,9 @@ test('a legacy event link books a guest with contact details and no club members
   await page.locator('#eventGuestForm [type="submit"]').click();
   assert.match(await page.locator('#e-email').textContent(),/email/i);
   await page.locator('#eg-email').fill('riley@example.org');
+  await page.locator('#eventGuestForm [type="submit"]').click();
+  assert.match(await page.locator('#e-ageConfirmed').textContent(),/at least 13/);
+  await page.locator('#eg-age').check();
   await page.locator('#eg-comments').fill('Coming by bus');
   assert.equal(await page.locator('#eg-waiver').count(),0);
   await page.locator('#eventGuestForm [type="submit"]').click();
@@ -68,12 +71,13 @@ test('coordinators download an event QR and can turn off its link after a confir
   assert.ok(await page.locator('#modal svg.qr-code path').getAttribute('d'));
   const download = page.waitForEvent('download');
   await page.locator('#modal [data-act="downloadQR"]').click();
-  assert.match((await download).suggestedFilename(),/^volunteerhub-qr-.*\.png$/);
+  assert.match((await download).suggestedFilename(),/^altruit-qr-.*\.png$/);
   await page.locator('#modal [data-act="close"]').first().click();
   await page.locator('.pv-utility-links [data-act="logout"]').click();
   await page.goto(link);
   await page.locator('#eg-name').fill('QR Guest');
   await page.locator('#eg-email').fill('qr-guest@example.org');
+  await page.locator('#eg-age').check();
   assert.equal(await page.locator('#eg-waiver').count(),0);
   await page.locator('#eventGuestForm [type="submit"]').click();
   assert.equal(await page.locator('h1').textContent(),'You’re signed up');

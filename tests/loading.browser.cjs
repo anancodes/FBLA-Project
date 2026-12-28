@@ -365,8 +365,10 @@ test('an unverified account only sees its verification screen', async t => {
   await heading.waitFor();
   assert.equal(await heading.evaluate(el => document.activeElement === el && getComputedStyle(el).outlineStyle === "none"),true);
   await page.keyboard.press("Tab");
-  const send = page.getByRole("button",{name:"Send verification email"});
-  assert.equal(await send.evaluate(el => document.activeElement === el && getComputedStyle(el).outlineStyle === "solid"),true);
+  await page.waitForFunction(() => {
+    const send = document.querySelector('[data-act="resendVerification"]');
+    return send && document.activeElement === send && getComputedStyle(send).outlineStyle === "solid";
+  });
   assert.equal(await page.evaluate(() => firebaseMock.singleReads),1);
   assert.equal(await page.getByRole("navigation",{name:"Main",exact:true}).count(),0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),true);
@@ -708,7 +710,7 @@ test("signup uses the committed profile and does not race it with an empty Fires
       actions.push(action);
       return action==="ready"?{version:1}:{...data,id:"new-member",email:"person@example.org"};
     };
-    await Cloud.signup({email:"person@example.org",name:"Jordan River",skills:[],availability:[],phone:""},"Example8");
+    await Cloud.signup({email:"person@example.org",name:"Jordan River",ageConfirmed:true,skills:[],availability:[],phone:""},"Example8");
     return {actions,reads:firebaseMock.singleReads,name:Cloud.pendingProfile.name,creating:Cloud.creatingProfile};
   });
   assert.deepEqual(result,{actions:["ready","createProfile"],reads:0,name:"Jordan River",creating:false});

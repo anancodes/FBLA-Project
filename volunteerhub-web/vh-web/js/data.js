@@ -85,7 +85,11 @@ function seed(){
     n = Math.min(n, vols.length);
     const pool = [...vols].sort(() => rnd() - 0.5);
     if (past && !pool.slice(0, n).includes(2) && rnd() < 0.55) pool.unshift(2);   // give Maya a history
-    if (!past && e.category === "Tutoring") { const k = pool.indexOf(2); if (k > -1 && k < n) pool.splice(k, 1); } // leave tutoring open for her
+    // Leave an upcoming public shift Maya can book even after today's shifts end.
+    if (!past && (e.category === "Tutoring" || e.date === addDays(8))){
+      const k = pool.indexOf(2);
+      if (k > -1 && k < n) pool.splice(k,1);
+    }
     if (fullDemo) { const k = pool.indexOf(2); if (k > -1) pool.splice(k, 1); }  // so she can try the waitlist
     if (e.date === addDays(2) && !pool.slice(0, n).includes(2)) pool.unshift(2);  // a shift soon, to demo reminders
     [...new Set(pool)].slice(0, n).forEach(uid => {

@@ -389,6 +389,7 @@ function workspace(db,{secret}={}){
     if (guest) requireValue(viaLink, "Use an event link to sign up as a guest.", 403);
     else { authenticated(actor); requireValue(!input.name && !input.email,"Use the signed-in account for this booking."); }
     const comments = text(input.comments,0,500,"Use 500 characters or fewer for comments.",true);
+    requireValue(!guest || input.ageConfirmed === true,"Confirm that you are at least 13 years old.");
     requireValue(!guest || (input.name && input.email),"Enter a name and email address.");
     const guestEmail = guest ? email(input.email) : "";
     const guestName = guest ? text(input.name,2,80,"Enter your full name.") : "";
@@ -422,7 +423,7 @@ function workspace(db,{secret}={}){
       const status = count < event.slots ? "registered" : "waitlist";
       const id = event.id + "_" + uid;
       tx.set(doc("regs",id),{id,userId:uid,eventId:event.id,status,hours:0,comments,linked:viaLink,
-        ...(guest ? {guestName,guestEmail} : {participantName:actor.name,participantEmail:actor.contactEmail || actor.email,participantPhone:actor.phone || ""}),
+        ...(guest ? {guestName,guestEmail,ageConfirmed:true} : {participantName:actor.name,participantEmail:actor.contactEmail || actor.email,participantPhone:actor.phone || ""}),
         createdAt:FieldValue.serverTimestamp()});
       tx.update(eventDoc(event.id),{registeredCount:count + Number(status === "registered"),waitlistCount:waiting-promoted.length+Number(status==="waitlist"),version:(event.version||0)+1});
       if (lock) tx.set(lock,{updatedAt:FieldValue.serverTimestamp()});

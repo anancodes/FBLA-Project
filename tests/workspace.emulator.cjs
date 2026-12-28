@@ -80,8 +80,9 @@ test("private event links are scoped, contact-only and revocable", async()=>{
   assert.equal((await call("register",{eventId},"other")).status,403);
   const {code} = await ok("createLink",{eventId},"host");
   assert.equal((await ok("eventPreview",{code})).event.id,undefined);
-  const input={code,name:"Guest Reader",email:"guest@example.org",comments:"Arriving by bus."};
+  const input={code,ageConfirmed:true,name:"Guest Reader",email:"guest@example.org",comments:"Arriving by bus."};
   assert.equal((await call("register",{...input,email:"wrong"})).status,400);
+  assert.equal((await call("register",{...input,ageConfirmed:false})).status,400);
   assert.equal((await call("register",{eventId,name:input.name,email:input.email})).status,400);
   assert.equal((await ok("register",input)).status,"registered");
   assert.equal((await ok("register",input)).status,"registered");
@@ -218,7 +219,7 @@ test("a full waitlist cannot grow through guest signups",async()=>{
     batch.set(db.doc("regs/"+row),{id:row,eventId,userId,status:i?"waitlist":"registered",hours:0});
   }
   await batch.commit();
-  assert.equal((await call("register",{code,name:"Guest visitor",email:"fixture@example.org"})).status,409);
+  assert.equal((await call("register",{code,ageConfirmed:true,name:"Guest visitor",email:"fixture@example.org"})).status,409);
 });
 
 test("a manager removal promotes one person, and only a manager can fill a remaining seat with a walk-in",async()=>{
@@ -287,7 +288,7 @@ test("open clubs track attendance without issuing membership codes or granting a
   assert.equal((await call("createLink",{eventId},"classmate")).status,403);
   const {code}=await ok("createLink",{eventId},"other");
   assert.equal((await ok("eventPreview",{code})).event.id,undefined);
-  assert.equal((await ok("register",{code,name:"Sam Hill",email:"open-guest@example.org",comments:""})).status,"registered");
+  assert.equal((await ok("register",{code,ageConfirmed:true,name:"Sam Hill",email:"open-guest@example.org",comments:""})).status,"registered");
   assert.equal((await db.collection("memberships").where("clubId","==",clubId).get()).size,1);
   const update={clubId,body:"A club message.",requestId:"ea618eb9-340b-409c-a46d-51ebed389178"};
   assert.equal((await call("postClubAnnouncement",update,"other")).status,403);
@@ -355,7 +356,7 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   const scheduled={...event(eventId,undefined,clubId,4),date:"2097-01-04",skills:[],category:"Food Pantry"};
   await ok("createEvents",{event:scheduled},owner);
   const {code}=await ok("createLink",{eventId},owner);
-  const guest={code,name:"Guest Visitor",email:actor.other.email,comments:"Guest pass."};
+  const guest={code,ageConfirmed:true,name:"Guest Visitor",email:actor.other.email,comments:"Guest pass."};
   await ok("register",guest);
   await ok("register",{...guest,email:guest.email.toUpperCase()});
   const reg=await db.collection("regs").where("eventId","==",eventId).limit(4).get();

@@ -86,7 +86,7 @@ function downloadQR(text, title){
   canvas.toBlob(blob => {
     if (!blob) return toast("Your browser couldn't create the image. Take a screenshot of the code instead.", "bad");
     const a = document.createElement("a"), href = URL.createObjectURL(blob);
-    a.href = href; a.download = `volunteerhub-qr-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "guest"}.png`;
+    a.href = href; a.download = `altruit-qr-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "guest"}.png`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
     toast("QR code downloaded.");
@@ -276,7 +276,8 @@ function eventGuestView(){
       <h2>Sign up as a guest</h2>
       ${!ui.invite.sample && Cloud.enabled ? '<p class="muted small">Guest hours count toward the event’s total. Sign in to keep a record on your account.</p>' : ""}
       <div class="field"><label for="eg-name">Full name</label><input id="eg-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"><span id="e-name" class="ferr"></span></div>
-      <div class="field"><label for="eg-email">Email</label><input id="eg-email" name="email" autocomplete="email" type="email" maxlength="254" required aria-describedby="eg-contact e-email"><small id="eg-contact" class="muted">Used by the organizer to contact you about the event.</small><span id="e-email" class="ferr"></span></div>`}
+      <div class="field"><label for="eg-email">Email</label><input id="eg-email" name="email" autocomplete="email" type="email" maxlength="254" required aria-describedby="eg-contact e-email"><small id="eg-contact" class="muted">Used by the organizer to contact you about the event.</small><span id="e-email" class="ferr"></span></div>
+      ${ageConfirmation("eg-age")}`}
       ${signupComments("eg-comments")}
       ${progressRegion("event-guest")}
       <p class="formerr" id="event-guest-error" role="alert"></p>
@@ -288,8 +289,10 @@ function saveEventGuest(form){
   if (!invite?.code || !entry?.event) return;
   const payload = new FormData(form), name = String(payload.get("name") || "").trim(), email = String(payload.get("email") || "").trim().toLowerCase();
   const comments = String(payload.get("comments") || "").trim();
+  const ageConfirmed = payload.get("ageConfirmed") === "on";
   const u = currentUser(), signed = eventAccountSelected();
   if (!showErrors(form,{name:signed ? "" : V.name(name),email:signed ? "" : V.email(email),
+    ageConfirmed:signed || ageConfirmed ? "" : "Confirm that you are at least 13 years old.",
     comments:V.text(comments,"comments",0,500,true)})) return;
   const done = result => {
     if (ui.invite !== invite) return;
@@ -305,7 +308,7 @@ function saveEventGuest(form){
       : Cloud.friendly(error);
   };
   if (!localInvitation(invite)) return runPending("event-guest","Saving your sign-up…",form.querySelector('[type="submit"]'),
-    () => Cloud.workspace("register",{...inviteInput(invite),...(signed?{}:{name,email}),comments},{publicAccess:!signed}),done,failure);
+    () => Cloud.workspace("register",{...inviteInput(invite),...(signed?{}:{name,email,ageConfirmed}),comments},{publicAccess:!signed}),done,failure);
   try {
     const {event,data} = localEventInvite(invite);
     const existing = data.regs.find(r => r.eventId === event.id && (signed ? r.userId === u.id : r.guestEmail === email) && r.status !== "cancelled");

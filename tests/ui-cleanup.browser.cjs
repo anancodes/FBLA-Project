@@ -32,6 +32,9 @@ test('signup and search work with an optional ZIP code',async t => {
   }
   await p.locator('#su-pass').fill('Demo1234'); await p.locator('#su-pass2').fill('Demo1234'); assert.equal(await p.locator('#su-waiver').count(),0);
   await p.locator('#signupForm [type="submit"]').click();
+  assert.match(await p.locator('#e-ageConfirmed').textContent(),/at least 13/);
+  await p.locator('#su-age').check();
+  await p.locator('#signupForm [type="submit"]').click();
   await p.locator('[data-act="tourEnd"]').click();
   assert.equal(await p.evaluate(() => currentUser().zip),'');
   await p.locator('.rail [data-v="find"]').click();
@@ -71,15 +74,17 @@ test('live signup receives the optional ZIP without changing role or verificatio
   await p.locator('#signup-contact > summary').click();
   await p.locator('#su-location').fill('20001');
   await p.evaluate(() => { Cloud.enabled = Cloud.ready = true; Cloud.signup = async profile => { window.capturedSignup = profile; }; });
+  await p.locator('#su-age').check();
   await p.locator('#signupForm [type="submit"]').click();
   const result = await p.evaluate(() => window.capturedSignup);
   assert.equal(result.waiverAt,undefined);
+  assert.equal(result.ageConfirmed,true);
   assert.equal('role' in result,false); assert.equal(result.verified,false); assert.equal(result.zip,'20001'); assert.equal('admin' in result,false);
 });
 
 test('Opportunities lists only eligible shifts and moves a new registration to My schedule',async t => {
   const p = await helper.page(t); await helper.signIn(p);
-  await p.evaluate(() => { currentUser().zip = "20001"; handlers.nav("find"); });
+  await p.evaluate(() => { currentUser().zip = ""; handlers.nav("find"); });
   assert.equal(await p.locator('#findForm input[type="checkbox"],[data-act="viewMode"]').count(),0);
   const rows = p.locator('#open-shifts > li');
   assert.ok(await rows.count() > 0);
@@ -100,6 +105,26 @@ test('Opportunities lists only eligible shifts and moves a new registration to M
   assert.equal(await p.evaluate(() => document.activeElement.id),'search-results');
   await p.locator('.rail [data-v="shifts"]').click();
   assert.equal(await p.locator(`#upcoming-shifts [data-act="moreInfo"][data-id="${ids[0]}"]`).count(),1);
+});
+
+test("Opportunities exposes full shifts with room on their waitlist", async t => {
+  const p = await helper.page(t);
+  await helper.signIn(p);
+  await p.evaluate(() => {
+    const event = state.events.find(e => !e.clubId && isVerified(e));
+    state.events.push(
+      {...event,id:99501,date:addDays(28),title:"Waitlist open",slots:3,registeredCount:3,waitlistCount:2},
+      {...event,id:99502,date:addDays(29),title:"Waitlist full",slots:3,registeredCount:3,waitlistCount:50}
+    );
+    currentUser().zip = "";
+    handlers.nav("find");
+  });
+  const list = p.getByRole("region",{name:"Shifts with waitlists"});
+  const row = list.getByRole("listitem").filter({hasText:"Waitlist open"});
+  await row.getByRole("button",{name:"Join waitlist"}).click();
+  assert.equal(await list.getByText("Waitlist full",{exact:true}).count(),0);
+  await p.locator("#confirm-action").click();
+  assert.equal(await p.evaluate(() => myReg(currentUser().id,99501)?.status),"waitlist");
 });
 
 test('schedule previews the last three shifts',async t => {
@@ -351,6 +376,7 @@ test('a new member can join, log outside service, and receive approved hours thr
   await p.locator('.landing-actions a[href="#signup"]').click();
   await p.locator('#su-name').fill('Jamie Volunteer'); await p.locator('#su-email').fill('jamie@example.org');
   await p.locator('#su-pass').fill('Demo1234'); await p.locator('#su-pass2').fill('Demo1234'); assert.equal(await p.locator('#su-waiver').count(),0);
+  await p.locator('#su-age').check();
   await p.locator('#signupForm [type="submit"]').click(); await p.locator('[data-act="tourEnd"]').click();
   const userId = await p.evaluate(() => currentUser().id);
   await p.locator('.rail [data-v="clubs"]').click();

@@ -30,6 +30,8 @@ function doSignup(form){
   const email = completing ? Cloud.auth.currentUser.email : d.email.trim().toLowerCase();
   const hosted = !OFFLINE_WORKBOOK || Cloud.enabled;
   const errors = {name:V.name(d.name), email:V.email(email), phone:V.phone(d.phone), zip:d.zip.trim() ? zipError(d.zip) : ""};
+  const ageConfirmed = d.ageConfirmed === "on";
+  errors.ageConfirmed = ageConfirmed ? "" : "Confirm that you are at least 13 years old.";
   if (!completing){
     errors.password = V.password(d.password);
     errors.confirm = d.password === d.confirm ? "" : "Passwords don't match.";
@@ -38,7 +40,7 @@ function doSignup(form){
   if (!hosted && state.users.some(u => u.email === email)) errors.email = "An account with this email already exists. Try signing in.";
   if (!showErrors(form, errors)) return;
   const profile = {name:d.name.trim(), email, phone:d.phone.trim(), skills:[], availability:[], zip:d.zip.trim(), emergency:"",
-    verified:false, reads:[], toured:false};
+    ageConfirmed, verified:false, reads:[], toured:false};
   if (hosted){
     return runPending("auth", completing ? "Saving your profile…" : "Creating your account…", form.querySelector('[type="submit"]'),
       () => completing ? Cloud.saveNewProfile(Cloud.auth.currentUser, profile) : Cloud.signup(profile, d.password),
@@ -163,7 +165,8 @@ function joinWaitlist(eid, trigger, comments = ""){
   if (!u || !canSeeEvent(e,u)) return confirmationError(trigger, "This shift is no longer available to you.");
   if (DB.live) return saveWorkspaceRegistration(e,trigger,comments);
   if (myReg(u.id, eid)) return confirmationError(trigger, "You're already on the list for this event.");
-  if (spotsLeft(e) > 0) return signup(eid, trigger, comments);                       // a spot is open, so just sign up
+  if (spotsLeft(e) > 0) return signup(eid, trigger, comments);
+  if (!waitlistHasRoom(e)) return confirmationError(trigger, "This shift and its waitlist are full.");
   const clash = findClash(u.id, e);
   if (clash) return confirmationError(trigger, `This overlaps with ${clash.title} (${timeRange(clash)}) that day.`);
   const r = {id:DB.registrationId(eid, u.id), userId:u.id, eventId:eid, status:"waitlist", hours:0,comments};
@@ -420,7 +423,7 @@ function postAnnouncement(form, trigger, draftId = DB.newId("announcements")){
     return trigger ? confirmationError(trigger,error) : showErrors(form,{audience:error});
   }
   if (!trigger) return openConfirmation({title:"Send this event update?",subject:title,key:"post-announcement",
-    detail:`Shares this update in Discussions with signed-up and waitlisted account holders for ${event.title}.`,
+    detail:`Sends this to signed-up and waitlisted account holders for ${event.title}. Guests can be contacted by email from the roster.`,
     content:`<p class="confirmation-message">${esc(body)}</p>`,label:"Send event update",opener:form.querySelector('[type="submit"]')},
     button => postAnnouncement(form,button,draftId));
   const audience = String(event.id), user = currentUser();
@@ -445,7 +448,7 @@ function submitConcern(form){
   };
   if (!showErrors(form, errs)) return;
   if (state.concerns.some(c => c.eventId === e.id && c.userId === u.id && c.status === "open")){
-    closeModal(); return toast("You already reported this listing. A coordinator is reviewing it.");
+    closeModal(); return toast("You already reported this listing. A site admin can review it.");
   }
   const record = {id:DB.newId("concerns"), eventId:e.id, userId:u.id, reason, details, at:new Date().toISOString(), status:"open"};
   return saveFormRecord(form,"concerns",{id:record.id,record},"Sending report…", () => {

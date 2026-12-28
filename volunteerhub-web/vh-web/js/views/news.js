@@ -82,7 +82,7 @@ function announcementForm(eventId){
         <option value="">Choose an event</option>
         ${upcoming.map(e => `<option value="${esc(e.id)}"${e.id === eventId ? " selected" : ""}>${esc(e.title)} (${fmtDate(e.date)})</option>`).join("")}
       </select>
-      <small id="an-aud-help" class="muted">Signed-up and waitlisted volunteers with accounts receive this in Discussions.</small>
+      <small id="an-aud-help" class="muted">This goes to signed-up and waitlisted volunteers with Altruit accounts. Use the event roster to email guests separately.</small>
       <span class="ferr" id="e-audience"></span>
     </div>
     <div class="field">

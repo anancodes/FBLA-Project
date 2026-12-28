@@ -106,6 +106,9 @@ function trapModalTab(ev){
   }
 }
 
+function ageConfirmation(id){
+  return `<div class="field eligibility-field"><label class="check" for="${id}"><input id="${id}" name="ageConfirmed" type="checkbox" required aria-describedby="e-ageConfirmed"> I am at least 13 years old.</label><span id="e-ageConfirmed" class="ferr"></span></div>`;
+}
 function shiftAgeRequirements(event){
   if (!event.minAge) return "";
   return `<p class="confirmation-requirements"><strong>Ages ${esc(event.minAge)} and older.</strong></p>`;
@@ -317,7 +320,7 @@ function calendarView(events, chipFor){
 }
 function calChip(e, cls, label = ""){
   const name = `${e.title}, ${fmtDate(e.date)}, ${timeRange(e)}${label ? ` (${label})` : ""}`;
-  return `<button class="cal-chip ${cls}" data-act="calEvent" data-id="${esc(e.id)}" aria-label="${esc(name)}" title="${esc(name)}"><b>${fmtTime(e.start).replace(":00", "").replace(" ", "").toLowerCase()}</b> ${esc(e.title)}</button>`;
+  return `<button class="cal-chip ${cls}" data-act="calEvent" data-id="${esc(e.id)}" aria-label="${esc(name)}" title="${esc(name)}"><b>${fmtTime(e.start).replace(":00", "").replace(" ", "").toLowerCase()}</b> ${esc(e.title)}${cls === "waitlisted" ? ' <span class="cal-availability">Waitlist available</span>' : ""}</button>`;
 }
 function listCalToggle(mode, key){
   return `<div class="view-toggle" role="group" aria-label="View as">

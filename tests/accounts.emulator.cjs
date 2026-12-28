@@ -63,6 +63,7 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     assert.match(await page.locator("#e-password").textContent(),/8/);
     await page.locator("#su-pass").fill(password);
     await page.locator("#su-pass2").fill(password);
+    await page.locator("#su-age").check();
     assert.equal(await page.locator("#su-waiver").count(),0);
     await page.locator('#signupForm button[type="submit"]').click();
     const heading = "Verify your email";
@@ -71,6 +72,7 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     const profile = await page.evaluate(async () => (await Cloud.fs.doc("users/" + Cloud.auth.currentUser.uid).get({source:"server"})).data());
     assert.equal(profile.name,"River Park");
     assert.equal(profile.waiverAt,undefined);
+    assert.equal(profile.ageConfirmed,true);
     assert.equal(profile.role,undefined);
     assert.equal(profile.email,email);
     assert.equal(profile.verified,false);
@@ -144,6 +146,7 @@ test("an existing sign-in with an interrupted profile can complete setup and rec
   await page.getByRole("heading",{name:"Finish your profile"}).waitFor();
   assert.equal(await page.locator("#su-waiver").count(),0);
   await page.locator("#su-name").fill("Morgan Hill");
+  await page.locator("#su-age").check();
   await page.getByRole("button",{name:"Save profile"}).click();
   await page.getByRole("heading",{name:"Verify your email"}).waitFor();
   assert.equal(await page.evaluate(() => Cloud.pendingProfile.name),"Morgan Hill");
@@ -252,6 +255,7 @@ async function openClubSignUp(t,page){
   await phone.getByRole("heading",{name:"Garden planting"}).waitFor();
   await phone.locator("#eg-name").fill("Robin Park");
   await phone.locator("#eg-email").fill(account.email);
+  await phone.locator("#eg-age").check();
   await phone.locator('#eventGuestForm [name=comments]').fill("Guest comment");
   await phone.locator('#eventGuestForm [type="submit"]').click();
   await phone.getByRole("heading",{name:"You’re signed up"}).waitFor();

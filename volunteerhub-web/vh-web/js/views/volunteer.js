@@ -16,6 +16,7 @@ function signupControl(e, u){
   if (r && r.status === "registered") return `<span class="pill good">You're signed up</span>`;
   if (r && r.status === "waitlist") return `<span class="pill mark">Waitlist${waitlistPosition(r) ? " #" + waitlistPosition(r) : ""}</span>${shiftCancellationButton(r)}`;
   if (left > 0) return `<button class="btn" data-act="signup" aria-haspopup="dialog" data-id="${esc(e.id)}" aria-label="Sign up for ${esc(e.title)}">Sign up</button>`;
+  if (!waitlistHasRoom(e)) return '<span class="pill">Waitlist full</span>';
   return `<button class="btn secondary" data-act="waitlist" aria-haspopup="dialog" data-id="${esc(e.id)}">Join waitlist</button>`;
 }
 
@@ -88,9 +89,9 @@ function vFind(u){
   let list = state.events.filter(event => {
     const club = clubById(event.clubId);
     const inScope = privateFeed ? activeClubs.has(event.clubId) : !event.clubId || isOpenClub(club);
-    return inScope && canSignUpFor(event,u);
+    return inScope && canRequestShift(event,u) && (spotsLeft(event) > 0 || waitlistHasRoom(event));
   }).sort(byDate);
-  const hasOpenShifts = list.length > 0;
+  const hasShifts = list.length > 0;
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
   if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.desc, privateFeed ? "" : e.location, !privateFeed && eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
   if (origin){
@@ -98,6 +99,10 @@ function vFind(u){
     if (f.radius !== "any") list = list.filter(e => distances.get(e.id) <= +f.radius);
     list.sort((a,b) => ((distances.get(a.id) ?? Infinity) - (distances.get(b.id) ?? Infinity)) || byDate(a,b));
   }
+  const open = list.filter(event => spotsLeft(event) > 0);
+  const waiting = list.filter(event => spotsLeft(event) <= 0);
+  const rows = events => events.map(event => shiftRow(event,signupControl(event,u),
+    event.clubId ? `<span class="muted small">${esc(clubById(event.clubId)?.short || "")}</span>` : "")).join("");
   return `${heading}
   <form id="findForm" class="search-form" role="search" novalidate>
     <div class="opportunity-search">
@@ -109,10 +114,13 @@ function vFind(u){
       <div class="grid2">${zipField("f-location",origin?.zip,"Search near ZIP code")}<div class="field"><label for="f-radius">Distance from ZIP code</label><select id="f-radius" name="radius">${[["5","Within about 5 miles"],["10","Within about 10 miles"],["25","Within about 25 miles"],["50","Within about 50 miles"],["any","Any distance"]].map(([v,l]) => `<option value="${v}" ${f.radius === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
     </details>`}
   </form>
-  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><div class="spread results-heading"><h2 id="search-results-title">${list.length} ${list.length === 1 ? "open shift" : "open shifts"}</h2>
+  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><div class="spread results-heading"><h2 id="search-results-title">${open.length} ${open.length === 1 ? "open shift" : "open shifts"}</h2>
     ${privateFeed && list.length ? listCalToggle(f.mode || "list","find") : ""}</div>
     ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
-    ${list.length ? privateFeed && f.mode === "calendar" ? calendarView(list,event=>calChip(event,"open","Open shift")) : `<ul class="shift-list" id="open-shifts">${list.map(e => shiftRow(e,signupControl(e,u),e.clubId ? `<span class="muted small">${esc(clubById(e.clubId)?.short || "")}</span>` : "")).join("")}</ul>` : `<p class="empty">${hasOpenShifts ? `No open shifts match. Try a different search${origin ? " or a wider distance" : ""}.` : privateFeed ? "No open shifts from your clubs right now. Check back when your clubs post new events." : "No open shifts yet. Opportunities will appear here as organizers post them."}</p>`}</section>`
+    ${!list.length ? `<p class="empty">${hasShifts ? `No shifts match. Try a different search${origin ? " or a wider distance" : ""}.` : privateFeed ? "No open shifts from your clubs right now. Check back when your clubs post new events." : "No open shifts yet. Opportunities will appear here as organizers post them."}</p>`
+      : privateFeed && f.mode === "calendar" ? calendarView(list,event=>spotsLeft(event) > 0 ? calChip(event,"open","Open shift") : calChip(event,"waitlisted","Waitlist available"))
+      : `${open.length ? `<ul class="shift-list" id="open-shifts">${rows(open)}</ul>` : ""}
+        ${waiting.length ? `<section class="section" aria-labelledby="waitlist-options-title"><h3 id="waitlist-options-title">Shifts with waitlists</h3><ul class="shift-list" id="waitlist-options">${rows(waiting)}</ul></section>` : ""}`}</section>`
   } `;
 }
 

@@ -99,6 +99,7 @@ const myReg = (uid, eid) => state.regs.find(r => r.userId === uid && r.eventId =
 const registrationOrder = r => r.createdAt?.toMillis?.() ?? (typeof r.id === "number" ? r.id / 100 : Number.MAX_SAFE_INTEGER);
 const compareRegistrations = (a, b) => registrationOrder(a) - registrationOrder(b) || String(a.id).localeCompare(String(b.id));
 const waitlistFor = eid => state.regs.filter(r => r.eventId === eid && r.status === "waitlist").sort(compareRegistrations);
+const waitlistHasRoom = e => (e.waitlistCount ?? waitlistFor(e.id).length) < 50;
 const waitlistPosition = r => DB.live && Cloud.workspaceURL() ? Cloud.bookingPositions?.[r.eventId] || 0 : waitlistFor(r.eventId).findIndex(x => x.id === r.id) + 1;
 
 // Does this user already have a shift that overlaps event e on the same day?
@@ -109,8 +110,8 @@ function findClash(uid, e){
     .find(o => o?.date === e.date && o.start < e.end && e.start < o.end);
 }
 
-const canSignUpFor = (e, u) => !eventHasEnded(e) && canSeeEvent(e,u) && isVerified(e) &&
-  spotsLeft(e) > 0 && !myReg(u.id,e.id) && !findClash(u.id,e);
+const canRequestShift = (e, u) => !eventHasEnded(e) && canSeeEvent(e,u) && isVerified(e) &&
+  !myReg(u.id,e.id) && !findClash(u.id,e);
 
 // When spots open up, move people off the waitlist in order.
 // Skips anyone who now has a clashing shift. Stops at anyone this person isn't allowed

@@ -871,6 +871,7 @@ body.open-agenda .workspace-calendar :is(.cal-cell,.cal-dow){border:0;border-blo
 body.open-agenda .workspace-calendar .cal-dow{padding:var(--s2);border-block-start:2px solid var(--ink)}
 body.open-agenda .workspace-calendar .cal-chip{border:0;padding:.4rem;font-size:var(--t-micro);white-space:normal;overflow-wrap:anywhere;background:var(--accent-soft)}
 body.open-agenda .workspace-calendar .cal-chip:hover{background:var(--surface-3)}
+.cal-availability{display:block;font-weight:600}
 .calendar-agenda{display:none;list-style:none;padding:0;margin:0}
 @media(max-width:760px){
   body.open-agenda .workspace-calendar .cal-grid{display:none}

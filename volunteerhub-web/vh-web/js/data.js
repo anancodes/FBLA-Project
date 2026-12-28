@@ -85,11 +85,7 @@ function seed(){
     n = Math.min(n, vols.length);
     const pool = [...vols].sort(() => rnd() - 0.5);
     if (past && !pool.slice(0, n).includes(2) && rnd() < 0.55) pool.unshift(2);   // give Maya a history
-    // Leave an upcoming public shift Maya can book even after today's shifts end.
-    if (!past && (e.category === "Tutoring" || e.date === addDays(8))){
-      const k = pool.indexOf(2);
-      if (k > -1 && k < n) pool.splice(k,1);
-    }
+    if (!past && e.category === "Tutoring") { const k = pool.indexOf(2); if (k > -1 && k < n) pool.splice(k, 1); } // leave tutoring open for her
     if (fullDemo) { const k = pool.indexOf(2); if (k > -1) pool.splice(k, 1); }  // so she can try the waitlist
     if (e.date === addDays(2) && !pool.slice(0, n).includes(2)) pool.unshift(2);  // a shift soon, to demo reminders
     [...new Set(pool)].slice(0, n).forEach(uid => {
@@ -113,6 +109,11 @@ function seed(){
     location:"Northgate Mall, Center Court", slots:6, skills:[], desc:"Wrap gifts for shoppers in exchange for donations to local families.",
     bring:"Scissors, if you have them.", wear:"Something festive.", minAge:16, postedBy:casey.id, postedAt:addDays(-1), updatedAt:addDays(-1)});
 
+  // The demo needs a public shift a new visitor can book at any time of day.
+  events.push({id:events.length+1,title:"Pantry Packing Shift",category:"Food Pantry",date:addDays(6),start:"10:00",end:"12:00",
+    location:"Main Pantry Warehouse",slots:8,skills:[],desc:"Pack grocery boxes for neighbors picking up food at the pantry.",
+    bring:"Water and closed-toe shoes.",minAge:14,postedBy:1,postedAt:addDays(-1),updatedAt:addDays(-1)});
+
   // Sample announcements from the coordinator
   const ago = days => new Date(Date.now() - days * 86400000).toISOString();
   const announcements = [
@@ -122,7 +123,7 @@ function seed(){
   const mp = events.find(e => e.date >= TODAY && e.title === "Mobile Pantry Distribution");
   if (mp) announcements.push({id:3, title:"Parking change for Mobile Pantry", body:`For the ${fmtDate(mp.date)} distribution, please park on Elm Street. The school lot will be full of produce trucks.`, audience:String(mp.id), authorId:1, at:ago(1)});
 
-  const org = {name:"Your Organization", contact:"events@example.org", zip:DEFAULT_HOME_ZIP, about:""};   // coordinators change these in Settings
+  const org = {name:"Your Organization", contact:"events@example.org", zip:DEFAULT_HOME_ZIP, about:""};   // sample deployment contact
   // Maya lives near the Eastside Library, so her ZIP search starts there
   const home = lookupZip(org.zip), near = offsetPoint(home, 3.4, 0.6);
   users.find(u => u.id === 2).zip = nearestZip(near.lat, near.lon).zip;

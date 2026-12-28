@@ -35,7 +35,7 @@ The equivalent console workflow publishes `volunteerhub-web/vh-web/firestore.rul
 
 ## Production checks
 
-- Push reviewed changes to `main`. Confirm Vercel built the new commit with Node 22, a public App Check key, `public/` and the three API entry points. A changed environment variable requires a new deployment.
+- Push reviewed changes to `main`. Confirm Vercel built the new commit with Node 22, a public App Check key, `public/` and the workspace and maintenance API entry points. A changed environment variable requires a new deployment.
 - Confirm that `POST /api/ready` from the production origin without App Check returns 403, a signed browser preflight returns version 1, and unauthorized maintenance returns 401. If both routes fail before the handler starts with `ERR_REQUIRE_ESM`, verify `NODE_OPTIONS` is set in Production and redeploy. Test the signup page, verification and an event link in a second browser. Watch for unverified traffic in App Check. Do not disable attestation to make a smoke test pass.
 - Use the approved site administrator’s verified Auth UID to identify their existing `users/{uid}` profile before a project administrator assigns the Boolean `admin` field in Firestore. This grants site-wide access. Sign out and back in. Club owners and officers do not need this privilege.
 - If the deployment needs a public organization name or group email for support and CSV exports, configure `settings/org` in the Firebase console with `name`, `zip`, `about` and optional `contact`. A verified volunteer can create up to five active clubs. For private clubs share only the membership code. Only the owner can assign officers by an existing verified email, apart from site administration. Open clubs accept event participation without membership.

@@ -2,7 +2,7 @@
 
 ## Prepare the release
 
-- Use the reviewed GitHub branch as the release candidate. Vercel project **altruit** uses Node 22, matches `package.json`, and serves [altruit.vercel.app](https://altruit.vercel.app/). The production assignment stays paused until the launch window.
+- Use the reviewed GitHub branch as the release candidate. Vercel project **altruit** uses Node 22, matches `package.json`, and serves [altruit.vercel.app](https://altruit.vercel.app/). Pushing `main` builds a production release.
 - Run the [build and test suite](../tests/README.md) with Node 22. Use the offline demo as a fallback for the presentation. Run the [Firebase deployment checks](../volunteerhub-web/vh-web/SETUP-FIREBASE.md) against the exact release revision.
 - Confirm Spark is still selected and that the Firebase Auth authorized domain and Fraud Defense allowlist include `altruit.vercel.app`. Keep the production Vercel variables on Production. The build requires the public App Check site key for Production. Review Firestore rules and indexes in the existing Firebase project.
 - Check the Vercel deployment history. A blocked Git deployment has no usable build. At the release window, coordinate resuming the project, building the reviewed revision, and checking which deployment the public alias serves. Resuming can make the previously assigned deployment available, so coordinate the timing with the team. [Vercel project management](https://vercel.com/docs/projects/managing-projects)

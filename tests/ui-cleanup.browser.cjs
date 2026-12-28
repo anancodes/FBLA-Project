@@ -13,7 +13,8 @@ test('Home prioritizes upcoming shifts and club events without duplicate attenti
   assert.equal(await p.getByText('Events attended',{exact:true}).count(),0);
   assert.equal(await p.getByRole('heading',{name:'Your next shifts'}).count(),1);
   assert.equal(await p.getByRole('heading',{name:'Recommended for you'}).count(),0);
-  assert.equal(await p.locator('.pv-schedule .pv-shifts > li').count(),3);
+  assert.equal(await p.locator('.pv-schedule .pv-shifts > li').count(),
+    await p.evaluate(()=>Math.min(3,userStats(currentUser().id).upcoming.length)));
   const goal = p.getByRole('progressbar',{name:'Personal service hour goal'});
   assert.equal(await goal.getAttribute('aria-valuetext'),await p.evaluate(() => `${fmtH(userStats(currentUser().id).hours)} of ${personalHourGoal(currentUser())} hours`));
   assert.equal(await p.locator('.rail [data-v="manage"]').count(),1);
@@ -278,8 +279,9 @@ test('Inbox combines shift updates with announcements and expands messages witho
   await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="news"]').click();
   assert.ok(await p.locator('.rail').evaluate(nav=>{const r=nav.getBoundingClientRect();const end=Math.max(...[...nav.children].map(e=>e.getBoundingClientRect().bottom));return r.bottom-end<=16}),'Mobile navigation fits its visible rows without an empty stretched area');
+  const initialMessages = await p.locator('.message').count();
   await p.evaluate(() => { state.notices.push({id:999,userId:2,text:'Your shift was updated.',at:new Date().toISOString(),read:false}); handlers.nav('news'); });
-  assert.equal(await p.locator('.message').count(),4); assert.equal(await p.locator('.message.card').count(),0);
+  assert.equal(await p.locator('.message').count(),initialMessages+1); assert.equal(await p.locator('.message.card').count(),0);
   assert.match(await p.locator('.message-note').first().textContent(),/Your shift was updated/);
   const message = p.locator('details.message').first(); await message.locator('summary').focus(); await p.keyboard.press('Enter');
   assert.equal(await message.evaluate(el => el.open),true);

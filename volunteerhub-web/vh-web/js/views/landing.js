@@ -38,12 +38,8 @@ function followPublicURL(){
     if (section){ section.focus({preventScroll:true}); section.scrollIntoView({block:"start"}); }
   }
 }
-function accountDisclaimer(){
-  return '<small class="account-disclaimer">(Demo activity is fictional.)</small>';
-}
 function publicFooter(){
   return `<footer class="public-footer">
-    ${accountDisclaimer()}
     <div class="public-footer-links">${displaySettingsTrigger("linkbtn public-prefs-trigger")}${displaySettingsPanel()}</div>
   </footer>`;
 }

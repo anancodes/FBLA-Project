@@ -63,7 +63,7 @@ Club managers set a term goal and shortfall threshold in **Admin → My clubs**.
 | `js/app.js` | Starts the app, draws screens and routes interaction |
 | `js/pace.js`, `js/hour-reminders.js` | Shared hour calculations and reminder review |
 | `api/` | Vercel workspace and maintenance entry points |
-| `functions/` | Validation, authorization, Firestore transactions, quota checks and optional mail delivery |
+| `functions/` | Validation, authorization, Firestore transactions and quota checks |
 | `js/cloud.js`, `js/sync.js` | Auth, attested requests, scoped listeners, pagination and recovery |
 | `scripts/build-vercel.cjs` | Copies public files and injects the public reCAPTCHA site key |
 | `scripts/build-demo.cjs` (repository root) | Packages the full offline single-file demo |
@@ -74,8 +74,14 @@ Club managers set a term goal and shortfall threshold in **Admin → My clubs**.
 - The public page opens with a public-domain photograph of Joshua Tree trail volunteers by Donovan Smith, National Park Service. [Image record](volunteerhub-web/vh-web/images/trail-volunteers.webp.json)
 - The organizer section uses a public-domain photograph of Maryland Food Bank volunteers by Robert Brazzell, U.S. Coast Guard. [Image record](volunteerhub-web/vh-web/images/food-bank-volunteers.webp.json)
 - Offline locations use Sean Pianka's Zipcodes data. [Project source](https://github.com/seanpianka/Zipcodes) · [Bundled MIT license](volunteerhub-web/vh-web/licenses/zipcodes-MIT.txt)
-- The live website uses the Firebase JavaScript SDK. The server uses the Firebase Admin SDK, Zod, and Google Auth Library on Vercel. Locked dependencies are in `package-lock.json`.
-- The original project credits Claude. This branch used Codex, Impeccable and UI UX Designer for implementation and review.
+- QR codes use Kazuhiko Arase’s QR Code Generator for JavaScript. [Bundled MIT license](volunteerhub-web/vh-web/licenses/qrcode-generator-MIT.txt)
+- PDF import uses Mozilla’s PDF.js. The production build includes its Apache 2.0 license. [PDF.js project](https://github.com/mozilla/pdf.js)
+- The live website uses the Firebase JavaScript SDK, Firebase Admin SDK, and Zod. Locked server dependencies are in `package-lock.json`.
+
+## AI assistance
+
+- The original project credits Anthropic’s Claude as a development aid. [Claude](https://www.anthropic.com/claude)
+- OpenAI Codex assisted with implementing and reviewing the public site and volunteer workspace, the Firebase and Vercel integration, and automated tests. Impeccable and UI UX Designer guided interface reviews. [Codex](https://openai.com/codex/) · [Test instructions](tests/README.md)
 
 ## Design assistance in Codex
 

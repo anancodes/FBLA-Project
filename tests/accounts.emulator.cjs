@@ -189,7 +189,7 @@ async function bookLiveShift(page,uid){
     await page.waitForFunction(() => DB.live && !Sync.outstanding().length);
     assert.equal(await page.evaluate(() => myReg(currentUser().id,701)?.status),"registered");
     assert.equal(await page.evaluate(() => ui.view),"news");
-    assert.equal(await page.locator(".account-disclaimer").textContent(),"(Demo activity is fictional.)");
+    assert.equal(await page.getByText(/demo activity is fictional|fictional sample records/i).count(),0);
     assert.deepEqual(await page.evaluate(() => Sync.history),[]);
   } finally {
     await env.withSecurityRulesDisabled(async ctx => {

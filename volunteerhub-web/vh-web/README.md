@@ -83,7 +83,7 @@ Set a term goal in **Admin → My clubs**. Club managers can review eligible mem
 - Icons: simple line icons drawn for this project (in `js/components.js`)
 - QR codes: `qrcode-generator` 1.4.4 by Kazuhiko Arase (MIT License), bundled in `js/vendor/`, license in `licenses/`
 - ZIP code locations: from the open-source `zipcodes` package by Sean Pianka (MIT License), github.com/seanpianka/zipcodes
-- The original project credits Claude. The current redesign and alert implementation used Codex with Impeccable and UI UX Designer.
+- See the project’s [AI assistance disclosure](../../README.md#ai-assistance).
 
 ## Interface cleanup
 

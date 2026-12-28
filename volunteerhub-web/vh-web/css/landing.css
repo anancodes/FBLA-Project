@@ -79,8 +79,6 @@ body.open-agenda .public-site .pv-display-head h2{font-size:1rem;font-weight:600
 }
 
 .account-header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.account-disclaimer{display:block;color:var(--muted);font-size:.78rem;line-height:1.5}
-.pv-footer .account-disclaimer{flex-basis:100%}
 .public-auth main{max-width:36rem}
 .account-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11.25rem),1fr));gap:.6rem}
 .public-auth .account-role{display:flex;align-items:flex-start;gap:.65rem;padding:.8rem;border:1px solid var(--line);border-radius:8px;cursor:pointer}

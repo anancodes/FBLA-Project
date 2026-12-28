@@ -35,7 +35,7 @@ test('both existing accounts open the shared workspace with scoped management ac
     assert.equal(await p.locator('.rail a[data-v="find"]').count(),1);
     assert.equal(await p.locator('.rail a[data-v="clubs"]').count(),1);
     assert.equal(await p.locator('.rail a[data-v="reports"]').count(),0);
-    assert.equal(await p.locator('footer .account-disclaimer').count(),1);
+    assert.equal(await p.getByText(/demo activity is fictional|fictional sample records/i).count(),0);
     await p.locator('[data-act="logout"]').click();
     assert.equal(await p.locator('h1').textContent(),'Sign in');
   }
@@ -98,12 +98,11 @@ test('public pages remain readable across sizes, themes and a missing hero image
 });
 
 
-test('public pages confine the disclaimer to the footer and provide a unified registration form',async t=>{
+test('public pages omit the demo disclaimer and provide a unified registration form',async t=>{
   const p=await helper.page(t);
   for (const mode of ['landing','login','signup']){
     await p.evaluate(mode=>navigatePublic(mode),mode);
-    assert.equal(await p.locator('main, header').allTextContents().then(parts=>parts.join(' ').includes('(Demo activity is fictional.)')),false);
-    assert.equal(await p.locator('footer small').textContent(),'(Demo activity is fictional.)');
+    assert.equal(await p.getByText(/demo activity is fictional|fictional sample records/i).count(),0);
     assert.equal(await p.locator('footer .public-brand').count(),0);
     assert.equal(await p.locator('footer .public-prefs-trigger').isVisible(),true);
   }

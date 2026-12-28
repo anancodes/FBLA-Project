@@ -24,6 +24,7 @@ test('one signup demo supports both workflows, isolates data, and returns to sig
   await p.waitForSelector('.pv-sidebar');
   assert.equal(await p.evaluate(() => ui.demo && !DB.live), true);
   assert.match(await p.locator('.pv-brand').textContent(), /Demo with sample data/);
+  assert.match(await p.locator('.pv-footer').textContent(), /Fictional sample records/);
   assert.equal(await p.locator('h1').textContent(),'Welcome back, Maya');
   const identity = await p.evaluate(() => currentUser().id);
   await p.goBack();

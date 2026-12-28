@@ -128,7 +128,8 @@ function clubMembersView(u){
   if (missing.length) return `${picker}<header class="head"><h1>${esc(c.name)}</h1></header>
     ${feedFeedback(missing,"service and attendance for " + c.name,2,"roster")}`;
   if (isOpenClub(c)) return picker + openVolunteers(c,u);
-  const req = c.req, rows = clubReportRows(c,true);
+  const roleOrder = {owner:0, officer:1, member:2};
+  const req = c.req, rows = clubReportRows(c,true).sort((a,b) => roleOrder[a.m.role] - roleOrder[b.m.role]);
   return `${picker}<header class="head"><h1>${esc(c.name)}</h1></header>
     <div class="club-management stack">
     <section class="section"><h2>Members (${rows.length})</h2>
@@ -233,9 +234,6 @@ function manageClubsView(u){
   if (ui.clubDraft) return clubForm(null);
   const clubs = managedClubs(u);
   return `<header class="head"><h1>Clubs you manage</h1>${createClubButton(u)}</header>
-    ${!DB.isVerifiedCoordinator(u) && !u.guest ? `<section class="section"><h2>Public event access</h2>
-      ${isOrganizationOrganizer(u) ? '<p class="muted">Your request is awaiting review.</p>' :
-      '<div><button class="btn secondary" type="button" data-act="requestOrganizer">Request organizer access</button></div>'}</section>` : ""}
     ${u.admin && openConcerns().length ? `<button class="linkbtn" data-act="concerns">Review reported listings (${openConcerns().length})</button>` : ""}
     <div>${clubs.map(c => adminClubRow(c,u)).join("") || '<p class="empty">Create your first club.</p>'}</div>
     `;

@@ -6,7 +6,7 @@ Vercel builds the production site and API from `main`. [Open Altruit](https://al
 
 For fictional records, choose **Create an account → Open demo**. [Owner release steps](volunteerhub-web/vh-web/SETUP-FIREBASE.md#before-releasing) · [Security and cost controls](docs/SECURITY.md)
 
-After activation, create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. A site administrator approves requests to publish organization events outside clubs.
+After activation, create an account with your email and password. One account can join shifts, track hours, create clubs, and manage clubs where you have permission. Email verification opens shared records. Verified organizers can publish public events outside clubs.
 
 ## How to run
 

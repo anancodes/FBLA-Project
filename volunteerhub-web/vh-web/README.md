@@ -8,7 +8,7 @@ Altruit includes club hour alerts, an email preview, a monthly service breakdown
 
 ## Accounts
 
-Choose **Create an account** and use a password with at least eight characters, a number and a capital letter. Verify your email to access shared records. The same account supports volunteering and club administration. A site administrator approves organization-wide publishing.
+Choose **Create an account** and use a password with at least eight characters, a number and a capital letter. Verify your email to access shared records. The same account supports volunteering and club administration. Verified organizers can publish public events outside clubs.
 
 For a one-time event booking, guests follow the organizer's event link or QR code and provide a name and contact email. This adds them to that roster without creating a club membership.
 
@@ -63,7 +63,6 @@ Set a term goal in **Admin → My clubs**. Club managers configure and preview a
 | `js/views/clubs.js` | My clubs (members) and Manage clubs (owners and officers) |
 | `js/guest.js` | Guest links and QR codes: the welcome screen, invites, sharing, and adding an email later |
 | `js/vendor/qrcode.js` | QR code generator by Kazuhiko Arase (MIT License), served from this site |
-| `js/views/organizers.js` | Site admin screen for verifying organizers |
 | `js/views/news.js` | Announcements screen (post for coordinators, read for volunteers) |
 | `js/tour.js` | First-login guided tour |
 | `js/actions.js` | What each button does |

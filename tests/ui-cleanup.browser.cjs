@@ -213,12 +213,20 @@ test('ordinary members cannot see club management controls',async t => {
   await p.evaluate(() => { state.session.userId = 3; ui.view = 'clubs'; ui.tour = null; render(); });
   assert.equal(await p.locator('.club-tools,[data-act="newClubEvent"],[data-act="approveLog"]').count(),0);
   assert.equal(await p.locator('.rail [data-v="manage"]').count(),1);
+  await p.locator('.rail [data-v="manage"]').click();
+  assert.equal(await p.getByRole("button",{name:"Request organizer access"}).count(),0);
 });
 
 test('Admin opens the current roster in a dialog and preserves the event list',async t => {
   const p = await helper.page(t); await helper.signIn(p,1);
   await p.locator('.rail [data-v="manage"]').click();
   assert.equal(await p.locator(".club-code").count(),2);
+  await p.locator('.subtabs [data-v="members"]').click();
+  const roles = await p.locator('.club-management table tbody tr > :nth-child(2)').allTextContents();
+  const roleOrder = {Owner:0, Officer:1, Member:2};
+  assert.deepEqual(roles.slice(0,2),["Owner","Officer"]);
+  assert.deepEqual(roles,[...roles].sort((a,b)=>roleOrder[a]-roleOrder[b]));
+
   await p.locator('.subtabs [data-v="events"]').click();
   assert.equal(await p.getByRole('button',{name:'Calendar'}).count(),0);
   const event = await p.evaluate(() => {
@@ -259,7 +267,7 @@ test('Admin opens the current roster in a dialog and preserves the event list',a
 
 });
 
-test('retired organization settings lead to Profile and organizer approvals stay in Admin',async t => {
+test('retired organizer and organization routes lead to Admin and Profile',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => { state.session.userId = state.users.find(u => u.role === 'coordinator' && !u.verified).id; ui.view = 'dashboard'; ui.tour = null; render(); });
   assert.equal(await p.locator('.rail [data-v="settings"]').count(),0);
@@ -271,7 +279,11 @@ test('retired organization settings lead to Profile and organizer approvals stay
   assert.equal(await p.locator('#orgForm').count(),0);
   await p.locator('.rail [data-v="manage"]').click();
   assert.equal(await p.locator('.subtabs [data-v="site-administration"]').count(),0);
-  assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),1);
+  assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),0);
+  await p.evaluate(() => { location.hash = "organizers"; });
+  await p.waitForURL("**/#manage");
+  assert.equal(await p.getByRole("heading",{name:"Clubs you manage"}).count(),1);
+  assert.equal(await p.locator('.subtabs [data-v="events"]').count(),1);
 });
 
 test('Inbox combines shift updates with announcements and expands messages without cards',async t => {

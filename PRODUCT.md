@@ -74,7 +74,7 @@ Altruit connects nonprofit opportunity discovery and event attendance with schoo
 - `README.md` documents the FBLA topic, core volunteer/coordinator workflows, fictional demo data, and GitHub Pages demo URL.
 - `volunteerhub-web/vh-web/SETUP-FIREBASE.md` documents the optional live backend setup, organizer verification, organization settings, and school-club setup. It is setup guidance, not proof of a completed deployment.
 - `js/clubs.js` and `js/views/clubs.js` implement membership, term requirements, club events, outside-service logging, and review workflows.
-- `js/views/settings.js`, `js/views/organizers.js`, and `firestore.rules` describe organization settings and role-dependent behavior.
+- `js/db.js`, `js/views/clubs.js`, and `firestore.rules` describe club roles and access.
 - The repository contains working screens and sample content. No real partner endorsements, testimonials, adoption statistics, or independently verified compliance claims have been supplied.
 - `docs/NEXT_UI_BRIEF.md` records the owner's interface brief. `docs/UI_CLEANUP.md` documents its implementation and verification on the cleanup branch.
 

@@ -134,7 +134,7 @@ function render(){
 const NAV = [["dashboard","Home"],["find","Opportunities"],["shifts","Schedule & Hours"],["clubs","Clubs"],["news","Discussions"]];
 const VIEWS = {dashboard:volunteerHome, find:vFind, "club-opportunities":vFind, shifts:vShifts, hours:vHours, clubs:vMyClubs,
   manage:manageClubsView, members:clubMembersView, "review-hours":hourReviewView, news:discussionsView, updates:updatesView, "hour-alerts":hourAlertsView,
-  profile:vProfile, help:helpView, events:cEvents, organizers:cOrganizers};
+  profile:vProfile, help:helpView, events:cEvents};
 const NAV_ICON = {dashboard:"home", find:"search", shifts:"calendar", clubs:"users", news:"inbox",
   manage:"shield", profile:"users"};
 const THEME_LABEL = {auto:"Auto", light:"Light", dark:"Dark"};
@@ -155,7 +155,6 @@ function tabsFor(u, sec){
     const tabs = [["manage","My clubs"],["events","Event management","Events"]];
     if (clubs.length) tabs.push(["members",clubs.every(isOpenClub) ? "Volunteers" : clubs.some(isOpenClub) ? "Members & volunteers" : "Members"]);
     if (reviewClubs(u).length) tabs.push(["review-hours","Review hours"]);
-    if (u.admin) tabs.push(["organizers","Organizers"]);
     return tabs;
   }
   if (sec === "news"){
@@ -169,6 +168,7 @@ function tabsFor(u, sec){
 function clubHoursRoute(view){ return /^club-hours-[1-9]\d*$/.test(view || ""); }
 function canonicalWorkspaceView(view){
   if (["settings","site-administration"].includes(view)) return "profile";
+  if (view === "organizers") return "manage";
   return /^shift-hours-[1-9]\d*$/.test(view || "") ? view.replace(/^shift-/, "club-") : view;
 }
 function sectionOf(u, view){

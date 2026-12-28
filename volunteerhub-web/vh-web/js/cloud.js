@@ -549,7 +549,6 @@ const Cloud = {
     switch(coll){
       case "users":
         if (fields.toured) return this.workspace("finishTour");
-        if (fields.organizer) return this.workspace("requestOrganizer");
         return this.workspace("saveProfile",{name:fields.name,phone:fields.phone,zip:fields.zip,contactEmail:fields.contactEmail,hourGoal:fields.hourGoal});
       case "hourLogs": {
         const {name,userId,status,at,...entry}=record;
@@ -674,9 +673,6 @@ const Cloud = {
     if (!user.emailVerified) throw {code:"auth/email-not-verified"};
     await user.getIdToken(true);
     if (this.auth.currentUser?.uid === user.uid) this.onAuth(user);
-  },
-  setOrganizerVerification(profile, fields){
-    return this.workspace("reviewOrganizer",{userId:profile.id,approve:fields.verified});
   },
   async changePassword(current, next){
     const user = this.auth.currentUser;

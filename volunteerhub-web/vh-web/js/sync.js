@@ -192,7 +192,6 @@ function requiredFeeds(view, role){
     case "members": return ["clubs","memberships"];
     case "clubs": return service;
     case "manage": return ["clubs","memberships","clubMembers","concerns"];
-    case "organizers": return ["users"];
     case "updates": return ["clubs","memberships","events","clubEvents","sent"];
     case "news": return ["announcements","targetedAnnouncements","notices"];
     default: return [];

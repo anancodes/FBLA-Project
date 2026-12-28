@@ -462,14 +462,6 @@ function confirmAction(kind, id, trigger){
   if (kind === "resetdemo") return handlers.resetDemo();
   if (kind === "ann" && DB.live) return runPending("delete-announcement","Removing announcement…",trigger,()=>Cloud.workspace("deleteAnnouncement",{id,confirm:true}),()=>toast("Announcement deleted."),err=>toast(Cloud.friendly(err),"bad"));
   if (kind === "ann"){ DB.remove("announcements", id); toast("Announcement deleted."); }
-  if (kind === "verify" || kind === "unverify"){
-    const u = userById(id);
-    const fields = kind === "verify" ? {verified:true, verifiedAt:TODAY} : {verified:false, verifiedAt:""};
-    const done = () => toast(fields.verified ? `${u.name} is now a verified organizer.` : `${u.name} is no longer verified.`);
-    if (DB.live) return Cloud.setOrganizerVerification(u, fields).then(done).catch(error => toast(Cloud.friendly(error), "bad"));
-    DB.update("users", u, fields);
-    done();
-  }
 }
 
 // Page one explains what happens. Page two requires an explicit final decision.
@@ -754,14 +746,6 @@ const handlers = {
 
   // Event details, calendar file, and concerns
   moreInfo: (_, id) => showEventPopup(asId(id)),
-  requestOrganizer: (_, __, ev) => {
-    const user = currentUser(), trigger = ev.target.closest("button");
-    if (!user || user.guest || isOrganizationOrganizer(user)) return;
-    const done = () => { render(); toast("An administrator will review your request."); };
-    const fields = {organizer:true,org:"Independent organizer"};
-    if (DB.live) return saveLiveRecords("organizer-request","Requesting access…",trigger,"users",[{id:user.id,fields}],done);
-    DB.update("users",user,fields); save(); done();
-  },
   ics: (_, id) => downloadICS(eventById(asId(id))),
   concern: (_, id) => { openModal(concernForm(eventById(asId(id)))); },
   concerns: () => openModal(concernsModal()),

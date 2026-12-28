@@ -87,8 +87,8 @@ function landingView(){
         </figure>
         <div class="service-clubs-content">
           <h2 id="service-clubs-title">Bring your volunteers together.</h2>
-          <p>School clubs can run member events, review hours, and track a term goal. Nonprofit organizers can post public shifts, manage sign-ups, and check volunteers in.</p>
-          <p>After verifying your email, open <strong>Admin</strong> to create a club or request access to publish public events.</p>
+          <p>School clubs can run member events, review hours, and track a term goal. Verified nonprofit organizers can post public shifts, manage sign-ups, and check volunteers in.</p>
+          <p>After verifying your email, open <strong>Admin</strong> to create a club.</p>
         </div>
       </section>
     </main>${publicFooter()}</div>`;

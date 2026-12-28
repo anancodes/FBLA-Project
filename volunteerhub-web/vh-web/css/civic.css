@@ -377,18 +377,18 @@ body.open-agenda .account-header .btn.secondary{background:transparent;color:var
 body.open-agenda .account-header .btn.secondary:hover{background:var(--rail-hover)}
 /* Public landing page: a field photograph leads, with a quieter service ledger below. */
 body.open-agenda .landing-page {
-  --landing-green:#173c32;--landing-deep:#102c25;--landing-cream:#f7f5ec;--landing-gold:#f4cb73;
-  --landing-pale:#d8e8da;--landing-copy:#233a31;--landing-rule:#9cac98;
+  --landing-hero:color-mix(in srgb,var(--rail) 52%,var(--btn));
+  --landing-action:#dceafa;
   --site-gutter:clamp(20px,5vw,80px);
 }
 body.open-agenda .landing-page .public-header {
-  background:var(--landing-deep);border-bottom:1px solid #527065;gap:var(--s3);
+  background:var(--rail);border-bottom:1px solid var(--rail-edge);gap:var(--s3);
 }
 body.open-agenda .landing-page .public-header :focus-visible{outline-color:#fff}
 body.open-agenda .landing-page h1[tabindex="-1"]:focus{outline:none}
 body.open-agenda .service-hero {
   display:grid;grid-template-columns:minmax(0,.83fr) minmax(0,1.17fr);
-  background:var(--landing-green);color:#fffdf5;
+  background:var(--rail);background:var(--landing-hero);color:var(--rail-ink);
 }
 .service-hero-content {
   display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
@@ -398,26 +398,26 @@ body.open-agenda .service-hero h1 {
   color:inherit;font-size:clamp(3rem,6vw,5.8rem);line-height:1.02;letter-spacing:-.035em;
   text-wrap:initial;max-inline-size:11ch;margin:0;
 }
-.service-hero-content p{margin:var(--s5) 0;color:var(--landing-pale);font-size:clamp(1.0625rem,1.6vw,1.25rem);max-inline-size:35ch}
+.service-hero-content p{margin:var(--s5) 0;color:var(--rail-ink);font-size:clamp(1.0625rem,1.6vw,1.25rem);max-inline-size:35ch}
 .landing-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2) var(--s5)}
-body.open-agenda .service-hero .landing-actions .btn{min-height:52px;background:var(--landing-gold);color:#1f2a23;border-color:var(--landing-gold)}
-body.open-agenda .service-hero .landing-actions .btn:hover{background:#ffe09f;border-color:#ffe09f}
-body.open-agenda .service-hero .service-text-link{display:inline-flex;align-items:center;min-height:48px;color:#fffdf5;font-size:.9375rem}
+body.open-agenda .service-hero .landing-actions .btn{min-height:52px;background:var(--landing-action);color:var(--rail-active-ink);border-color:var(--landing-action)}
+body.open-agenda .service-hero .landing-actions .btn:hover{background:#fff;border-color:#fff}
+body.open-agenda .service-hero .service-text-link{display:inline-flex;align-items:center;min-height:48px;color:var(--rail-ink);font-size:.9375rem}
 .service-hero :focus-visible{outline-color:#fff!important}
 .service-hero-photo,.service-clubs-photo{margin:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
 .service-hero-photo img,.service-clubs-photo img{display:block;width:100%;height:100%;object-fit:cover;min-height:0;background:var(--surface-3)}
 .service-hero-photo img{object-position:47% 43%;aspect-ratio:4/3}
 .service-hero-photo figcaption,.service-clubs-photo figcaption{font-size:var(--t-micro);padding:var(--s2) var(--s4)}
-.service-hero-photo figcaption{background:var(--landing-deep);color:var(--landing-pale)}
-body.open-agenda .public-site .service-hero-photo figcaption a{color:#fffdf5}
-.service-process{background:var(--landing-cream);color:var(--landing-copy);padding:clamp(34px,5vw,72px) var(--site-gutter)}
+.service-hero-photo figcaption{background:var(--rail);color:var(--rail-muted)}
+body.open-agenda .public-site .service-hero-photo figcaption a{color:var(--rail-ink)}
+.service-process{background:var(--surface-2);color:var(--ink);padding:clamp(34px,5vw,72px) var(--site-gutter)}
 .service-process ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5);margin:var(--s5) 0 0;padding:0;list-style:none}
-.service-process li{padding-block-start:var(--s3);border-block-start:1px solid var(--landing-rule)}
+.service-process li{padding-block-start:var(--s3);border-block-start:1px solid var(--line-strong)}
 .service-process li p{margin-block-start:var(--s2);max-width:35ch}
-.service-clubs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--landing-pale);color:var(--landing-copy)}
+.service-clubs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--accent-soft);color:var(--ink)}
 .service-clubs-photo img{aspect-ratio:3/2;object-position:center 56%}
-.service-clubs-photo figcaption{background:#d0e0d0}
-body.open-agenda .public-site .service-clubs-photo figcaption a{color:#244d3a}
+.service-clubs-photo figcaption{background:var(--surface-3)}
+body.open-agenda .public-site .service-clubs-photo figcaption a{color:var(--accent)}
 .service-clubs-content{display:grid;align-content:center;gap:var(--s3);padding:clamp(32px,5vw,72px) var(--site-gutter)}
 body.open-agenda .service-clubs-content h2{font-size:clamp(2rem,3.65vw,3.5rem);max-inline-size:13ch}
 .service-clubs-content p{max-inline-size:43ch}
@@ -678,10 +678,10 @@ body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
   .verification-list li a{padding-block:5px}
   .club-management .approval{display:grid;gap:var(--s3)}
   .club-management .approve-actions input{flex-basis:100%;max-width:none}
-  :is(.club-management,.modal,.organization-directory,.organizer-approvals) :is(table,tbody){display:block;width:100%;min-width:0}
-  :is(.club-management,.modal,.organization-directory,.organizer-approvals) thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
-  :is(.club-management,.modal,.organization-directory,.organizer-approvals) tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:16px 0;border-bottom:1px solid var(--line)}
-  body.open-agenda :is(.club-management,.modal,.organization-directory,.organizer-approvals) tbody td{padding:0;border:0;white-space:normal;min-width:0}
+  :is(.club-management,.modal,.organization-directory) :is(table,tbody){display:block;width:100%;min-width:0}
+  :is(.club-management,.modal,.organization-directory) thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  :is(.club-management,.modal,.organization-directory) tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:16px 0;border-bottom:1px solid var(--line)}
+  body.open-agenda :is(.club-management,.modal,.organization-directory) tbody td{padding:0;border:0;white-space:normal;min-width:0}
   :is(.club-management,.modal) td:first-child,:is(.club-management,.modal) td:last-child{grid-column:1/-1}
   .club-management td:nth-child(2){grid-column:1/-1;font-size:var(--t-small)}
   .club-management td:nth-child(3)::before{content:"Approved hours";color:var(--muted);font-size:var(--t-small)}
@@ -692,9 +692,6 @@ body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
   .modal .spread .row{min-width:0}
   .organization-directory td:nth-child(2)::before{content:"Events attended ";}
   .organization-directory td:nth-child(3)::before{content:"Hours ";}
-  .organizer-approvals td{grid-column:1/-1;overflow-wrap:anywhere}
-  .organizer-approvals td:nth-child(4)::before{content:"Events posted ";color:var(--muted)}
-  .organizer-approvals td .actions{justify-content:flex-start}
   .organization-directory tbody tr{grid-template-columns:minmax(0,1fr)}
   .organization-directory td{grid-column:1/-1}
   body.open-agenda .pv-page .subtabs{flex-wrap:wrap}

@@ -67,12 +67,17 @@ function workspace(db,{secret}={}){
     let auth;
     try { auth = await getAuth().verifyIdToken(bearer.slice(7),true); }
     catch { requireValue(false, "Sign in again to continue.", 401); }
-    requireValue(action === "createProfile" && auth.email || auth.email_verified || auth.firebase?.sign_in_provider === "anonymous", "Verify your email to continue.", 403);
+    const verification=["verificationStatus","sendVerificationCode","verifyEmailCode"].includes(action);
+    requireValue((verification || action === "createProfile") && auth.email || auth.email_verified || auth.firebase?.sign_in_provider === "anonymous", "Verify your email to continue.", 403);
     requireValue(validUid(auth.uid),"Invalid account.",403);
     requireValue(limit(auth.uid,90),"Too many requests. Wait one minute and try again.",429);
     if (action === "createProfile") return {id:auth.uid,verifiedEmail:email(auth.email),creating:true};
     const p = await profile(auth.uid);
     requireValue(p && p.id === auth.uid && (!auth.firebase || auth.firebase.sign_in_provider !== "anonymous" || p.guest === true), "Finish setting up your profile first.", 403);
+    if(verification){
+      requireValue(auth.email && auth.firebase?.sign_in_provider !== "anonymous","Sign in with an email address to continue.",403);
+      return {id:auth.uid,verifiedEmail:email(auth.email)};
+    }
     requireValue(!p.guest || action==="upgradeGuest" || action==="saveProfile" || action==="deleteCheck" || action==="deleteProfile","Verify your email first.",403);
     return {...p, id:auth.uid,authTime:auth.auth_time, verifiedEmail:auth.email || ""};
   }
@@ -592,7 +597,7 @@ function workspace(db,{secret}={}){
   const context={secret,db,doc,query,list,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile,
     transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash};
   const {discussionActions} = require("./workspace-discussions");
-  const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,approveHourBatch,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
+  const operations = {...require("./email-verification").emailVerification({db,secret,check:requireValue}),ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,approveHourBatch,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
     async lookupEventAddress({query,clubId},actor){
       fullAccount(actor);
       requireValue(orgManager(actor) || clubId && await isManager(await value(doc("clubs",clubId)),actor),

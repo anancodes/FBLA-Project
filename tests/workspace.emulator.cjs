@@ -53,6 +53,28 @@ async function nextWindow(){
   await batch.commit();
 }
 test.beforeEach(nextWindow);
+test("email code is redeemed by Firebase and unlocks a verified account", async()=>{
+  const uid=prefix+"verify", email=uid+"@example.org";
+  await auth.createUser({uid,email,emailVerified:false});
+  let delivered;
+  const check=(condition,message)=>{ if(!condition) throw Error(message); };
+  const {emailVerification}=require("../functions/email-verification");
+  const verification=emailVerification({db,secret:"emulator-fixture",check,auth:()=>auth,isEnabled:()=>true,
+    send:async (recipient,code)=>{ assert.equal(recipient,email); delivered=code; }});
+  const account={id:uid,verifiedEmail:email};
+  assert.deepEqual(await verification.verificationStatus({},account),{sent:false});
+  assert.deepEqual(await verification.sendVerificationCode({},account),{sent:true});
+  assert.deepEqual(await verification.verificationStatus({},account),{sent:true});
+  const {actionCode}=await verification.verifyEmailCode({code:delivered},account);
+  assert.ok(actionCode);
+  assert.equal((await auth.getUser(uid)).emailVerified,false);
+  const applied=await fetch("http://"+process.env.FIREBASE_AUTH_EMULATOR_HOST+"/identitytoolkit.googleapis.com/v1/accounts:update?key=test",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({oobCode:actionCode})
+  });
+  assert.equal(applied.status,200);
+  assert.equal((await auth.getUser(uid)).emailVerified,true);
+});
+
 test("club creation limits bursts, serializes the five-club quota and releases archived slots", async()=>{
   const requests = Array.from({length:6},(_,n)=>({id:id+n,short:"WS",name:"Service Club "+n,contact:"office@example.org",
     about:"Students who help their community every week.",visibility:"private"}));

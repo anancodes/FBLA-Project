@@ -623,6 +623,13 @@ const handlers = {
     button.textContent = show ? "Hide" : "Show";
     button.setAttribute("aria-label", show ? "Hide password" : "Show password");
   },
+  sendEmailCode: (_, __, ev) => runPending("verify-email","Sending code…",ev.target.closest("button"),
+    () => Cloud.sendCode(), () => toast("Check your email for the verification code."), err => toast(Cloud.friendly(err),"bad")),
+  restartVerification: async () => {
+    ui.authMode="signup";
+    try{await Cloud.logout();navigatePublic("signup");}
+    catch(error){toast(Cloud.friendly(error),"bad");}
+  },
   checkVerification: (_, __, ev) => runPending("verify-email", "Checking verification…", ev.target.closest("button"),
     () => Cloud.checkVerification(), null, err => toast(Cloud.friendly(err), "bad")),
   resendVerification: (_, __, ev) => runPending("verify-email", "Sending verification email…", ev.target.closest("button"),

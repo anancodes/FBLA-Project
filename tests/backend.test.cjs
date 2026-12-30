@@ -64,3 +64,44 @@ test("production attestation is bound to this Firebase web app",async()=>{
   assert.equal(await verify("different-app"),403);
   assert.equal(await verify("volunteerhub"),200);
 });
+
+test("email codes are bound to the account, limited, expire, and are used once", async()=>{
+  const {emailVerification}=require("../functions/email-verification");
+  const records=new Map(), delivered=[];
+  const snapshot=ref=>({ref,get:key=>records.get(ref.id)?.[key],data:()=>records.get(ref.id)});
+  const db={doc:id=>({id,get:async()=>snapshot({id})}),runTransaction:async callback=>callback({
+    get:async ref=>snapshot(ref),
+    getAll:async (...refs)=>refs.map(snapshot),
+    set:(ref,data)=>records.set(ref.id,data),
+    update:(ref,data)=>records.set(ref.id,{...records.get(ref.id),...data})
+  })};
+  let time=1000;
+  const actor={id:"fixture-user",verifiedEmail:"volunteer@example.org"};
+  const handlers=emailVerification({db,secret:"fixture-secret",now:()=>time,isEnabled:()=>true,
+    check:(ok,message,status)=>{if(!ok) throw Object.assign(Error(message),{status});},
+    send:async (to,code)=>delivered.push({to,code}),
+    auth:()=>({getUser:async()=>({email:actor.verifiedEmail}),
+      generateEmailVerificationLink:async email=>{
+        assert.equal(email,actor.verifiedEmail);
+        return "https://fixture.example/?oobCode=firebase-fixture";
+      }})
+  });
+  assert.deepEqual(await handlers.verificationStatus({},actor),{sent:false});
+  await handlers.sendVerificationCode({},actor);
+  const first=delivered.at(-1).code;
+  assert.match(first,/^\d{6}$/);
+  assert.deepEqual(await handlers.verificationStatus({},actor),{sent:true});
+  await assert.rejects(handlers.sendVerificationCode({},actor),{status:429});
+  await assert.rejects(handlers.verifyEmailCode({code:first},{...actor,id:"other"}),/Request a new/);
+  const incorrect=first==="000000"?"000001":"000000";
+  for(let attempt=0;attempt<5;attempt++) await assert.rejects(handlers.verifyEmailCode({code:incorrect},actor),{status:400});
+  await assert.rejects(handlers.verifyEmailCode({code:first},actor),/Request a new/);
+  time+=60000;
+  await handlers.sendVerificationCode({},actor);
+  time+=600001;
+  await assert.rejects(handlers.verifyEmailCode({code:delivered.at(-1).code},actor),/Request a new/);
+  await handlers.sendVerificationCode({},actor);
+  const last=delivered.at(-1).code;
+  assert.deepEqual(await handlers.verifyEmailCode({code:last},actor),{actionCode:"firebase-fixture"});
+  await assert.rejects(handlers.verifyEmailCode({code:last},actor),/Request a new/);
+});

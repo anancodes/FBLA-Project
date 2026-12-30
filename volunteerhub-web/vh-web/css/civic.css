@@ -959,3 +959,11 @@ body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
 .event-review + p{margin-top:var(--s3)}
 .event-wizard .event-form-actions{position:sticky;bottom:0;background:var(--surface);border-block-start:1px solid var(--line);padding-block:var(--s3);flex-wrap:wrap}
 @media(max-width:480px){.event-address .grid3{grid-template-columns:minmax(0,1fr) minmax(5.5em,.65fr)}.event-address .grid3 > :first-child{grid-column:1/-1}}
+
+body.open-agenda .auth-entry .verification-code-card{max-width:32rem;border:1px solid var(--line-strong);border-block-start:2px solid var(--ink);padding:clamp(var(--s4),5vw,var(--s6));background:var(--surface)}
+.verification-code-card #verification-code{font-variant-numeric:tabular-nums;letter-spacing:.22em}
+.verification-code-card .stack>.btn{width:100%;min-height:46px}
+.verification-recovery{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--s4);border-top:1px solid var(--line);padding-top:var(--s2)}
+.account-verification .linkbtn{min-height:44px;text-align:start}
+.account-verification strong{overflow-wrap:anywhere}
+.account-verification .verification-link{align-self:flex-start}

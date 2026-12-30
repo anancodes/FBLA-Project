@@ -235,6 +235,14 @@ document.addEventListener("submit", ev => {
 });
 function handleSubmit(form){
   if (form.id === "deleteAccountForm") return confirmAccountDeletion(form);
+  if (form.id === "verificationCodeForm"){
+    const code=form.elements.code.value.trim();
+    if(!showErrors(form,{code:/^\d{6}$/.test(code)?"":"Enter the six-digit code."})) return;
+    return runPending("verify-email","Verifying email…",form.querySelector("[type=submit]"),
+      () => Cloud.verifyCode(code),null,error=>{
+        if(form.isConnected) showErrors(form,{code:Cloud.friendly(error)});
+      });
+  }
   if (form.id === "loginForm") doLogin(form);
   if (form.id === "signupForm" || form.id === "completeProfileForm") doSignup(form);
   if (form.id === "guestUpgradeForm") doGuestUpgrade(form);

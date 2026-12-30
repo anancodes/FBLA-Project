@@ -743,3 +743,34 @@ test("hosted startup applies valid Firestore transport settings and fails closed
   assert.equal(result.sent,false);
   assert.match(result.message,/verify this browser/);
 });
+
+test('email code is paste-friendly, verifies through Firebase and keeps the link fallback',async t=>{
+  const page=await livePage(t,{viewport:{width:320,height:740}});
+  await page.evaluate(()=>{
+    window.ALTRUIT_EMAIL_CODES=true;
+    firebaseMock.user("code-volunteer",false);
+    firebaseMock.calls=[];
+    Cloud.workspace=async (action,data)=>{
+      firebaseMock.calls.push([action,data]);
+      if(action==="verificationStatus") return {sent:true};
+      if(action==="verifyEmailCode") return {actionCode:"fixture-oob"};
+      return {};
+    };
+    Cloud.auth.applyActionCode=async code=>{
+      firebaseMock.applied=code; firebaseMock.emailVerified=true;
+    };
+    firebaseMock.doc("users/code-volunteer",{id:"code-volunteer",name:"Real Volunteer",email:"person@example.org"});
+  });
+  const code=page.getByLabel("Verification code",{exact:true});
+  await code.waitFor();
+  assert.equal(await code.getAttribute("autocomplete"),"one-time-code");
+  assert.equal(await code.getAttribute("inputmode"),"numeric");
+  assert.ok(await page.getByRole("button",{name:"Use a verification link",exact:true}).isVisible());
+  const verify=page.getByRole("button",{name:"Verify email",exact:true});
+  await verify.click();
+  await page.getByText("Enter the six-digit code.",{exact:true}).waitFor();
+  await code.fill("003456");
+  await verify.click();
+  await page.waitForFunction(()=>Cloud.loadPhase==="profile" && !Cloud.verificationUser);
+  assert.deepEqual(await page.evaluate(()=>[firebaseMock.calls.at(-1),firebaseMock.applied]),[["verifyEmailCode",{code:"003456"}],"fixture-oob"]);
+});

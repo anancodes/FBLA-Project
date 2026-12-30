@@ -19,4 +19,6 @@ for(const asset of ["pdf.min.mjs","pdf.worker.min.mjs"]){
 cpSync(require.resolve("pdfjs-dist/LICENSE"),resolve(target,"licenses/pdfjs-APACHE-2.0.txt"));
 const config=resolve(target,"js/firebase-config.js");
 writeFileSync(config,readFileSync(config,"utf8").replace('SITE_KEY = "";','SITE_KEY = '+JSON.stringify(key)+';'));
+const codesEnabled=Boolean(process.env.RESEND_API_KEY?.trim() && process.env.VERIFICATION_FROM?.trim());
+if(codesEnabled) writeFileSync(config,readFileSync(config,"utf8")+"\nwindow.ALTRUIT_EMAIL_CODES = true;\n");
 console.log("Altruit static files built. App Check site key "+(key?"included.":"absent. Live API disabled."));

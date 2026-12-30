@@ -16,6 +16,7 @@ function operationKey(button){
   if (button.type === "submit" && button.form){
     const {id, dataset} = button.form;
     if (["loginForm", "signupForm", "resetForm", "completeProfileForm", "guestForm"].includes(id)) return "auth";
+    if (id === "verificationCodeForm") return "verify-email";
     if (id === "eventGuestForm") return "event-guest";
     if (id === "guestUpgradeForm") return "guest-upgrade";
     if (id === "joinForm") return "join-club";

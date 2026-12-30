@@ -56,7 +56,7 @@ function loginView(){
       <button class="btn" type="submit">Send reset link</button></form>
     <p class="auth-account-link"><a href="#login" data-act="authmode" data-v="login">Back to sign in</a></p></div>`;
   else panel = `<div class="login-card">
-    <div><h1 class="auth-title">Sign in</h1><p class="auth-intro">Open your schedule, service hours, and community updates.</p></div>
+    <div><h1 class="auth-title">Sign in</h1></div>
     <form id="loginForm" class="stack" novalidate>
       <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="li-err"></div>
       <div class="field"><label for="li-pass">Password</label><div class="password-control"><input id="li-pass" name="password" type="password" autocomplete="current-password" maxlength="4096" required aria-describedby="li-err"><button type="button" class="password-reveal" data-act="togglePassword" data-v="li-pass" aria-controls="li-pass" aria-label="Show password">Show</button></div></div>
@@ -76,11 +76,28 @@ function loginView(){
 }
 
 function verificationPanel(profile){
-  const sent = Cloud.verificationSentUid === profile.id;
-  return `<section class="login-card account-verification">
-      <div><h1 class="auth-title">Verify your email</h1>
-      <p>${sent ? `Open the link sent to <strong>${esc(profile.email)}</strong>, then check your verification here.` : `Confirm <strong>${esc(profile.email)}</strong> to open your Altruit workspace.`}</p></div>
-      <div class="row"><button class="btn" data-act="resendVerification">${sent ? "Resend email" : "Send verification email"}</button>
-      <button class="btn secondary" data-act="checkVerification">Check verification</button></div>
+  const uid=profile.id;
+  const email=esc(Cloud.verificationUser?.email || profile.email);
+  const recovery=profile.guest ? '<button type="button" class="linkbtn" data-act="cloudSignOut">Sign out</button>' :
+    '<button type="button" class="linkbtn" data-act="restartVerification">Use a different email</button>';
+  const codeMode=window.ALTRUIT_EMAIL_CODES && Cloud.verificationLinkUid!==uid;
+  const sent=Cloud.verificationSentUid===uid;
+  const codeSent=Cloud.verificationCodeUid===uid;
+  return `<section class="login-card account-verification${codeMode ? " verification-code-card" : ""}">
+    <div><h1 class="auth-title">Verify your email</h1>
+    <p>${codeMode ? codeSent ? `Enter the six-digit code sent to <strong>${email}</strong>.` : `Get a six-digit code at <strong>${email}</strong>.`
+      : sent ? `Open the link sent to <strong>${email}</strong>.` : `Send a verification link to <strong>${email}</strong>.`}</p></div>
+    ${codeMode ? codeSent ? `
+      <form id="verificationCodeForm" class="stack" novalidate>
+        <div class="field"><label for="verification-code">Verification code</label>
+          <input id="verification-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-describedby="verification-code-hint e-code">
+          <small id="verification-code-hint" class="muted">The code expires after 10 minutes.</small><span id="e-code" class="ferr" role="alert"></span></div>
+        <button class="btn" type="submit">Verify email</button>
+      </form>
+      <div class="verification-recovery"><button type="button" class="linkbtn" data-operation="verify-email" data-act="sendEmailCode">Resend code</button>${recovery}</div>`
+      : `<button class="btn" type="button" data-operation="verify-email" data-act="sendEmailCode">Send code</button><div class="verification-recovery">${recovery}</div>`
+      : `<div class="row"><button class="btn" data-act="resendVerification">${sent ? "Resend email" : "Send verification email"}</button>
+        <button class="btn secondary" data-act="checkVerification">Check verification</button></div><div class="verification-recovery">${recovery}</div>`}
+    ${codeMode ? '<button type="button" class="linkbtn verification-link" data-act="resendVerification">Use a verification link</button>' : ""}
     </section>`;
 }

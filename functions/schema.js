@@ -31,6 +31,7 @@ const page = {limit:z.int().min(1).max(50).default(25),cursor};
 const announcement = {id,title:line(3,100),body:body(10,3000),audience:z.string().regex(/^[1-9]\d{0,15}$/)};
 const report = z.enum(["Asks for money, bank details, or ID numbers","Doesn't seem like a real organization","Feels unsafe","Wrong date, time, or place","Something else"]);
 const schemas = {
+  verificationStatus:object({}),sendVerificationCode:object({}),verifyEmailCode:object({code:z.string().regex(/^\d{6}$/)}),
   ready:object({}),createProfile:object({...person,ageConfirmed:z.literal(true)}),saveProfile:object({...person,skills:person.skills.optional(),availability:person.availability.optional(),emergency:person.emergency.optional(),contactEmail:address.or(z.literal("")).optional(),hourGoal:z.int().min(1).max(10000).optional()}),finishTour:object({}),upgradeGuest:object({}),
   lookupEventAddress:object({query:line(8,120).regex(/^\d/),clubId:id.nullable()}),
   requestOrganizer:object({}),reviewOrganizer:object({userId:uid,approve:z.boolean()}),deleteCheck:object({}),deleteProfile:object({confirm:z.literal(true)}),

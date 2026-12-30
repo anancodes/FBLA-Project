@@ -91,7 +91,7 @@ const Cloud = {
   async workspace(action, data = {}, {publicAccess = false} = {}){
     const config = this.workspaceURL();
     if (!config) throw {workspaceMessage:"The workspace service is unavailable."};
-    const read = ["deleteCheck","audit","positions","myEvents","clubAnnouncementList","previewHourReminders","eventPreview","lookupEventAddress","ready"].includes(action);
+    const read = ["deleteCheck","audit","positions","myEvents","clubAnnouncementList","previewHourReminders","eventPreview","lookupEventAddress","verificationStatus","ready"].includes(action);
     return this.post(config + "/" + action,data,{publicAccess,read});
   },
 
@@ -609,14 +609,21 @@ const Cloud = {
   },
   async saveNewProfile(user, profile){
     const saved=await this.workspace("createProfile",{...this.person(profile),ageConfirmed:profile.ageConfirmed});
-    if (!user.emailVerified) this.showAccountProfile(user, saved);
+    if (!user.emailVerified) this.showAccountProfile(user, saved, true);
   },
-  showAccountProfile(user, profile){
+  showAccountProfile(user, profile, newlyCreated = false){
     if (this.auth.currentUser?.uid !== user.uid || this.auth.currentUser.emailVerified) return;
     this.verificationUser = user;
     this.pendingProfile = profile?.guest ? {...profile, email:user.email} : profile;   // a guest adding an email
     this.needsProfile = !profile;
     this.clearLoad(); render();
+    if (profile && window.ALTRUIT_EMAIL_CODES && this.verificationLinkUid !== user.uid){
+      const current = () => this.verificationUser === user && this.verificationLinkUid !== user.uid;
+      const update = newlyCreated ? this.sendCode() : this.workspace("verificationStatus");
+      update.then(result => {
+        if (current() && result?.sent && !newlyCreated){ this.verificationCodeUid = user.uid; render(); }
+      }).catch(() => {});
+    }
   },
   resetPassword(email){
     return this.auth.sendPasswordResetEmail(email).catch(error => {
@@ -656,15 +663,39 @@ const Cloud = {
     const user = this.auth.currentUser;
     if (!user || !user.isAnonymous) throw {code:"guest/not-guest"};
     const result = await user.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, password));
-    try { await this.sendVerification(result.user); } catch(e){}
+    try {
+      if (window.ALTRUIT_EMAIL_CODES) await result.user.getIdToken(true);
+      else await this.sendVerification(result.user);
+    } catch(e){}
     this.onAuth(result.user);          // shows "Verify your email"; the profile switches over after verification
   },
   async sendVerification(user = this.verificationUser){
     if (!user || (this.verificationSentUid === user.uid && Date.now() < this.verificationSentAt)) throw {code:"auth/verification-cooldown"};
     await user.sendEmailVerification({url:location.origin + location.pathname});
+    this.verificationLinkUid = user.uid;
     this.verificationSentUid = user.uid;
     this.verificationSentAt = Date.now() + 60000;
     render();
+  },
+  async sendCode(){
+    const user=this.verificationUser;
+    if(!user) return;
+    if(this.sendingCode?.user===user) return this.sendingCode.request;
+    const pending={user,request:this.workspace("sendVerificationCode").then(result=>{
+      if(this.verificationUser===user && this.verificationLinkUid!==user.uid){this.verificationCodeUid=user.uid;render();}
+      return result;
+    })};
+    this.sendingCode=pending;
+    try{ return await pending.request; }
+    finally{ if(this.sendingCode===pending) this.sendingCode=null; }
+  },
+  async verifyCode(code){
+    const user=this.verificationUser;
+    if(!user) return;
+    const result=await this.workspace("verifyEmailCode",{code});
+    if(this.verificationUser!==user) return;
+    if(result.actionCode) await this.auth.applyActionCode(result.actionCode);
+    await this.checkVerification();
   },
   async checkVerification(){
     const user = this.verificationUser;

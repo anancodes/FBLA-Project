@@ -144,6 +144,7 @@ test("a first visit can start, skip, and replay the tour while records sync",asy
   assert.ok(await page.evaluate(()=>Sync.outstanding().length>0));
   await page.getByRole("button",{name:"Skip tour"}).click();
   await page.locator("#tour-card").waitFor({state:"detached"});
+  await page.getByRole("link",{name:"Help",exact:true}).click();
   await page.getByRole("button",{name:"Take the tour"}).click();
   await page.locator("#tour-card").waitFor();
 });
@@ -208,7 +209,7 @@ for (const timing of ["initial read","after synchronization"]){
     await page.evaluate(() => firebaseMock.fail("organizers","permission-denied"));
     await page.clock.runFor(100);
     await page.locator(".pv-greeting h1").waitFor();
-    assert.match(await page.locator("#sync-status").textContent(), /Some records unavailable/);
+    assert.equal(await page.locator(".pv-footer").count(),0);
     for (const view of ["shifts","hours","news","profile","help","find"]){
       await page.locator(`a[data-act="nav"][data-v="${view}"]`).first().click();
       assert.equal(await page.evaluate(() => ui.view),view);
@@ -221,7 +222,7 @@ for (const timing of ["initial read","after synchronization"]){
     assert.equal(await page.evaluate(() => firebaseMock.listens("regs")),1);
     await page.evaluate(() => firebaseMock.push("organizers",seed().users.filter(u => u.role === "coordinator")));
     await page.clock.runFor(100);
-    assert.equal(await page.locator("#sync-status").textContent(),"Connected");
+    assert.equal(await page.evaluate(() => Sync.outstanding(["organizers"]).length),0);
     await page.locator('.rail a[data-v="find"]').click();
     await page.locator('#open-shifts button[data-act="signup"]').first().click();
     await page.getByRole("dialog",{name:"Sign up for this shift?"}).waitFor();

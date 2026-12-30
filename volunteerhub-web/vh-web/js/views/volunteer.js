@@ -76,7 +76,7 @@ function concernForm(e){
 function vFind(u){
   const privateFeed = ui.view === "club-opportunities";
   const f = ui.find, q = f.q.trim().toLowerCase(), origin = privateFeed ? null : searchOrigin();
-  const heading = '<header class="head"><h1>Opportunities</h1></header>';
+  const heading = `<header class="head"><h1>${privateFeed ? "Club events" : "Opportunities"}</h1></header>`;
   const memberships = clubsOf(u.id);
   const activeClubs = new Set(memberships.filter(club => !club.archived).map(club => club.id));
   const membershipFeeds = DB.live ? Sync.outstanding(["memberships","clubs"]) : [];
@@ -218,9 +218,9 @@ function vProfile(u){
       <h2>Contact details</h2>
       <div class="grid2">
         <div class="field"><label for="p-name">Full name</label><input id="p-name" name="name" autocomplete="name" maxlength="80" value="${esc(u.name)}"><span class="ferr" id="e-name"></span></div>
-        ${zipField("p-location",u.zip || "")}
-        <div class="field"><label for="p-email">Contact email (optional)</label><input id="p-email" name="contactEmail" type="email" autocomplete="email" maxlength="254" value="${esc(u.contactEmail || "")}" aria-describedby="contact-email-hint e-contactEmail"><small class="muted" id="contact-email-hint">Event organizers can use it to reach you. Your sign-in email stays the same.</small><span class="ferr" id="e-contactEmail"></span></div>
-        <div class="field"><label for="p-phone">Phone number (optional)</label><input id="p-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(u.phone || "")}" aria-describedby="contact-phone-hint e-phone"><small class="muted" id="contact-phone-hint">Shared with organizers on new sign-ups.</small><span class="ferr" id="e-phone"></span></div>
+        ${zipField("p-location",u.zip || "","ZIP code")}
+        <div class="field"><label for="p-email">Contact email</label><input id="p-email" name="contactEmail" type="email" autocomplete="email" maxlength="254" value="${esc(u.contactEmail || "")}" aria-describedby="contact-email-hint e-contactEmail"><small class="muted" id="contact-email-hint">Event organizers can use it to reach you. Your sign-in email stays the same.</small><span class="ferr" id="e-contactEmail"></span></div>
+        <div class="field"><label for="p-phone">Phone number</label><input id="p-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(u.phone || "")}" aria-describedby="contact-phone-hint e-phone"><small class="muted" id="contact-phone-hint">Shared with organizers on new sign-ups.</small><span class="ferr" id="e-phone"></span></div>
       </div>
       <fieldset class="profile-goal">
         <legend>Personal service goal</legend>

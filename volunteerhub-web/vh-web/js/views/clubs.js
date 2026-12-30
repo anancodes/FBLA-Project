@@ -233,10 +233,12 @@ function adminClubRow(c,u){
 function manageClubsView(u){
   if (ui.clubDraft) return clubForm(null);
   const clubs = managedClubs(u);
-  return `<header class="head"><h1>Clubs you manage</h1>${createClubButton(u)}</header>
+  return `<header class="head"><h1>Clubs You Manage</h1>${createClubButton(u)}</header>
     ${u.admin && openConcerns().length ? `<button class="linkbtn" data-act="concerns">Review reported listings (${openConcerns().length})</button>` : ""}
-    <div>${clubs.map(c => adminClubRow(c,u)).join("") || '<p class="empty">Create your first club.</p>'}</div>
-    `;
+    ${clubs.length ? `<div>${clubs.map(c => adminClubRow(c,u)).join("")}</div>` : `<section class="admin-empty" aria-labelledby="admin-empty-title">
+      <h2 id="admin-empty-title">You don’t manage any clubs yet</h2>
+      <p>Create a club to post volunteer shifts, manage sign-ups, and track service hours. Any club you’re added to as an officer will also appear here.</p>
+    </section>`}`;
 }
 
 function clubForm(c, goalOnly = false){

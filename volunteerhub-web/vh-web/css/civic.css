@@ -218,7 +218,6 @@ body.open-agenda .pv-page{max-width:none;margin:0;gap:var(--s6)}
 body.open-agenda .pv-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s5);padding:var(--s4) max(var(--s5),calc((100% - 1200px) / 2));border-top:1px solid var(--line);background:var(--surface-2);font-size:var(--t-micro);color:var(--muted)}
 body.open-agenda .pv-footer .pv-utility-links{order:2}
 body.open-agenda .pv-utility-links button{color:var(--ink);font-size:var(--t-micro)}
-body.open-agenda .pv-footer .pill{font-weight:600}
 
 /* Page header: title on the left, the one primary action on the right. */
 body.open-agenda .head{align-items:flex-end;gap:var(--s3) var(--s5);padding-bottom:var(--s4);border-bottom:2px solid var(--ink)}
@@ -646,6 +645,8 @@ body.open-agenda .rail-more{display:none}
 .verification-list a{text-align:right;padding-block:10px}
 .admin-club{display:grid;grid-template-columns:minmax(0,1fr) minmax(11rem,auto) auto;align-items:center;gap:var(--s5)}
 .admin-club:first-child{padding-top:0}
+.admin-empty{background:var(--surface-2);border:1px solid var(--line);padding:clamp(var(--s4),3vw,var(--s6))}
+.admin-empty p{max-width:56ch;margin:var(--s2) 0 0;color:var(--muted)}
 .admin-club h2,.verification-list strong,.scope-picker button{overflow-wrap:anywhere}
 .club-code{display:grid;grid-template-columns:1fr auto;column-gap:var(--s3);align-items:center}
 .club-code code{font-size:1rem;font-weight:600}

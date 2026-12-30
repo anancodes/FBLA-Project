@@ -39,6 +39,8 @@ test("monthly totals reconcile with approved entries",async t=>{
   await p.locator("#service-by-month summary").click();
   const monthly = await p.locator("#service-by-month tbody tr").evaluateAll(rows=>rows.reduce((n,tr)=>n+Number(tr.lastElementChild.textContent),0));
   assert.equal(monthly,await p.evaluate(()=>userStats(currentUser().id).hours));
-  await p.locator("[data-act=logout]").click();await helper.signIn(p,1);
+  await p.locator('.rail [data-v="profile"]').click();
+  await p.getByRole('button',{name:'Sign out',exact:true}).click();
+  await helper.signIn(p,1);
   assert.equal(await p.locator('.rail [data-v="reports"]').count(),0);
 });

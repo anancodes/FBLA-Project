@@ -282,7 +282,7 @@ test('retired organizer and organization routes lead to Admin and Profile',async
   assert.equal(await p.locator('.subtabs [data-v="organizers"]').count(),0);
   await p.evaluate(() => { location.hash = "organizers"; });
   await p.waitForURL("**/#manage");
-  assert.equal(await p.getByRole("heading",{name:"Clubs you manage"}).count(),1);
+  assert.equal(await p.getByRole("heading",{name:"Clubs You Manage",exact:true}).count(),1);
   assert.equal(await p.locator('.subtabs [data-v="events"]').count(),1);
 });
 
@@ -357,7 +357,8 @@ test('tutorial follows the revised routes and keyboard focus without marking Inb
     await p.locator('#tour-next').click(); assert.ok(++visits < 12);
   }
   assert.equal(await p.evaluate(() => unreadCount(currentUser())),before);
-  await p.locator('.pv-utility-links [data-act="tour"]').click();
+  await p.locator('.pv-tools [data-v="help"]').click();
+  await p.getByRole('button',{name:'Take the tour',exact:true}).click();
   assert.equal(await p.locator(".tour-feature").count(),1);
   assert.equal(await p.locator("#tour-card").evaluate(el=>el.previousElementSibling.classList.contains("tour-feature")),true);
   await p.keyboard.press('Escape');
@@ -393,6 +394,9 @@ test('a new member can join, log outside service, and receive approved hours thr
   await p.locator('#su-age').check();
   await p.locator('#signupForm [type="submit"]').click(); await p.locator('[data-act="tourEnd"]').click();
   const userId = await p.evaluate(() => currentUser().id);
+  await p.locator('.rail [data-v="manage"]').click();
+  await p.getByRole("heading",{name:"You don’t manage any clubs yet"}).waitFor();
+  assert.equal(await p.getByRole("button",{name:"Create a Club",exact:true}).count(),1);
   await p.locator('.rail [data-v="clubs"]').click();
   await p.locator('#jc-code').fill('HOSA-7K2PQM'); await p.locator('#joinForm [type="submit"]').click();
   assert.equal(await p.locator('.club-entry').count(),1);
@@ -587,6 +591,9 @@ test("Profile saves a contact address, changes a password, and requires two dele
   await helper.signIn(p,3);
   await p.locator('a[data-v="profile"]:visible').click();
   assert.equal(await p.locator('#p-emergency,[data-act="requestOrganizer"]').count(),0);
+  for(const label of ["ZIP code","Contact email","Phone number"]){
+    assert.equal(await p.getByLabel(label,{exact:true}).getAttribute("required"),null);
+  }
   await p.locator("#p-name").fill("Fixture name");
   await p.locator("#p-email").fill("contact@example.org");
   await p.locator("#p-phone").fill("555-0100-123");
@@ -624,12 +631,15 @@ test("Profile saves a contact address, changes a password, and requires two dele
 test("Club opportunities omit proximity filters and show a readable calendar", async t => {
   const p = await helper.page(t,{viewport:{width:390,height:844}});
   await helper.signIn(p);
+  await p.locator('.rail [data-v="find"]').click();
+  await p.getByRole("heading",{name:"Opportunities",exact:true}).waitFor();
   await p.evaluate(()=>{
     const club=clubsOf(currentUser().id)[0];
     state.events.push({...state.events[0],id:99100,title:"Distant club event",date:addDays(7),
       clubId:club.id,zip:"02108",slots:20,registeredCount:0,location:"Distant location"});
     handlers.nav("club-opportunities");
   });
+  await p.getByRole("heading",{name:"Club events",exact:true}).waitFor();
   assert.equal(await p.locator("#nearby-filters,#f-location").count(),0);
   await p.getByRole("button",{name:"Calendar",exact:true}).click();
   await p.locator(".calendar-agenda").getByRole("button",{name:/Distant club event/}).waitFor();

@@ -36,7 +36,9 @@ test('both existing accounts open the shared workspace with scoped management ac
     assert.equal(await p.locator('.rail a[data-v="clubs"]').count(),1);
     assert.equal(await p.locator('.rail a[data-v="reports"]').count(),0);
     assert.equal(await p.getByText(/demo activity is fictional|fictional sample records/i).count(),0);
-    await p.locator('[data-act="logout"]').click();
+    assert.equal(await p.locator('.pv-footer').count(),0);
+    await p.locator('.rail [data-v="profile"]').click();
+    await p.getByRole('button',{name:'Sign out',exact:true}).click();
     assert.equal(await p.locator('h1').textContent(),'Sign in');
   }
 });

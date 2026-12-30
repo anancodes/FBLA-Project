@@ -73,7 +73,8 @@ test('coordinators download an event QR and can turn off its link after a confir
   await page.locator('#modal [data-act="downloadQR"]').click();
   assert.match((await download).suggestedFilename(),/^altruit-qr-.*\.png$/);
   await page.locator('#modal [data-act="close"]').first().click();
-  await page.locator('.pv-utility-links [data-act="logout"]').click();
+  await page.locator('.rail [data-v="profile"]').click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await page.goto(link);
   await page.locator('#eg-name').fill('QR Guest');
   await page.locator('#eg-email').fill('qr-guest@example.org');
@@ -86,7 +87,8 @@ test('coordinators download an event QR and can turn off its link after a confir
   assert.equal(await shareEvent(page,eventId),link);
   await page.locator('#modal [data-act="revokeEventLink"]').click();
   await page.getByRole('button',{name:'Turn off link',exact:true}).click();
-  await page.locator('.pv-utility-links [data-act="logout"]').click();
+  await page.locator('.rail [data-v="profile"]').click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await page.goto(link);
   assert.match(await page.locator('main [role="status"]').textContent(),/no longer available/);
   assert.ok(await page.evaluate(id=>state.regs.some(r=>r.eventId===id&&r.guestEmail==='qr-guest@example.org'),eventId));

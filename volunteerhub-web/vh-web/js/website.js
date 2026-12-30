@@ -46,8 +46,6 @@ function followPageURL(){
 function websiteShell(u){
   const section = sectionOf(u,ui.view), tabs = section ? tabsFor(u,section) : [];
   const missing = DB.live ? Sync.outstanding(requiredFeeds(ui.view,u.role)) : [];
-  const outstanding = DB.live ? Sync.outstanding() : [];
-  const failed = outstanding.filter(feed => Sync.failed(feed));
   const loading = missing.length > 0;
   const menu = menuFor(u);
   const labels = [...menu, ...tabs, ["help","Help"]];
@@ -58,7 +56,6 @@ function websiteShell(u){
   let content;
   if (loading && !["dashboard","find","club-opportunities"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
   else content = clubHoursRoute(ui.view) ? vClubHours(u,Number(ui.view.split("-").at(-1))) : VIEWS[ui.view](u);
-  const syncText = !Cloud.online ? "Offline" : failed.length ? "Some records unavailable" : outstanding.length ? "Syncing records" : "Connected";
   const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
   return `<div class="shell pv-shell">
     <a class="pv-skip" href="#main">Skip to main content</a>
@@ -81,7 +78,7 @@ function websiteShell(u){
       </aside>
       <div class="pv-workspace">
         <main id="main" tabindex="-1"><div class="page pv-page">${tourCard()}${tabs.length ? `<nav class="subtabs" aria-label="${esc(menu.find(n => n[0] === section)[1])}">${tabs.map(([view,label,short]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${ui.view === view ? 'aria-current="page"' : ""}>${short ? `<span class="subtab-full">${esc(label)}</span><span class="subtab-short">${esc(short)}${label === short ? "" : ` <span class="sr-only">${esc(label)}</span>`}</span>` : esc(label)}</a>`).join("")}</nav>` : ""}${content}${Sync.pageControls()}</div></main>
-        <footer class="foot pv-footer"><div class="pv-footer-data">${DB.live ? `<span>${u.guest ? "Guest pass on this browser" : `Signed in as ${esc(u.email)}`}</span>` : ui.demo ? `<span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}` : "<span>Saved in this browser.</span>"}${DB.live ? `<span class="pill ${Cloud.online && !outstanding.length ? "good" : "warn"}" id="sync-status">${syncText}</span>${failed.length && !missing.some(feed => Sync.failed(feed)) ? '<button class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}` : ""}</div>${ui.view === "profile" ? "" : `<div class="pv-utility-links">${ui.view === "help" ? "" : '<button type="button" data-act="tour">Take the tour</button>'}<button data-act="logout">${ui.demo ? "Exit demo" : "Sign out"}</button></div>`}</footer>
+        ${ui.demo ? `<footer class="foot pv-footer"><div class="pv-footer-data"><span>Fictional sample records. Changes stay in this browser.</span>${armBtn("resetdemo:sample","Reset sample data","Confirm reset","secondary sm")}</div>${ui.view === "profile" ? "" : `<div class="pv-utility-links">${ui.view === "help" ? "" : '<button type="button" data-act="tour">Take the tour</button>'}<button type="button" data-act="logout">Exit demo</button></div>`}</footer>` : ""}
       </div>
     </div>
   </div>`;

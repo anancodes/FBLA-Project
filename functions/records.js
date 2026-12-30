@@ -3,13 +3,15 @@ const {FieldValue}=require("firebase-admin/firestore");
 const {randomBytes}=require("node:crypto");
 const {projection}=require("./directory");
 const Pace=require("../volunteerhub-web/vh-web/js/pace");
+const Address=require("../volunteerhub-web/vh-web/js/event-address");
+const {verifiedPoint}=require("./address-lookup");
 const schoolinksPDF=require("../volunteerhub-web/vh-web/js/schoolinks-pdf");
 const {requireValue:check}=require("./workspace");
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
 const duration=e=>(minutes(e.end)-minutes(e.start))/60;
 
 module.exports=function records({db,doc,query,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile,
-  transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash}){
+  transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash,secret}){
   function save(tx,p){
     tx.set(doc("users",p.id),p);
     const entry=projection(p);
@@ -198,11 +200,21 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
     });
   }
 
-  async function eventAction({event:e,repeat,requestId},actor,tx){
+  async function eventAction({event:input,repeat,requestId},actor,tx){
+    const {addressProof,...e}=input;
     const ref=doc("events",e.id), old=await value(ref,tx);
     const club=e.clubId && await manager(tx,actor,e.clubId);
     if(!club) check(orgManager(actor),"Request approval to post events.",403);
     check(duration(e)>0 && duration(e)<=12 && !expiredEvent(e),"Choose an upcoming shift lasting at most 12 hours.");
+    if(e.address){
+      const previousPoint=Address.same(e.address,old?.address) && old.addressPoint;
+      e.location=Address.display(e.address);
+      e.zip=e.address.zip;
+      e.addressPoint=verifiedPoint(secret,actor.id,e.address,addressProof) || previousPoint || null;
+    }else{
+      check(requestId && old && !old.address && e.location===old.location && (e.zip||"")===(old.zip||""),
+        "Enter the event’s street address, city, state, and ZIP code.");
+    }
     if(requestId){
       check(old && old.clubId===e.clubId && await managesEvent(old,actor,tx),"You cannot edit this event.",403);
       check(!expiredEvent(old),"Past events cannot be edited.",409);

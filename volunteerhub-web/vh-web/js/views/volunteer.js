@@ -38,7 +38,7 @@ function volunteerEventPopup(e, u){
   const registered = upcoming && r?.status === "registered";
   const action = registered ? shiftCancellationButton(r,"secondary") : upcoming ? signupControl(e, u) : "";
   const club = clubById(e.clubId);
-  const place = venueOf(e), address = eventHasLocation(e) ? addressOf(e) : "", organizer = posterOf(e), contact = eventEmail(e);
+  const place = venueOf(e), address = !e.address && eventHasLocation(e) ? addressOf(e) : "", organizer = posterOf(e), contact = eventEmail(e);
   const origin = searchOrigin();
   return `<div class="spread"><h2>${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>
     <div class="shift-when"><time datetime="${esc(e.date)}">${fmtDate(e.date, {weekday:"long", month:"long", day:"numeric", year:"numeric"})}</time><span>${timeRange(e)}</span></div>

@@ -593,6 +593,12 @@ function workspace(db,{secret}={}){
     transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash};
   const {discussionActions} = require("./workspace-discussions");
   const operations = {ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,approveHourBatch,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
+    async lookupEventAddress({query,clubId},actor){
+      fullAccount(actor);
+      requireValue(orgManager(actor) || clubId && await isManager(await value(doc("clubs",clubId)),actor),
+        "Only event organizers and club managers can search for event addresses.",403);
+      return {items:await require("./address-lookup").addressSuggestions({db,secret,actor,query,day,check:requireValue})};
+    },
     ...discussionActions(context),...require("./records")(context)};
   return {async request(req,res){
     res.set("Cache-Control","no-store");

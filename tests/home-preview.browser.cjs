@@ -148,3 +148,28 @@ test('member club subtabs keep escaped names and fit the service ledger on small
  assert.ok(await page.locator('.service-table tbody tr').count());
  assert.equal(await page.locator('.service-table').evaluateAll(tables=>tables.every(el=>el.scrollWidth<=el.clientWidth)),true);
 });
+
+test('public search uses street-level points ahead of ZIP centers and shows the address once',async t=>{
+ const p=await helper.page(t);
+ await helper.signIn(p);
+ await p.evaluate(()=>{
+   const user=currentUser(), origin=lookupZip("20001"), organizer=state.users.find(u=>u.role==="coordinator" && u.verified);
+   user.zip=origin.zip;
+   const sameZIP={city:origin.city,state:origin.st,zip:origin.zip};
+   state.events=[{id:90211,title:"Farther shift",date:addDays(2),address:{...sameZIP,street:"200 Test Avenue"},addressPoint:offsetPoint(origin,12,0)},
+     {id:90212,title:"Closer shift",date:addDays(3),address:{...sameZIP,street:"100 Test Avenue"},addressPoint:offsetPoint(origin,.6,0)}]
+     .map(event=>({...event,location:EventAddress.display(event.address),zip:origin.zip,clubId:null,postedBy:organizer.id,
+       start:"09:00",end:"11:00",slots:10,skills:[],category:"Other",desc:"Help with setup."}));
+   ui.find.radius="25";
+   handlers.nav("find");
+ });
+ assert.deepEqual(await p.locator('#open-shifts h3').allTextContents(),['Closer shift','Farther shift']);
+ await p.getByRole('button',{name:'Closer shift',exact:true}).click();
+ const location=await p.evaluate(()=>addressOf(eventById(90212)));
+ assert.equal(await p.locator('#modal').getByText(location,{exact:true}).count(),1);
+ await p.keyboard.press('Escape');
+ await p.locator('#nearby-filters summary').click();
+ await p.locator('#f-radius').selectOption('5');
+ await p.locator('#findForm [type="submit"]').click();
+ assert.deepEqual(await p.locator('#open-shifts h3').allTextContents(),['Closer shift']);
+});

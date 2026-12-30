@@ -353,8 +353,20 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   const clubId=id+320,eventId=id+321,owner="classmate";
   await ok("createClub",{id:clubId,name:"Pantry Club",short:"PAN",contact:"art@example.org",
     about:"Helping students pack and deliver supplies.",visibility:"private"},owner);
-  const scheduled={...event(eventId,undefined,clubId,4),date:"2097-01-04",skills:[],category:"Food Pantry"};
-  await ok("createEvents",{event:scheduled},owner);
+  const scheduled={...event(eventId,undefined,clubId,4),date:"2097-01-04",skills:[],category:"Food Pantry",
+    address:{street:"1200 Main Street",city:"Boston",state:"MA",zip:"02108"}};
+  const {address,...incomplete}=scheduled;
+  assert.equal((await call("createEvents",{event:incomplete},owner)).status,400);
+  assert.equal((await call("lookupEventAddress",{query:"1200 Main Street",clubId},"other")).status,403);
+  const {receipt}=require("../functions/address-lookup");
+  const point={lat:42.36,lon:-71.06};
+  const proof=receipt("local-synthetic-traffic",actor[owner].uid,{address,point});
+  await ok("createEvents",{event:{...scheduled,addressProof:proof}},owner);
+  const published=(await db.doc("events/"+eventId).get()).data();
+  assert.deepEqual(published.addressPoint,point);
+  assert.equal(published.addressProof,undefined);
+  assert.equal(published.location,"1200 Main Street, Boston, MA 02108");
+  assert.deepEqual(published.address,scheduled.address);
   const {code}=await ok("createLink",{eventId},owner);
   const guest={code,ageConfirmed:true,name:"Guest Visitor",email:actor.other.email,comments:"Guest pass."};
   await ok("register",guest);

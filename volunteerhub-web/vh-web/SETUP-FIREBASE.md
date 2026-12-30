@@ -42,3 +42,7 @@ The equivalent console workflow publishes `volunteerhub-web/vh-web/firestore.rul
 - Review Firebase Usage, Google Cloud reCAPTCHA usage and Vercel Usage and notifications. Configure available usage alerts to reach the project owner. A quota can suspend service even when no charges are possible. Leave billing off for the competition. Keep the [offline fallback](../../README.md) available.
 
 [Firebase Admin setup](https://firebase.google.com/docs/admin/setup) · [App Check on web](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider) · [Vercel environment variables](https://vercel.com/docs/environment-variables) · [Firebase CLI](https://firebase.google.com/docs/cli)
+
+## Event addresses
+
+Every new event requires a US street address, city, state, and ZIP code. The optional suggestion search sends only the typed address query to the Photon public beta service. It is limited to authorized event organizers, debounced in the browser, cached briefly, and capped at 60 uncached searches per day across the project. The provider can throttle or be unavailable. Manual entry always remains available. When an organizer chooses a suggestion, the server saves its coordinates for public distance sorting. Manually entered addresses use the event ZIP center when no street-level point is available. Existing events retain their saved location until an organizer updates it. [Photon usage](https://github.com/komoot/photon#demo-server) · [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)

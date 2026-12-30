@@ -240,10 +240,14 @@ async function openClubSignUp(t,page){
   await page.locator('.admin-club').filter({hasText:"Community Garden"}).locator('[data-act="clubEvents"]').click();
   await page.locator('[data-act="newClubEvent"]').click();
   await page.locator("#ef-title").fill("Garden planting");
-  await page.locator("#ef-loc").fill(await page.evaluate(()=>VENUES[0].name));
   await page.locator("#ef-desc").fill("Help prepare the vegetable beds and plant seeds.");
-  await page.locator('#eventForm [type="submit"]').click();
-  await page.locator("#confirm-action").click();
+  await page.getByRole("button",{name:"Continue to location"}).click();
+  await page.locator("#ef-loc").fill("1200 Main Street");
+  await page.locator("#ef-city").fill("Boston");
+  await page.locator("#ef-state").selectOption("MA");
+  await page.locator("#ef-zip").fill("02108");
+  await page.getByRole("button",{name:"Review event"}).click();
+  await page.getByRole("button",{name:"Publish event"}).click();
   await page.waitForFunction(()=>document.querySelector('.admin-events [data-act="shareEvent"]') || Sync.history.length);
   assert.deepEqual(await page.evaluate(()=>Sync.history),[],"A new shift must sync before opening its roster or QR");
   await page.locator('.admin-events [data-act="shareEvent"]').click();

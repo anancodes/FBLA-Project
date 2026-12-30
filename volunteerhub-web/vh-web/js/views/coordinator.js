@@ -47,7 +47,7 @@ function cEvents(u){
   const period = ui.ev.tab === "upcoming" ? "Upcoming" : "Past";
   const summary = [club?.short || "All events",period,...(q ? ["Search applied"] : [])].join(" · ");
   return `<header class="head"><h1>${club ? esc(club.name) : "Events"}</h1>
-      ${club?.archived ? '<span class="muted">Archived</span>' : `<button class="btn" ${create}>New event</button>`}</header>
+      ${club?.archived ? '<span class="muted">Archived</span>' : `<button class="btn" ${create} aria-haspopup="dialog">New event</button>`}</header>
     <section class="admin-event-listing" aria-labelledby="admin-event-period">
     <details class="disclosure event-toolbar" id="admin-event-filters">
       <summary id="admin-event-filter-toggle">Filters <span class="filter-summary">${esc(summary)}</span></summary>
@@ -70,17 +70,14 @@ function cEvents(u){
 function eventForm(e){
   const isNew = e?.id == null, isCopy = isNew && !!e?.title;
   const user = currentUser();
-  e = e || {title:"", category:"Other", date:addDays(7), start:"09:00", end:"12:00", location:"", zip:"", slots:8, skills:[], desc:""};
-  return `<form id="eventForm" class="event-form" novalidate data-id="${isNew ? "" : esc(e.id)}">
-    <h2>${isCopy ? `Copy of ${esc(e.title)}` : isNew ? "New event" : "Edit event"}</h2>
-    <p class="formerr" id="ef-err" role="alert"></p>
+  e = e || {title:"", category:"Other", date:addDays(7), start:"09:00", end:"12:00", slots:8, skills:[], desc:""};
+  const details = `
     <div class="field"><label for="ef-title">Event name</label><input id="ef-title" name="title" maxlength="80" value="${esc(e.title)}" placeholder="e.g. Saturday Food Sort" aria-describedby="e-title"><span class="ferr" id="e-title"></span></div>
     <fieldset class="event-time-fields"><legend>Date and time</legend><div class="grid3">
       <div class="field"><label for="ef-date">Date</label><input id="ef-date" name="date" type="date" value="${esc(e.date)}" aria-describedby="e-date"><span class="ferr" id="e-date"></span></div>
       <div class="field"><label for="ef-start">Start (CT)</label><input id="ef-start" name="start" type="time" value="${esc(e.start)}" aria-describedby="e-start"><span class="ferr" id="e-start"></span></div>
       <div class="field"><label for="ef-end">End (CT)</label><input id="ef-end" name="end" type="time" value="${esc(e.end)}" aria-describedby="e-end"><span class="ferr" id="e-end"></span></div>
     </div></fieldset>
-    <div class="field"><label for="ef-loc">Location</label><input id="ef-loc" name="location" maxlength="160" list="venue-list" value="${esc(e.location)}" placeholder="Venue name or street address" aria-describedby="e-location"><datalist id="venue-list">${VENUES.map(v => `<option value="${esc(v.name)}"></option>`).join("")}</datalist><span class="ferr" id="e-location"></span></div>
     <div class="field"><label for="ef-desc">Description</label><textarea id="ef-desc" name="desc" rows="3" maxlength="2000" placeholder="What will volunteers do?" aria-describedby="e-desc">${esc(e.desc)}</textarea><span class="ferr" id="e-desc"></span></div>
     <div class="grid2 event-capacity-fields">
       <div class="field"><label for="ef-slots">Maximum volunteers</label><input id="ef-slots" name="slots" type="number" min="1" max="200" value="${esc(e.slots)}" aria-describedby="e-slots"><span class="ferr" id="e-slots"></span></div>
@@ -90,7 +87,6 @@ function eventForm(e){
       <div class="event-form">
         <div class="grid2">
           <div class="field"><label for="ef-cat">Cause</label><select id="ef-cat" name="category">${CATS.map(c => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></div>
-          <div class="field"><label for="ef-zip">ZIP code</label><input id="ef-zip" name="zip" inputmode="numeric" maxlength="5" value="${esc(e.zip || "")}" aria-describedby="ef-zip-hint e-zip"><span id="ef-zip-hint" class="muted small">Include a ZIP for nearby searches if the address has none.</span><span class="ferr" id="e-zip"></span></div>
         </div>
         <div class="field"><span class="lbl">Helpful skills</span><div class="checks">${SKILLS.map(skill => `<label class="check"><input type="checkbox" name="skills" value="${skill}" ${e.skills.includes(skill) ? "checked" : ""}> ${skill}</label>`).join("")}</div></div>
         <div class="grid3">
@@ -101,8 +97,39 @@ function eventForm(e){
         ${isNew ? `<div class="field"><label for="ef-repeat">Repeat weekly</label><select id="ef-repeat" name="repeat" aria-describedby="e-repeat">${[0,1,2,3,4,5,6,7,8,10,12].map(n => `<option value="${n}">${n ? `For ${n} more ${n === 1 ? "week" : "weeks"}` : "Just this once"}</option>`).join("")}</select><span class="ferr" id="e-repeat"></span></div>` : ""}
       </div>
     </details>
-    ${isNew ? "" : '<p class="muted small">Changing the date, time, or location sends an update to signed-up volunteers.</p>'}
-    <div class="event-form-actions"><button type="button" class="btn secondary" data-act="close">Cancel</button><button class="btn" type="submit" ${isNew ? 'aria-haspopup="dialog"' : ""}>${isNew ? "Create event" : "Save changes"}</button></div>
+  `;
+  const location = eventAddressFields(e);
+  return `<form id="eventForm" class="event-form${isNew ? " event-wizard" : ""}" novalidate data-id="${isNew ? "" : esc(e.id)}" ${isNew ? 'data-step="1"' : ""}>
+    <header class="event-form-header"><h2>${isCopy ? `Copy of ${esc(e.title)}` : isNew ? "Create an event" : "Edit event"}</h2>
+      ${isNew ? `<ol class="event-steps" aria-label="Event setup steps">
+        <li data-event-step-label="1" aria-current="step">Details</li>
+        <li data-event-step-label="2">Location</li>
+        <li data-event-step-label="3">Review</li>
+      </ol>` : ""}</header>
+    <p class="formerr" id="ef-err" role="alert"></p>
+    ${isNew ? `
+      <section class="event-form" data-event-step="1" aria-labelledby="event-details-step">
+        <h3 id="event-details-step" tabindex="-1">Set up the shift</h3>
+        ${details}
+      </section>
+      <section class="event-form" data-event-step="2" aria-labelledby="event-location-step" hidden>
+        <h3 id="event-location-step" tabindex="-1">Where should volunteers go?</h3>
+        ${location}
+      </section>
+      <section class="event-form" data-event-step="3" aria-labelledby="event-review-step" hidden>
+        <h3 id="event-review-step" tabindex="-1">Review your event</h3>
+        <div id="event-draft-summary"></div>
+      </section>
+      <div class="event-form-actions">
+        <button type="button" class="btn secondary" data-act="close">Cancel</button>
+        <button type="button" class="btn secondary" data-act="eventStep" data-v="-1" hidden>Back</button>
+        <button type="button" class="btn" data-act="eventStep" data-v="1">Continue to location</button>
+        <button class="btn" type="submit" hidden>Publish event</button>
+      </div>` : `
+      ${details}${location}
+      <p class="muted small">Changing the date, time, or location sends an update to signed-up volunteers.</p>
+      <div class="event-form-actions"><button type="button" class="btn secondary" data-act="close">Cancel</button>
+        <button class="btn" type="submit">Save changes</button></div>`}
   </form>`;
 }
 

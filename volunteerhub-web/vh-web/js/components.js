@@ -74,7 +74,7 @@ function replacementControl(element, root){
 function modalControls(){
   return [...document.querySelectorAll('#modal button, #modal input, #modal select, #modal textarea, #modal a[href], #modal summary, #modal [tabindex]')].filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
 }
-function openModal(html, {dismissOnBackdrop = true} = {}){
+function openModal(html, {dismissOnBackdrop = true, focusTitle = false} = {}){
   if (!$("#modal").firstElementChild) modalOpener = document.activeElement;
   ui.ciEvent = null; ui.modalEvent = null;
   $("#modal").innerHTML = `<div class="overlay" ${dismissOnBackdrop ? 'data-act="overlay"' : ''}><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
@@ -84,7 +84,8 @@ function openModal(html, {dismissOnBackdrop = true} = {}){
   $("#app").inert = true;
   syncPendingControls();
   announceReadStatus();
-  (modalControls()[0] || dialog).focus();
+  if (focusTitle && title){ title.tabIndex = -1; title.focus(); }
+  else (modalControls()[0] || dialog).focus();
 }
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
@@ -200,7 +201,7 @@ function downloadICS(e){
   const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Altruit//EN", "BEGIN:VEVENT",
     `UID:volunteerhub-event-${icsText(e.id)}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
     `DTSTART:${stamp(e.date, e.start)}`, `DTEND:${stamp(e.date, e.end)}`,
-    `SUMMARY:${icsText("Volunteer: " + e.title)}`, `LOCATION:${icsText(eventHasLocation(e) ? `${e.location}, ${addressOf(e)}` : e.location)}`,
+    `SUMMARY:${icsText("Volunteer: " + e.title)}`, `LOCATION:${icsText(!e.address && eventHasLocation(e) ? `${e.location}, ${addressOf(e)}` : e.location)}`,
     `DESCRIPTION:${icsText(`${e.desc} Bring: ${e.bring || "nothing special"}.`)}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   if (downloadFile(`${e.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${e.date}.ics`, ics, "text/calendar")) toast("Calendar file downloaded. Open it to add the shift to your calendar.");
   else toast("Your browser blocked the download.", "bad");
@@ -222,7 +223,7 @@ function eventFacts(e){
     <div class="stack">
       <h3>Where</h3>
       ${fact("Place", esc(e.location))}
-      ${located ? fact("Address", esc(addressOf(e))) : ""}
+      ${located && !e.address ? fact("Address", esc(addressOf(e))) : ""}
       ${origin && located ? fact("Distance", `${fmtMiles(milesTo(e, origin))} from ${esc(origin.zip)}`) : ""}
       ${fact("Parking", esc(v.parking))}
       ${fact("Accessibility", esc(v.access))}

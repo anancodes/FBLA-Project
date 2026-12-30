@@ -236,25 +236,30 @@ function canEditEvent(event){
   return !!event && !eventHasEnded(event) && !clubById(event.clubId)?.archived && canManageEvent(event);
 }
 
-function saveEventForm(form, confirmButton){
+function readEventDraft(form){
   const fd = new FormData(form), id = form.dataset.id ? asId(form.dataset.id) : null, old = id ? eventById(id) : null;
-  if (id && !canEditEvent(old)) return confirmationError(confirmButton, "This event can no longer be edited.");
-  const d = {title:fd.get("title").trim(), category:fd.get("category"), location:fd.get("location").trim(), zip:fd.get("zip").trim(), date:fd.get("date"), start:fd.get("start"), end:fd.get("end"), slots:fd.get("slots"), skills:fd.getAll("skills"), desc:fd.get("desc").trim(),
+  const d = {title:fd.get("title").trim(), category:fd.get("category"), date:fd.get("date"), start:fd.get("start"), end:fd.get("end"), slots:fd.get("slots"), skills:fd.getAll("skills"), desc:fd.get("desc").trim(),
              bring:fd.get("bring").trim(), wear:fd.get("wear").trim(), minAge:fd.get("minAge").trim()};
   const repeat = Number(fd.get("repeat") || 0), clubId = old ? old.clubId ?? null : fd.get("club") ? asId(fd.get("club")) : null;
   const n = Number(d.slots), signed = old ? (old.registeredCount ?? activeRegs(old.id).length) : 0, age = d.minAge === "" ? null : Number(d.minAge);
-  // A custom address can supply its own ZIP. Saved venues already have a known position.
-  const known = venueOf({location:d.location}).east !== undefined;
-  const addressZip = d.location.match(/\b[0-9]{5}(?=(?:-[0-9]{4})?(?:[ ,]+USA)?$)/i)?.[0];
-  if (!d.zip && !known && lookupZip(addressZip)) d.zip = addressZip;
-  if (known && d.zip === eventZipInfo({location:d.location}).zip) d.zip = "";
+  const address = Object.fromEntries(["street","city","state","zip"].map(key=>[key,String(fd.get(key) || "").trim()]));
+  const legacy = old && !old.address && Object.values(address).every(value=>!value);
+  if(legacy) Object.assign(d,{location:old.location,zip:old.zip || ""});
+  else if(EventAddress.valid(address)){
+    Object.assign(d,{address,location:EventAddress.display(address),zip:address.zip});
+    const selection=form.addressSelection;
+    if(selection?.proof && EventAddress.same(selection.address,address)) d.addressProof=selection.proof;
+  }
   const errs = {
     title: V.text(d.title, "the event name", 3, 80),
-    location: V.text(d.location, "the location", 1, 160),
+    street: legacy ? "" : V.text(address.street,"the street address",4,100) ||
+      (!EventAddress.streetNumber.test(address.street) ? "Enter a street number and street name." : ""),
+    city: legacy ? "" : V.text(address.city,"the city",1,60),
+    state: legacy || Object.hasOwn(EventAddress.states,address.state) ? "" : "Choose a state.",
     desc: !d.desc && old?.desc !== "" ? "Enter a description of what volunteers will do." : V.text(d.desc, "the description", 0, 2000, true),
     bring: V.text(d.bring, "what to bring", 0, 120),
     wear: V.text(d.wear, "what to wear", 0, 120),
-    zip: d.zip ? zipError(d.zip) : "",
+    zip: legacy || /^\d{5}$/.test(address.zip) ? "" : "Enter a five-digit ZIP code.",
     minAge: age !== null && (!Number.isInteger(age) || age < 0 || age > 21) ? "Enter a whole number from 0 to 21, or leave it blank." : "",
     date: !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "Choose a date." : (d.date < TODAY && (!old || old.date !== d.date)) ? "The date can't be in the past." : "",
     start: !/^\d{2}:\d{2}$/.test(d.start) ? "Choose a start time." : "",
@@ -263,10 +268,30 @@ function saveEventForm(form, confirmButton){
     slots: !Number.isInteger(n) || n < 1 ? "Enter a whole number of at least 1." : n > 200 ? "The maximum is 200 volunteers." : n < signed ? `${signed} people are already signed up, so you need at least ${signed} spots.` : "",
     repeat: !Number.isInteger(repeat) || repeat < 0 || repeat > 12 ? "Choose from 0 to 12 weeks." : "",
   };
-  if (["bring","wear","zip","minAge","repeat"].some(key => errs[key])) form.querySelector("details").open = true;
-  if (!showErrors(form, errs)){
-    $("#ef-err").textContent = "Fix the highlighted fields to continue.";
-    if (confirmButton) return confirmationError(confirmButton, "Cancel to review the highlighted fields.");
+  return {id,old,d,repeat,clubId,n,age,errs};
+}
+
+function revealEventErrors(form,errs){
+  const first=Object.keys(errs).find(key=>errs[key]);
+  if(first){
+    const field=form.querySelector("#e-"+first);
+    const step=field?.closest("[data-event-step]");
+    if(step && step.dataset.eventStep!==form.dataset.step) eventEditorStep(form,Number(step.dataset.eventStep));
+    form.querySelectorAll("details").forEach(panel=>{
+      if(Object.keys(errs).some(key=>errs[key] && panel.querySelector("#e-"+key))) panel.open=true;
+    });
+  }
+  if(showErrors(form,errs)) return false;
+  form.querySelector("#ef-err").textContent="Fix the highlighted fields to continue.";
+  return true;
+}
+
+function saveEventForm(form, confirmButton){
+  if(form.dataset.step && form.dataset.step!=="3") return moveEventEditor(form,1);
+  const {id,old,d,repeat,clubId,n,age,errs}=readEventDraft(form);
+  if (id && !canEditEvent(old)) return confirmationError(confirmButton, "This event can no longer be edited.");
+  if(revealEventErrors(form,errs)){
+    if(confirmButton) confirmationError(confirmButton,"Cancel to review the highlighted fields.");
     return;
   }
   if (clubId && !isClubManager(clubId)) return confirmationError(confirmButton, "You can only post events for clubs you manage.");
@@ -277,7 +302,7 @@ function saveEventForm(form, confirmButton){
     (old.location !== ev.location || (old.zip || "") !== ev.zip) && "location"].filter(Boolean);
   const key = `event:${id || "new"}`;
   const opener = form.querySelector('[type="submit"]');
-  if (!confirmButton && (!old || changed.length || ev.clubId !== (old.clubId || null) || ev.slots !== old.slots)){
+  if (!confirmButton && !form.dataset.step && (!old || changed.length || ev.clubId !== (old.clubId || null) || ev.slots !== old.slots)){
     const audience = clubId && clubById(clubId)?.visibility !== "public" ? `${clubById(clubId).short} members and invited guests` : "all volunteers";
     const capacity = `Open to ${audience}, with a maximum of ${n} ${n === 1 ? "volunteer" : "volunteers"}.`;
     const effect = old ? (changed.length ? "Volunteers signed up or on the waitlist will receive an update." : capacity)
@@ -637,12 +662,14 @@ const handlers = {
   confirm: (v, _, ev) => { const i = v.indexOf(":"), kind = v.slice(0, i), id = asId(v.slice(i + 1)); ui.armed = null; confirmAction(kind, id, ev.target.closest("button")); save(); render(); },
 
   // Events and check-in
+  eventStep: (direction,_,event) => moveEventEditor(event.target.closest("form"),Number(direction)),
+  chooseEventAddress: (index,_,event) => chooseEventAddress(event.target.closest("form"),Number(index)),
   newEvent: () => {
     const user = currentUser();
     if (!user) return;
     const club = managedClubs(user).find(c => !c.archived);
     if (!DB.isVerifiedCoordinator(user) && !club) return;
-    openModal(eventForm(null), {dismissOnBackdrop:false});
+    openModal(eventForm(null), {dismissOnBackdrop:false,focusTitle:true});
   },
   editEvent: (_, id) => {
     const event = eventById(asId(id));
@@ -650,7 +677,7 @@ const handlers = {
   },
   dupEvent: (_, id) => {                                          // same event, one week later
     const e = eventById(asId(id)), next = e.date < TODAY ? addDays(7) : iso(new Date(parseDate(e.date).getTime() + 7 * 86400000));
-    openModal(eventForm({...e, id:null, date:next}), {dismissOnBackdrop:false});
+    openModal(eventForm({...e, id:null, date:next}), {dismissOnBackdrop:false,focusTitle:true});
   },
   deleteEvent: (_, id, ev) => confirmEventDeletion(asId(id), ev.target.closest("button")),
   evtab: (v) => { ui.ev.tab = v; render(); },
@@ -824,7 +851,7 @@ const handlers = {
   newClubEvent: (_, id) => {
     const club = clubById(asId(id));
     if (!club || club.archived || !isClubManager(club.id)) return;
-    openModal(eventForm({id:null,title:"",category:"Other",date:addDays(7),start:"15:30",end:"17:30",location:"",zip:"",slots:10,skills:[],desc:"",clubId:club.id}), {dismissOnBackdrop:false});
+    openModal(eventForm({id:null,title:"",category:"Other",date:addDays(7),start:"15:30",end:"17:30",location:"",zip:"",slots:10,skills:[],desc:"",clubId:club.id}), {dismissOnBackdrop:false,focusTitle:true});
   },
   copyCode: (v) => copyText(v, `the join code ${v}`),
   rotateClubCode: (_, id, ev) => confirmClubCode(asId(id),ev.target.closest("button")),

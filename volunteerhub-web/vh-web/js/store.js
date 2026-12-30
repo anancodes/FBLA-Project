@@ -202,9 +202,10 @@ function eventEmail(e){
 /* ----- Locations ----- */
 const homeZip = () => lookupZip(state.org.zip) || lookupZip(DEFAULT_HOME_ZIP);
 const orgPlace = () => placeName(homeZip());
-const eventHasLocation = e => !!lookupZip(e.zip) || venueOf(e).east !== undefined;
+const eventHasLocation = e => !!e.addressPoint || !!lookupZip(e.zip) || venueOf(e).east !== undefined;
 // Where an event is: the ZIP a coordinator typed for it, or its saved place's position around the home ZIP.
 function eventPoint(e){
+  if (e.addressPoint) return e.addressPoint;
   if (e.zip && lookupZip(e.zip)) return lookupZip(e.zip);
   const v = venueOf(e);
   return v.east !== undefined ? offsetPoint(homeZip(), v.east, v.north) : homeZip();
@@ -215,6 +216,7 @@ function eventZipInfo(e){
   return nearestZip(p.lat, p.lon);
 }
 function addressOf(e){
+  if (e.address) return EventAddress.display(e.address);
   const v = venueOf(e), z = eventZipInfo(e);
   return `${v.address ? v.address + ", " : ""}${z.city}, ${z.st} ${z.zip}`;
 }

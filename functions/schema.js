@@ -19,7 +19,9 @@ const term = object({hours:quarter.max(500),label:line(2,30),start:date,end:date
 const club = {name:line(2,80),short:line(2,6).toUpperCase().regex(/^[A-Z0-9]+$/),about:body(20,1000),
   visibility:z.enum(["private","public"]),contact:address};
 const event = {id,title:line(3,80),category:z.enum(["Food Pantry","Tutoring","Environment","Senior Support","Fundraising","Other"]),
-  location:line(1,160),zip:zip.or(z.literal("")).optional(),date,start:time,end:time,slots:z.int().min(1).max(200),
+  location:line(1,180),zip:zip.or(z.literal("")).optional(),date,start:time,end:time,slots:z.int().min(1).max(200),
+  address:object({street:line(1,100),city:line(1,60),state:line(2,2),zip}).refine(require("../volunteerhub-web/vh-web/js/event-address").valid).optional(),
+  addressProof:z.string().max(1000).regex(/^[\w-]+\.[\w-]+$/).optional(),
   clubId:id.nullable(),skills,desc:body(0,2000),bring:line(0,120).optional(),wear:line(0,120).optional(),minAge:z.int().min(0).max(21).nullish()};
 const code = z.string().regex(/^[0-9a-f]{48}$/);
 const comments = body(0,500).optional();
@@ -30,6 +32,7 @@ const announcement = {id,title:line(3,100),body:body(10,3000),audience:z.string(
 const report = z.enum(["Asks for money, bank details, or ID numbers","Doesn't seem like a real organization","Feels unsafe","Wrong date, time, or place","Something else"]);
 const schemas = {
   ready:object({}),createProfile:object({...person,ageConfirmed:z.literal(true)}),saveProfile:object({...person,skills:person.skills.optional(),availability:person.availability.optional(),emergency:person.emergency.optional(),contactEmail:address.or(z.literal("")).optional(),hourGoal:z.int().min(1).max(10000).optional()}),finishTour:object({}),upgradeGuest:object({}),
+  lookupEventAddress:object({query:line(8,120).regex(/^\d/),clubId:id.nullable()}),
   requestOrganizer:object({}),reviewOrganizer:object({userId:uid,approve:z.boolean()}),deleteCheck:object({}),deleteProfile:object({confirm:z.literal(true)}),
   saveSettings:object({name:line(2,60),zip,about:body(0,160),contact:address.optional()}),
   createClub:object({id,...club,req:term.optional()}),archiveClub:object({clubId:id,archived:z.boolean()}),

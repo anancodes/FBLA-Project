@@ -935,3 +935,27 @@ body.open-agenda .help-tour :focus-visible{outline-color:var(--rail-ink)}
   .help-utilities{grid-area:utilities}
 }
 @media(max-width:649px){.help-layout{gap:var(--s4)}}
+
+/* Event creation uses the workspace type and rules inside a focused dialog. */
+body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
+  max-block-size:calc(100dvh - max(24px,env(safe-area-inset-top,0px)) - 24px);overflow-y:auto;scroll-padding-block-end:6rem}
+.event-form-header{padding-block-end:var(--s3);border-block-end:2px solid var(--ink)}
+.event-form-header h2{margin:0}
+.event-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2);list-style:none;padding:0;margin:var(--s3) 0 0;font-size:var(--t-small)}
+.event-steps li{border-block-start:2px solid var(--line);padding-block-start:var(--s2);color:var(--muted)}
+.event-steps [aria-current=step]{border-color:var(--accent);font-weight:600;color:var(--ink)}
+.event-wizard [hidden],.event-address [hidden]{display:none!important}
+.event-wizard h3{margin:0}
+.event-address .grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(5.5em,.6fr)}
+.address-suggestions{list-style:none;padding:0;margin:var(--s2) 0 0;border:1px solid var(--line-strong)}
+.address-suggestions li+li{border-block-start:1px solid var(--line)}
+.address-suggestion{display:grid;gap:2px;width:100%;min-height:44px;padding:var(--s3);font:inherit;color:var(--ink);text-align:start;background:var(--surface);border:0;cursor:pointer}
+.address-suggestion span{color:var(--muted);font-size:var(--t-small)}
+.address-suggestion:hover{background:var(--accent-soft)}
+.address-suggestion:focus-visible{outline-offset:-3px}
+.event-review{padding:var(--s4);border:1px solid var(--line);background:var(--surface-2);overflow-wrap:anywhere}
+.event-review h4{font:600 var(--t-h2)/1.25 var(--f-display);margin:0 0 var(--s2)}
+.event-review p{margin:0}
+.event-review + p{margin-top:var(--s3)}
+.event-wizard .event-form-actions{position:sticky;bottom:0;background:var(--surface);border-block-start:1px solid var(--line);padding-block:var(--s3);flex-wrap:wrap}
+@media(max-width:480px){.event-address .grid3{grid-template-columns:minmax(0,1fr) minmax(5.5em,.65fr)}.event-address .grid3 > :first-child{grid-column:1/-1}}

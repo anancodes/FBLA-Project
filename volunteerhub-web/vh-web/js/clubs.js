@@ -32,7 +32,7 @@ function createClubButton(u){
   if (!canCreateClub(u)) return "";
   const count = clubsCreatedBy(u).length;
   return count < CLUB_LIMIT
-    ? '<button class="btn" type="button" data-act="newClub" aria-haspopup="dialog">Create a Club</button>'
+    ? '<button class="btn" type="button" data-act="newClub">Create a Club</button>'
     : `<p class="muted small">${count} active clubs created. Limit of ${CLUB_LIMIT}.</p>`;
 }
 

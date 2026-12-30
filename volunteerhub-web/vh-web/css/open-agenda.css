@@ -155,8 +155,6 @@ body.open-agenda .shift-copy h3 .linkbtn{font:inherit;text-align:left;min-height
 .shift-row .shift-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .shift-actions{justify-items:end;gap:8px;padding-top:3px}
 .coordinator-event-actions{justify-content:flex-end}
-.event-toolbar{align-items:end}
-.event-toolbar .field{flex:0 1 20rem}
 .tabs{align-self:flex-start}
 .tabs button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink);font-weight:600}
 body.open-agenda .tabs button{min-height:38px}
@@ -204,8 +202,6 @@ body.open-agenda .attention>h2{font-size:1.25rem;color:var(--ink);font-weight:60
   .shift-row{grid-template-columns:minmax(0,1fr);gap:8px}
   .shift-actions{display:flex;flex-wrap:wrap;align-items:center}
   .shift-actions .btn{min-height:40px}
-  .event-toolbar{align-items:start}
-  .event-toolbar .field{flex:1 1 13rem}
   .opportunity-search{grid-template-columns:minmax(0,1fr) auto}
   .opportunity-search>.field:first-child{grid-column:1/-1}
   .hours-overview{grid-template-columns:minmax(0,1fr);padding:14px}

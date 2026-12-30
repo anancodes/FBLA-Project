@@ -547,6 +547,13 @@ const handlers = {
   deleteAccountReview: () => deleteMyAccount(),
   deleteAccountFinal: () => openAccountDeletionFinal(),
   reviewHourReminders: (_,id,ev) => reviewHourReminders(asId(id),ev.target.closest("button")),
+  clearOpportunityFilters: () => {
+    Object.assign(ui.find,{q:"",cat:"all"});
+    if (ui.view === "find") Object.assign(ui.find,{location:"",radius:"25"});
+    ui.justSubmitted = "findForm";
+    try { render(); } finally { ui.justSubmitted = null; }
+    $("#search-results")?.focus();
+  },
   composeAnnouncement: () => {
     if (eventUpdateOptions().length) openModal(announcementForm(), {dismissOnBackdrop:false});
   },

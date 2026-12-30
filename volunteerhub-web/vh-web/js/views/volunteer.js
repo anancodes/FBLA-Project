@@ -81,17 +81,24 @@ function vFind(u){
   const activeClubs = new Set(memberships.filter(club => !club.archived).map(club => club.id));
   const membershipFeeds = DB.live ? Sync.outstanding(["memberships","clubs"]) : [];
   if (privateFeed && membershipFeeds.length) return heading + feedFeedback(membershipFeeds,"your club memberships",1);
-  if (privateFeed && !activeClubs.size) return heading + `<section class="section opportunities-empty">
+  if (privateFeed && !activeClubs.size) return heading + `<section class="opportunities-empty" id="opportunities-empty">
     <h2>${memberships.length ? "You have no active clubs" : "You haven’t joined a club"}</h2>
-    <p class="muted">Join a club with a code to see its members-only opportunities.</p>
-    <div><a class="btn secondary" href="#clubs" data-act="nav" data-v="clubs">Go to Clubs</a></div></section>`;
+    <p>Events from your active clubs will appear here.</p></section>`;
   const missing = DB.live ? Sync.outstanding([...requiredFeeds(ui.view),...(privateFeed ? [] : ["organizers","clubs"])]) : [];
-  let list = state.events.filter(event => {
+  const scoped = state.events.filter(event => {
     const club = clubById(event.clubId);
-    const inScope = privateFeed ? activeClubs.has(event.clubId) : !event.clubId || isOpenClub(club);
-    return inScope && canRequestShift(event,u) && (spotsLeft(event) > 0 || waitlistHasRoom(event));
-  }).sort(byDate);
-  const hasShifts = list.length > 0;
+    return privateFeed ? activeClubs.has(event.clubId) : !event.clubId || isOpenClub(club);
+  });
+  let list = scoped.filter(event => canRequestShift(event,u) &&
+    (spotsLeft(event) > 0 || waitlistHasRoom(event))).sort(byDate);
+  if (!missing.length && !list.length){
+    const moreShifts = Sync.more(privateFeed ? [...activeClubs].map(id => `clubEvents:${id}`) : ["events"]);
+    const posted = scoped.some(event => !eventHasEnded(event) && canSeeEvent(event,u) && isVerified(event));
+    const title = moreShifts ? "No bookable shifts loaded" : posted ? "No shifts available to book" : privateFeed ? "No upcoming club events" : "No upcoming public shifts";
+    const detail = moreShifts ? "Load more records to check for other shifts." : posted ? "All posted shifts are full, already booked, or overlap with your schedule." : privateFeed ? "Your clubs’ new events will appear here." : "Public shifts will appear here when organizers post them.";
+    return heading + `<section class="opportunities-empty" id="opportunities-empty">
+      <h2>${title}</h2><p>${detail}</p></section>`;
+  }
   if (f.cat !== "all") list = list.filter(e => e.category === f.cat);
   if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.desc, privateFeed ? "" : e.location, !privateFeed && eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
   if (origin){
@@ -114,10 +121,10 @@ function vFind(u){
       <div class="grid2">${zipField("f-location",origin?.zip,"Search near ZIP code")}<div class="field"><label for="f-radius">Distance from ZIP code</label><select id="f-radius" name="radius">${[["5","Within about 5 miles"],["10","Within about 10 miles"],["25","Within about 25 miles"],["50","Within about 50 miles"],["any","Any distance"]].map(([v,l]) => `<option value="${v}" ${f.radius === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
     </details>`}
   </form>
-  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><div class="spread results-heading"><h2 id="search-results-title">${open.length} ${open.length === 1 ? "open shift" : "open shifts"}</h2>
+  ${missing.length ? feedFeedback(missing) : `<section id="search-results" class="section" tabindex="-1" aria-labelledby="search-results-title"><div class="spread results-heading"><h2 id="search-results-title">${list.length ? `${open.length} ${open.length === 1 ? "open shift" : "open shifts"}` : "No shifts match your filters"}</h2>
     ${privateFeed && list.length ? listCalToggle(f.mode || "list","find") : ""}</div>
     ${origin && list.length > 1 ? `<p class="muted small results-order">Closest first, then by date</p>` : ""}
-    ${!list.length ? `<p class="empty">${hasShifts ? `No shifts match. Try a different search${origin ? " or a wider distance" : ""}.` : privateFeed ? "No open shifts from your clubs right now. Check back when your clubs post new events." : "No open shifts yet. Opportunities will appear here as organizers post them."}</p>`
+    ${!list.length ? `<div class="search-reset"><button type="button" class="btn secondary" data-act="clearOpportunityFilters">Clear filters</button></div>`
       : privateFeed && f.mode === "calendar" ? calendarView(list,event=>spotsLeft(event) > 0 ? calChip(event,"open","Open shift") : calChip(event,"waitlisted","Waitlist available"))
       : `${open.length ? `<ul class="shift-list" id="open-shifts">${rows(open)}</ul>` : ""}
         ${waiting.length ? `<section class="section" aria-labelledby="waitlist-options-title"><h3 id="waitlist-options-title">Shifts with waitlists</h3><ul class="shift-list" id="waitlist-options">${rows(waiting)}</ul></section>` : ""}`}</section>`
@@ -194,21 +201,21 @@ function vHours(u){
       ...rs.map(({r,e}) => [[e.date,e.title,e.category,e.location,r.hours],publishedEventEmail(e)]),
       [["","","","Total",total]]
     ])};
-  return `<header class="head"><h1>My hours</h1>${hoursExport()}</header>
+  return `<header class="head"><h1>My hours</h1>${rs.length ? hoursExport() : ""}</header>
   <section class="hours-overview" aria-labelledby="verified-hours-title">
     <div><h2 id="verified-hours-title">Verified service</h2><p class="hours-total"><strong class="num">${fmtH(total)}</strong> hours</p>
-      <p class="muted small">${fmtH(sum(attended.map(x => x.r.hours)))} from events and ${fmtH(approvedOutsideHours(u.id))} from approved outside service</p></div>
+      <p class="muted small">${rs.length ? `${fmtH(sum(attended.map(x => x.r.hours)))} from events and ${fmtH(approvedOutsideHours(u.id))} from approved outside service` : "Hours appear after an organizer records your attendance or a club officer approves outside service."}</p></div>
     <div class="hours-goal"><p>Personal goal · ${goal} hours</p>
       ${progressMeter(total,goal,"Personal service hour goal","progressbar",`${fmtH(total)} of ${goal} hours`)}
       <a href="#profile" data-act="nav" data-v="profile">Edit personal goal</a>
     </div>
   </section>
   ${monthlyService(rs)}
-  <section class="section" aria-labelledby="service-history-title"><h2 id="service-history-title">Service record</h2>
+  ${rs.length ? `<section class="section" aria-labelledby="service-history-title"><h2 id="service-history-title">Service record</h2>
     ${clubRecords.size ? `<p class="muted">See <a href="#clubs" data-act="nav" data-v="clubs">Clubs</a> for each club’s service record. The verified total and CSV include all your approved hours.</p>` : ""}
     ${recent.length ? serviceLedger(recent,"Recent verified service") : `<p class="empty">No individual records to show here yet.</p>`}
     ${older.length ? `<details class="disclosure history-disclosure" id="hours-record"><summary>View ${older.length} older ${older.length === 1 ? "record" : "records"}</summary>${serviceLedger(older,"Older verified service")}</details>` : ""}
-  </section>`;
+  </section>` : ""}`;
 }
 
 function vProfile(u){

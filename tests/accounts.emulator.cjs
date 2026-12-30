@@ -130,7 +130,7 @@ test("one account survives sign-out and a fresh browser, verifies its email, and
     await signIn(fresh,email,changedPassword);
     await fresh.waitForFunction(()=>DB.live && currentUser()?.name==="River Updated");
     await fresh.locator('.rail a[data-v="find"]').click();
-    await fresh.getByText(/No open shifts yet/).waitFor();
+    await fresh.getByRole("heading",{name:"No upcoming public shifts"}).waitFor();
     await bookLiveShift(fresh,profile.id);
     await openClubSignUp(t,fresh);
 });

@@ -60,6 +60,7 @@ test("header signup, open club creation, scoped attendance, and upcoming QR work
   assert.equal(await p.evaluate(code=>state.workspaceLinks[code].eventId,url.searchParams.get("shift")),8503);
   assert.equal(await p.locator("#modal .qr-code").count(),1);
   await p.keyboard.press("Escape");
+  await p.locator('#admin-event-filter-toggle').click();
   await p.locator('[data-act=evtab][data-v=past]').click();
   assert.equal(await p.locator(".admin-events [data-act=shareEvent]").count(),0);
   assert.equal(await p.locator(".admin-events [data-act=goCheckin]").count(),2);

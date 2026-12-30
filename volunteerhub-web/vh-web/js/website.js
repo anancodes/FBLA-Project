@@ -175,7 +175,7 @@ function volunteerHome(u){
   const reviews = pending.filter(log => managed.has(log.clubId) && log.userId !== u.id);
   const clubFeeds = waiting(["clubs","memberships","clubEvents"]);
   const verificationFeeds = waiting(["hourLogs","clubHours"]);
-  return `<header class="pv-greeting"><h1>Welcome back, ${esc(u.name.split(" ")[0])}</h1>
+  return `<header class="pv-greeting"><h1>${ui.demo || hasSeenTour(u) ? "Welcome back" : "Welcome"}, ${esc(u.name.split(" ")[0])}</h1>
     <a class="btn" href="#find" data-act="nav" data-v="find">Find opportunities</a></header>
     ${u.guest ? `<div class="banner guest-banner"><span class="banner-icon">${icon("clock")}</span><div><b>You're using a guest pass</b><span>It's saved in this browser only. <a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add an email</a> to keep your hours on any device.</span></div></div>` : ""}
     <div class="pv-home-grid">

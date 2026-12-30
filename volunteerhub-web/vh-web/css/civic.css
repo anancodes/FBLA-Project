@@ -656,6 +656,12 @@ body.open-agenda .rail-more{display:none}
 .scope-picker button:hover{background:var(--accent-soft)}
 .scope-picker button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
 .admin-events .shift-description{display:none}
+.admin-event-listing{display:grid;gap:var(--s2);min-width:0}
+body.open-agenda .event-toolbar > summary{min-height:44px;max-inline-size:100%;flex-wrap:wrap;column-gap:var(--s3);row-gap:0}
+.event-toolbar .filter-summary{font-size:var(--t-small);font-weight:400;color:var(--muted)}
+.admin-event-filter-fields{display:grid;gap:var(--s3);padding:var(--s4);background:var(--surface-2);border:1px solid var(--line)}
+.admin-event-filter-fields .field{max-inline-size:30rem}
+body.open-agenda .admin-events .coordinator-event-actions .btn{min-block-size:44px}
 body.open-agenda .modal:has(.remove-registration,.hours-in,#walkinForm){max-width:940px}
 body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
 .club-management td .sub,.modal td .sub{overflow-wrap:anywhere;white-space:normal}
@@ -735,17 +741,21 @@ body.open-agenda .share-block .qr-code{width:min(100%,22rem,44vh);max-inline-siz
 /* Guided help and club setup follow the reading order of the workspace. */
 body.open-agenda #tour-card {
   max-inline-size: 38rem;
-  margin-block: var(--s3) var(--s5);
-  padding: var(--s4);
+  margin-block: 0;
+  padding: var(--s3) var(--s4);
   background: var(--surface-2);
-  border: 1px solid var(--line-strong);
-  border-inline-start: 3px solid var(--accent);
-  gap: var(--s2);
+  border: 1px solid var(--line);
+  gap: var(--s1);
   scroll-margin-block: 1rem;
 }
 #tour-card .linkbtn { min-block-size: 44px; }
-#tour-card p { margin: 0 0 var(--s2); }
+#tour-card p { margin: 0; }
+#tour-card .tour-controls { gap: var(--s2) var(--s3); }
+#tour-card .tour-controls .btn { min-block-size: 44px; }
 body.open-agenda .tour-feature { outline: 2px solid var(--accent); outline-offset: 4px; }
+body.open-agenda :is(.pv-greeting,.admin-events).tour-feature{outline:none}
+body.open-agenda .pv-greeting.tour-feature > .btn,
+body.open-agenda .admin-events.tour-feature > li:first-child [data-act="goCheckin"]{outline:2px solid var(--accent);outline-offset:4px}
 .club-setup { max-inline-size: 42rem; }
 .club-setup-head { padding-block-end: var(--s4); border-block-end: 2px solid var(--ink); }
 .club-setup-head p { margin: 0 0 var(--s1); }
@@ -778,7 +788,10 @@ body.open-agenda .tour-feature { outline: 2px solid var(--accent); outline-offse
 .discussion-column .update-row{gap:var(--s2) var(--s4)}
 .discussion-column .update-row strong{overflow-wrap:anywhere}
 
-body.open-agenda .opportunities-empty p{margin-block:var(--s2) var(--s4)}
+.opportunities-empty{max-inline-size:42rem;padding-block-end:var(--s4);border-block-end:1px solid var(--line)}
+.opportunities-empty p{margin-block:var(--s2) 0;color:var(--muted)}
+.search-reset{padding-block:var(--s3) 0}
+.club-hours-approved .service-table{margin-block-start:var(--s4)}
 
 /* Keep each service entry and its confirmation action together on phones. */
 .service-table{container-type:inline-size}

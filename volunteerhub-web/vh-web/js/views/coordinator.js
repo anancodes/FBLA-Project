@@ -11,8 +11,8 @@ function concernsModal(){
       : `<div class="empty">No open concerns.</div>`}`;
 }
 
-function rosterButton(e){
-  return `<button class="btn secondary sm" data-act="goCheckin" aria-haspopup="dialog" data-id="${esc(e.id)}" aria-label="Roster for ${esc(e.title)}">Roster</button>`;
+function rosterButton(e, primary = false){
+  return `<button class="btn ${primary ? "" : "secondary "}sm" data-act="goCheckin" aria-haspopup="dialog" data-id="${esc(e.id)}" aria-label="Roster for ${esc(e.title)}">Roster</button>`;
 }
 
 function eventQRButton(e){
@@ -44,20 +44,27 @@ function cEvents(u){
   const list = (ui.ev.tab === "upcoming" ? upcoming : past).filter(e =>
     !q || `${e.title} ${e.location} ${e.category}`.toLowerCase().includes(q));
   const create = club ? `data-act="newClubEvent" data-id="${club.id}"` : 'data-act="newEvent"';
-  return `${picker}
-    <header class="head"><h1>${club ? esc(club.name) : "Events"}</h1>
+  const period = ui.ev.tab === "upcoming" ? "Upcoming" : "Past";
+  const summary = [club?.short || "All events",period,...(q ? ["Search applied"] : [])].join(" · ");
+  return `<header class="head"><h1>${club ? esc(club.name) : "Events"}</h1>
       ${club?.archived ? '<span class="muted">Archived</span>' : `<button class="btn" ${create}>New event</button>`}</header>
-    <div class="spread event-toolbar">
-      <div class="tabs" role="group" aria-label="Show events">
-        <button type="button" aria-pressed="${ui.ev.tab === "upcoming"}" data-act="evtab" data-v="upcoming">Upcoming (${upcoming.length})</button>
-        <button type="button" aria-pressed="${ui.ev.tab === "past"}" data-act="evtab" data-v="past">Past (${past.length})</button>
+    <section class="admin-event-listing" aria-labelledby="admin-event-period">
+    <details class="disclosure event-toolbar" id="admin-event-filters">
+      <summary id="admin-event-filter-toggle">Filters <span class="filter-summary">${esc(summary)}</span></summary>
+      <div class="admin-event-filter-fields">
+        ${picker}
+        <div class="tabs" role="group" aria-label="Show events">
+          <button type="button" aria-pressed="${ui.ev.tab === "upcoming"}" data-act="evtab" data-v="upcoming">Upcoming (${upcoming.length})</button>
+          <button type="button" aria-pressed="${ui.ev.tab === "past"}" data-act="evtab" data-v="past">Past (${past.length})</button>
+        </div>
+        <div class="field"><label for="ev-q">Search events</label><input id="ev-q" type="search" data-filter="ev.q" value="${esc(ui.ev.q)}" placeholder="Event name, location, or cause"></div>
       </div>
-      <div class="field"><label class="sr-only" for="ev-q">Search events</label><input id="ev-q" data-filter="ev.q" value="${esc(ui.ev.q)}" placeholder="Search events"></div>
-    </div>
-    <h2 class="sr-only">${ui.ev.tab === "upcoming" ? "Upcoming" : "Past"} events</h2>
-    ${list.length ? `<ul class="shift-list admin-events">${list.map(e => shiftRow(e,`<div class="row coordinator-event-actions">${rosterButton(e)}${eventQRButton(e)}
+    </details>
+    <h2 class="sr-only" id="admin-event-period">${period} events</h2>
+    ${list.length ? `<ul class="shift-list admin-events">${list.map(e => shiftRow(e,`<div class="row coordinator-event-actions">${rosterButton(e,true)}${eventQRButton(e)}
       ${canEditEvent(e) ? `<button class="btn secondary sm" data-act="editEvent" data-id="${e.id}" aria-label="Edit ${esc(e.title)}">Edit</button>` : ""}</div>`,staffingText(e))).join("")}</ul>`
-      : `<p class="empty">No ${ui.ev.tab} events${q ? " match your search" : ""}.</p>`}`;
+      : `<p class="empty">No ${ui.ev.tab} events${q ? " match your search" : ""}.</p>`}
+    </section>`;
 }
 
 function eventForm(e){

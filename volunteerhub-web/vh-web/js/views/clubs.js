@@ -67,16 +67,24 @@ function vClubHours(u,id){
     .map(reg => ({reg,event:eventById(reg.eventId)})).filter(row => row.event?.clubId === id)
     .map(({reg,event}) => ({date:event.date,title:event.title,hours:reg.hours,status:"Confirmed",tone:"good",
       source:"Club shift",email:publishedEventEmail(event)}));
-  const logs = state.hourLogs.filter(log => log.clubId === id && log.userId === u.id).map(log => clubLogRow(log));
+  const logs = state.hourLogs.filter(log => log.clubId === id && log.userId === u.id);
   const req = club.req;
-  const rows = [...events,...logs].sort((a,b) => b.date.localeCompare(a.date)).map(row =>
+  const datedRows = rows => rows.sort((a,b) => b.date.localeCompare(a.date)).map(row =>
     req && (row.date < req.start || row.date > req.end) ? {...row,source:row.source + " · Outside this term"} : row);
+  const loggedRows = status => logs.filter(log => log.status === status).map(log => clubLogRow(log));
+  const approved = datedRows([...events,...loggedRows("approved")]);
+  const pending = datedRows(loggedRows("pending"));
+  const rejected = datedRows(loggedRows("rejected"));
   const termPeriod = req?.start && req?.end ? `${fmtDate(req.start)} to ${fmtDate(req.end)}` : "";
   return `${header}
-    <section class="section"><h2>Approved hours</h2>${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}</section>
-    <section class="section"><h2>Service record</h2>
-      ${rows.length ? serviceLedger(rows,club.name + " service record") : '<p class="empty">Hours from club shifts and outside service will appear here.</p>'}
-    </section>`;
+    ${pending.length ? `<section class="section" aria-labelledby="club-pending-hours"><h2 id="club-pending-hours">Awaiting approval</h2>
+      ${serviceLedger(pending,club.name + " hours awaiting approval")}</section>` : ""}
+    <section class="section club-hours-approved" aria-labelledby="club-approved-hours"><h2 id="club-approved-hours">Approved hours</h2>
+      ${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}
+      ${approved.length ? serviceLedger(approved,club.name + " confirmed service record") : '<p class="muted">Confirmed club shifts and approved outside service will appear here.</p>'}
+    </section>
+    ${rejected.length ? `<section class="section" aria-labelledby="club-rejected-hours"><h2 id="club-rejected-hours">Not approved</h2>
+      ${serviceLedger(rejected,club.name + " hours not approved")}</section>` : ""}`;
 }
 
 function logForm(club){

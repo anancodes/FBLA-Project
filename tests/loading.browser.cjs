@@ -141,6 +141,8 @@ test("a first visit can start, skip, and replay the tour while records sync",asy
     firebaseMock.doc("users/"+me.id,me);
   });
   await page.getByRole("button",{name:"Skip tour"}).waitFor();
+  assert.match(await page.locator('.pv-greeting h1').textContent(),/^Welcome, /);
+  assert.ok(await page.getByRole('link',{name:'Find opportunities',exact:true}).evaluate(el=>el.getBoundingClientRect().bottom < innerHeight));
   assert.ok(await page.evaluate(()=>Sync.outstanding().length>0));
   await page.getByRole("button",{name:"Skip tour"}).click();
   await page.locator("#tour-card").waitFor({state:"detached"});
@@ -196,7 +198,9 @@ test('account startup and workspace hold empty cache results and recover without
   });
   await page.clock.runFor(80);
   await page.locator('.rail a[data-v="find"]').click();
-  assert.equal(await page.locator('#findForm').isVisible(), true);
+  assert.equal(await page.locator('#findForm').count(),0);
+  await page.getByRole('heading',{name:'No upcoming public shifts',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Clear filters',exact:true}).count(),0);
   assert.equal(await page.locator('.load-skeleton').count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
@@ -297,7 +301,11 @@ test('coordinator check-in sends one batch and updates the roster only after con
   await page.evaluate(initialRecords, "coordinator");
   await page.locator('.rail [data-v=manage]').click();
   await page.locator('.subtabs [data-v=events]').click();
-  if (!await page.locator('[data-act=goCheckin][data-id="902"]').count()) await page.locator('[data-v=past]').click();
+  if (!await page.locator('[data-act=goCheckin][data-id="902"]').count()){
+    await page.locator('#admin-event-filter-toggle').click();
+    await page.locator('[data-v=past]').click();
+    await page.locator('#admin-event-filter-toggle').click();
+  }
   await page.locator('[data-act=goCheckin][data-id="902"]').click();
   await page.evaluate(()=>firebaseMock.push("regs",[3,4].map((userId,k)=>({id:801+k,userId,eventId:902,status:"registered",hours:0}))));
   await page.clock.runFor(100);

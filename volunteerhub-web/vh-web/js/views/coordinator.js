@@ -26,13 +26,13 @@ function rosterOutstanding(eventId){
 function staffingText(e){
   if (DB.live && Number.isInteger(e.registeredCount)){
     const waiting=e.waitlistCount||0;
-    return `<span class="staffing-text small muted">${e.registeredCount} of ${esc(e.slots)} signed up${waiting?`, ${waiting} waiting`:""}</span>`;
+    return `<span class="staffing-text small muted"><strong>${e.registeredCount} of ${esc(e.slots)}</strong> signed up${waiting?`, ${waiting} waiting`:""}</span>`;
   }
   if (rosterOutstanding(e.id).length){
-    return `<span class="staffing-text small muted">${Number.isInteger(e.registeredCount) ? `${e.registeredCount} of ${esc(e.slots)} signed up` : "Roster count unavailable"}</span>`;
+    return `<span class="staffing-text small muted">${Number.isInteger(e.registeredCount) ? `<strong>${e.registeredCount} of ${esc(e.slots)}</strong> signed up` : "Roster count unavailable"}</span>`;
   }
   const waiting = waitlistFor(e.id).length;
-  return `<span class="staffing-text small muted">${activeRegs(e.id).length} of ${esc(e.slots)} signed up${waiting ? `, ${waiting} waiting` : ""}</span>`;
+  return `<span class="staffing-text small muted"><strong>${activeRegs(e.id).length} of ${esc(e.slots)}</strong> signed up${waiting ? `, ${waiting} waiting` : ""}</span>`;
 }
 
 function cEvents(u){
@@ -45,21 +45,16 @@ function cEvents(u){
     !q || `${e.title} ${e.location} ${e.category}`.toLowerCase().includes(q));
   const create = club ? `data-act="newClubEvent" data-id="${club.id}"` : 'data-act="newEvent"';
   const period = ui.ev.tab === "upcoming" ? "Upcoming" : "Past";
-  const summary = [club?.short || "All events",period,...(q ? ["Search applied"] : [])].join(" · ");
-  return `<header class="head"><h1>${club ? esc(club.name) : "Events"}</h1>
+  return `${picker}<header class="head"><h1>${club ? esc(club.name) : "Events"}</h1>
       ${club?.archived ? '<span class="muted">Archived</span>' : `<button class="btn" ${create} aria-haspopup="dialog">New event</button>`}</header>
     <section class="admin-event-listing" aria-labelledby="admin-event-period">
-    <details class="disclosure event-toolbar" id="admin-event-filters">
-      <summary id="admin-event-filter-toggle">Filters <span class="filter-summary">${esc(summary)}</span></summary>
-      <div class="admin-event-filter-fields">
-        ${picker}
-        <div class="tabs" role="group" aria-label="Show events">
-          <button type="button" aria-pressed="${ui.ev.tab === "upcoming"}" data-act="evtab" data-v="upcoming">Upcoming (${upcoming.length})</button>
-          <button type="button" aria-pressed="${ui.ev.tab === "past"}" data-act="evtab" data-v="past">Past (${past.length})</button>
-        </div>
-        <div class="field"><label for="ev-q">Search events</label><input id="ev-q" type="search" data-filter="ev.q" value="${esc(ui.ev.q)}" placeholder="Event name, location, or cause"></div>
+    <div class="event-toolbar">
+      <div class="tabs" role="group" aria-label="Show events">
+        <button type="button" aria-pressed="${ui.ev.tab === "upcoming"}" data-act="evtab" data-v="upcoming">Upcoming <strong>${upcoming.length}</strong></button>
+        <button type="button" aria-pressed="${ui.ev.tab === "past"}" data-act="evtab" data-v="past">Past <strong>${past.length}</strong></button>
       </div>
-    </details>
+      <div class="field"><label class="sr-only" for="ev-q">Search events</label><input id="ev-q" type="search" data-filter="ev.q" value="${esc(ui.ev.q)}" placeholder="Search events"></div>
+    </div>
     <h2 class="sr-only" id="admin-event-period">${period} events</h2>
     ${list.length ? `<ul class="shift-list admin-events">${list.map(e => shiftRow(e,`<div class="row coordinator-event-actions">${rosterButton(e,true)}${eventQRButton(e)}
       ${canEditEvent(e) ? `<button class="btn secondary sm" data-act="editEvent" data-id="${e.id}" aria-label="Edit ${esc(e.title)}">Edit</button>` : ""}</div>`,staffingText(e))).join("")}</ul>`
@@ -166,7 +161,7 @@ function rosterContent(e){
   <div class="stack">
     ${shift}
     ${progressRegion(`attendance:${e.id}`,{showAfterDelay:true})}
-    ${more ? `<div class="row"><p role="status">Showing ${roster.length+wait.length} records. Load the rest before exporting or checking everyone in.</p>${more}</div>` : `<p class="report-recap"><strong>${roster.length} of ${esc(e.slots)} signed up</strong><span>${present} present</span><span>${absent} missed</span><span>${roster.length - present - absent} to check in</span></p>`}
+    ${more ? `<div class="row"><p role="status">Showing ${roster.length+wait.length} records. Load the rest before exporting or checking everyone in.</p>${more}</div>` : `<p class="report-recap"><strong>${roster.length} of ${esc(e.slots)} signed up</strong><span><b>${present}</b> present</span><span><b>${absent}</b> missed</span><span><b>${roster.length - present - absent}</b> to check in</span></p>`}
     ${locked ? `<p class="formerr" style="background:var(--warn-soft);color:var(--warn)">Check-in opens on the day of the event (${fmtDate(e.date)}). </p>` : ""}
   </div>
   <div class="spread"><h3>Attendance</h3><div class="row">${!more && !locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${more ? "" : exportBar(e.id)}</div></div>
@@ -211,12 +206,12 @@ function openVolunteers(club, user){
     ["Volunteer","Email","Events attended","Hours"],rows.map(({person,shifts,hours}) =>
       [[person.name,person.email || "",shifts,hours],club.contact]))};
   return `<header class="head"><h1>${esc(club.name)}</h1>${rows.length ? hoursExport() : ""}</header>
-    <section class="stack"><h2>Volunteers (${attendance.size})</h2>
-    <p><strong>${fmtH(totalHours)} total club hours</strong> <span class="muted">including guests checked in at events</span></p>
+    <section class="stack">
+    ${clubStats(attendance.size,totalHours,"volunteers")}
     <p class="muted">Individual records show volunteers who used an account. ${club.contact ? `Organizer email: ${emailLink(club.contact)}` : "Organizer email unavailable."}</p>
     ${attendance.size ? `<div class="field"><label for="v-q">Search volunteers</label><input id="v-q" data-filter="vq" value="${esc(ui.vq)}" placeholder="Name or email"></div>
-    <div class="tablewrap organization-directory"><table><thead><tr><th>Volunteer</th><th>Events attended</th><th>Hours</th></tr></thead><tbody>
-    ${rows.map(({person,shifts,hours}) => `<tr><td><b>${esc(person.name)}</b><span class="sub">${emailLink(person.email)}</span></td><td>${shifts}</td><td>${fmtH(hours)}</td></tr>`).join("") || '<tr><td colspan="3">No volunteers match.</td></tr>'}
+    <div class="tablewrap organization-directory"><table><thead><tr><th>Volunteer</th><th class="num">Events attended</th><th class="num">Hours</th></tr></thead><tbody>
+    ${rows.map(({person,shifts,hours}) => `<tr><td><b>${esc(person.name)}</b><span class="sub">${emailLink(person.email)}</span></td><td class="num">${shifts}</td><td class="num">${fmtH(hours)}</td></tr>`).join("") || '<tr><td colspan="3">No volunteers match.</td></tr>'}
     </tbody></table></div>` : ""}
     ${managers.some(m => m.userId === user.id || canManageOwnership(club.id,user)) ? `<details class="disclosure"><summary>Officer access</summary>
       ${managers.filter(m => m.userId === user.id || canManageOwnership(club.id,user)).map(m => `<div class="spread"><strong>${esc(m.name)}</strong>

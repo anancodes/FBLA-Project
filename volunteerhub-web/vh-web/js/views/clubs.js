@@ -41,7 +41,7 @@ function vMyClubs(u){
 }
 
 function clubLogRow(log, clubName){
-  const status = {approved:["Confirmed","good"],pending:["Awaiting confirmation","warn"],rejected:["Not approved","bad"]};
+  const status = {approved:["Approved","good"],pending:["Awaiting approval","warn"],rejected:["Not approved","bad"]};
   const [label,tone] = status[log.status] || status.pending;
   const credited = log.source === "coordinator";
   return {
@@ -77,13 +77,13 @@ function vClubHours(u,id){
   const rejected = datedRows(loggedRows("rejected"));
   const termPeriod = req?.start && req?.end ? `${fmtDate(req.start)} to ${fmtDate(req.end)}` : "";
   return `${header}
-    ${pending.length ? `<section class="section" aria-labelledby="club-pending-hours"><h2 id="club-pending-hours">Awaiting approval</h2>
+    ${pending.length ? `<section class="section" aria-labelledby="club-pending-hours"><h2 id="club-pending-hours">Awaiting approval <strong class="record-count">${pending.length}</strong></h2>
       ${serviceLedger(pending,club.name + " hours awaiting approval")}</section>` : ""}
     <section class="section club-hours-approved" aria-labelledby="club-approved-hours"><h2 id="club-approved-hours">Approved hours</h2>
       ${termPeriod ? `<p class="muted small">${esc(termPeriod)}</p>` : ""}${clubProgress(clubHours(id,u.id),req)}
       ${approved.length ? serviceLedger(approved,club.name + " confirmed service record") : '<p class="muted">Confirmed club shifts and approved outside service will appear here.</p>'}
     </section>
-    ${rejected.length ? `<section class="section" aria-labelledby="club-rejected-hours"><h2 id="club-rejected-hours">Not approved</h2>
+    ${rejected.length ? `<section class="section" aria-labelledby="club-rejected-hours"><h2 id="club-rejected-hours">Not approved <strong class="record-count">${rejected.length}</strong></h2>
       ${serviceLedger(rejected,club.name + " hours not approved")}</section>` : ""}`;
 }
 
@@ -129,6 +129,17 @@ function adminScope(u, events = false, clubs = managedClubs(u)){
   return {club:clubs.find(c => c.id === ui.club),picker};
 }
 
+function clubStats(count,hours,label,term = false,memberHours = null){
+  const breakdown = memberHours !== null && hours > memberHours ?
+    `${fmtH(memberHours)} member hours and ${fmtH(hours-memberHours)} hours outside this roster` :
+    "Includes guest hours";
+  return `<div class="club-stats">
+    <p><strong>${count.toLocaleString("en-US")}</strong> total ${label}</p>
+    <p><strong>${fmtH(hours)}</strong> total club hours</p>
+    <p class="muted small">${breakdown}${term ? " this term" : ""}.</p>
+  </div>`;
+}
+
 function clubMembersView(u){
   const {club:c,picker} = adminScope(u);
   if (!c) return '<h1>Members</h1><p class="empty">Choose a club you manage to see its volunteers.</p>';
@@ -138,12 +149,15 @@ function clubMembersView(u){
   if (isOpenClub(c)) return picker + openVolunteers(c,u);
   const roleOrder = {owner:0, officer:1, member:2};
   const req = c.req, rows = clubReportRows(c,true).sort((a,b) => roleOrder[a.m.role] - roleOrder[b.m.role]);
+  const complete = !Sync.more([...reviewFeeds(c.id),`clubEvents:${c.id}`,"events","regs",
+    ...state.events.filter(e => e.clubId === c.id).map(e => `rosters:${e.id}`)]);
+  const memberHours = complete ? sum(rows.map(({h}) => h.total)) : null;
   return `${picker}<header class="head"><h1>${esc(c.name)}</h1></header>
     <div class="club-management stack">
-    <section class="section"><h2>Members (${rows.length})</h2>
-      <p class="club-hours-total"><strong>${fmtH(clubTotalHours(c))} total club hours</strong> <span class="muted">including guests checked in at events${req ? " this term" : ""}</span></p>
+    <section class="section" aria-label="Members">
+      ${clubStats(rows.length,clubTotalHours(c),"members",!!req,memberHours)}
       <div class="spread"><p class="muted small">Approved member hours${req ? " within the current club term" : ""}. ${c.contact ? `Organizer email: ${emailLink(c.contact)}` : "Organizer email unavailable."}</p>${hoursExport(c.id)}</div>
-      <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th>Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${emailLink(m.email)}</span></td><td>${m.role === "owner" ? "Owner" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div></td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${canManageOwnership(c.id,u) && m.userId !== u.id && m.role === "officer" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">Remove officer access</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
+      <div class="tablewrap"><table><thead><tr><th>Member</th><th>Role</th><th>Approved hours</th><th class="num">Pending</th><th class="num">Actions</th></tr></thead><tbody>${rows.length ? rows.map(({m,h}) => `<tr><td><b>${esc(memberName(m.userId))}</b><span class="sub">${emailLink(m.email)}</span></td><td>${m.role === "owner" ? "Owner" : m.role === "officer" ? "Officer" : "Member"}</td><td><div class="member-progress">${h.need ? progressMeter(h.total,h.need,`Hours for ${memberName(m.userId)}`,"progressbar") : ""}<span class="num">${fmtH(h.total)}${h.need ? `/${h.need}` : ""}</span></div></td><td class="num">${h.pending ? fmtH(h.pending) : "—"}</td><td><div class="row">${canManageOwnership(c.id,u) && m.userId !== u.id && m.role === "officer" ? `<button class="btn secondary sm" data-act="toggleOfficer" data-id="${esc(m.id)}">Remove officer access</button>` : ""}${m.userId !== u.id && !c.archived ? `<button type="button" class="btn secondary sm" data-act="clubCredit" data-id="${esc(m.id)}" aria-haspopup="dialog">Add hours</button>` : ""}
       ${m.userId !== u.id && (m.role === "member" || m.role === "officer" && canManageOwnership(c.id,u)) ? `<button type="button" class="btn secondary sm" data-act="membershipConfirm" data-v="remove" data-id="${esc(m.id)}" aria-haspopup="dialog">Remove</button>` : ""}</div></td></tr>`).join("") : `<tr><td colspan="5">No members yet. Share the club's join code.</td></tr>`}</tbody></table></div>
     </section>
     </div>`;
@@ -193,17 +207,19 @@ function hourReviewView(user){
     groups.get(entry.userId).push(entry);
   }
   const canApprove = uid => uid !== user.id && !!membershipOf(club.id,uid);
-  const eligible = [...groups.keys()].some(canApprove);
+  const eligibleGroups = [...groups].filter(([uid]) => canApprove(uid));
+  const eligible = sum(eligibleGroups.map(([,entries]) => entries.length));
   return `${picker}<header class="head">${heading}
-    ${complete && eligible ? `<button class="btn" type="button" data-act="approveHourBatch" aria-haspopup="dialog">Approve all member hours</button>` : ""}
+    ${complete && eligibleGroups.length > 1 ? `<button class="btn" type="button" data-act="approveHourBatch" aria-haspopup="dialog">Approve all ${eligible} entries</button>` : ""}
     </header>
     <div class="hour-review-list">
-      <p class="muted">${esc(club.name)} · ${pending.length} pending ${pending.length === 1 ? "entry" : "entries"}${complete ? "" : " loaded"}</p>
+      <div class="review-summary"><h2><strong class="record-count">${pending.length}</strong> pending ${pending.length === 1 ? "entry" : "entries"}${complete ? "" : " loaded"}</h2>
+        <span class="muted">${esc(club.name)}</span></div>
       ${!complete ? '<p class="muted small">Load the remaining club records to use bulk approval.</p>' : ""}
       ${groups.size ? [...groups].map(([uid,entries]) => `<section class="hour-review-member">
         <div class="spread hour-review-heading"><div><h2>${esc(entries[0].name)}</h2>
-          <p class="muted small">${entries.length} ${entries.length === 1 ? "entry" : "entries"} · ${fmtH(sum(entries.map(row=>row.hours)))} hrs</p></div>
-          ${complete && canApprove(uid) ? `<button class="btn secondary sm" type="button" data-act="approveHourBatch" data-v="${esc(uid)}"
+          <p class="muted small"><strong>${entries.length}</strong> ${entries.length === 1 ? "entry" : "entries"} · <strong>${fmtH(sum(entries.map(row=>row.hours)))} hrs</strong></p></div>
+          ${complete && entries.length > 1 && canApprove(uid) ? `<button class="btn secondary sm" type="button" data-act="approveHourBatch" data-v="${esc(uid)}"
             aria-label="Approve all for ${esc(entries[0].name)}" aria-haspopup="dialog">Approve all</button>` : ""}</div>
         <ul>${entries.map(log=>hourReviewEntry(log,user)).join("")}</ul>
       </section>`).join("") : '<p class="empty">No hours waiting for approval.</p>'}
@@ -239,10 +255,9 @@ function adminClubRow(c,u){
     </div></section>`;
 }
 function manageClubsView(u){
-  if (ui.clubDraft) return clubForm(null);
   const clubs = managedClubs(u);
   return `<header class="head"><h1>Clubs You Manage</h1>${createClubButton(u)}</header>
-    ${u.admin && openConcerns().length ? `<button class="linkbtn" data-act="concerns">Review reported listings (${openConcerns().length})</button>` : ""}
+    ${u.admin && openConcerns().length ? `<button class="linkbtn" data-act="concerns">Review reported listings <strong>${openConcerns().length}</strong></button>` : ""}
     ${clubs.length ? `<div>${clubs.map(c => adminClubRow(c,u)).join("")}</div>` : `<section class="admin-empty" aria-labelledby="admin-empty-title">
       <h2 id="admin-empty-title">You don’t manage any clubs yet</h2>
       <p>Create a club to post volunteer shifts, manage sign-ups, and track service hours. Any club you’re added to as an officer will also appear here.</p>
@@ -254,18 +269,21 @@ function clubForm(c, goalOnly = false){
   const r = c.req || {hours:"", label:"", start:"", end:""};
   if (isNew) c = ui.clubDraft;
   const step = isNew ? c.step : 0;
-  const steps = ["Create a club","Club details","Review your club"];
-  const title = isNew ? `<header class="club-setup-head"><p class="small muted">Step ${step} of 3</p>
-      <h1>${steps[step-1]}</h1></header>` : `<div class="spread">
+  const stages = ["Type","Details","Review"];
+  const title = isNew ? `<header class="club-setup-head">
+      <h2>Create a club</h2>
+      <ol class="event-steps" aria-label="Club setup">${stages.map((name,index) =>
+        `<li ${step === index+1 ? 'aria-current="step"' : ""}>${index+1}. ${name}</li>`).join("")}</ol>
+    </header>` : `<div class="spread">
       <h2>${goalOnly ? `Hour goal for ${esc(c.name)}` : `Edit ${esc(c.name)}`}</h2>
       <button type="button" class="btn secondary sm" data-act="close">Close</button></div>`;
   return `<form id="${goalOnly ? "clubGoalForm" : "clubForm"}" class="stack ${isNew ? "club-setup" : ""}" novalidate data-id="${isNew ? "" : c.id}">
     ${title}
-    ${step === 1 ? `<fieldset class="club-types"><legend>Club type</legend>
+    ${step === 1 ? `<fieldset class="club-types"><legend>Who can join?</legend>
       <label><input type="radio" id="club-type-private" name="visibility" value="private" ${c.visibility === "private" ? "checked" : ""}>
-        <span><strong>Private</strong><small>Members join with a code, like HOSA or NHS. Guests can sign up with an event link.</small></span></label>
+        <span><strong>Private</strong><small>Members need a join code. Guests can still sign up through event links.</small></span></label>
       <label><input type="radio" id="club-type-open" name="visibility" value="public" ${c.visibility === "public" ? "checked" : ""}>
-        <span><strong>Open</strong><small>Anyone can sign up in Opportunities. Track who volunteered without a member list.</small></span></label>
+        <span><strong>Open</strong><small>Anyone can sign up in Opportunities. Track volunteers without a member list.</small></span></label>
       <p class="small muted">You can’t change the club type later.</p><span class="ferr" id="e-visibility"></span>
     </fieldset>` : ""}
     ${goalOnly || step === 1 || step === 3 ? "" : `<div class="grid2">
@@ -273,9 +291,9 @@ function clubForm(c, goalOnly = false){
       <div class="field"><label for="cl-short">Short name${isNew ? ' <span class="muted">(optional)</span>' : ""}</label><input id="cl-short" name="short" maxlength="6" ${isNew ? "" : "required"} aria-describedby="cl-short-help e-short" value="${esc(c.short)}" placeholder="e.g. NHS" style="text-transform:uppercase"><span class="muted small" id="cl-short-help">${isNew ? "A short name is generated if left blank." : "Shown in club navigation."}</span><span class="ferr" id="e-short"></span></div>
     </div>
     <div class="field"><label for="cl-contact">Coordinator email</label><input id="cl-contact" name="contact" type="email" maxlength="254" autocomplete="off" ${isNew || c.contact ? "required" : ""} value="${esc(c.contact || "")}" placeholder="club@example.org" aria-describedby="cl-contact-help e-contact"><small id="cl-contact-help" class="muted">Use a public address for questions and volunteer hours exports.</small><span id="e-contact" class="ferr"></span></div>
-    <div class="field"><label for="cl-about">Club description</label><textarea id="cl-about" name="about" maxlength="1000" rows="3" ${isNew ? "required" : ""} aria-describedby="cl-about-help e-about">${esc(c.about || "")}</textarea><small id="cl-about-help" class="muted">Describe the service your club provides.</small><span id="e-about" class="ferr"></span></div>`}
+    <div class="field"><label for="cl-about">Club description</label><textarea id="cl-about" name="about" maxlength="1000" rows="3" ${isNew ? "required" : ""} aria-describedby="cl-about-help e-about">${esc(c.about || "")}</textarea><small id="cl-about-help" class="muted">Describe the service your club provides in at least 20 characters.</small><span id="e-about" class="ferr"></span></div>`}
     ${step === 3 ? `<dl class="club-review">
-      <div><dt>Club name</dt><dd>${esc(c.name)}</dd></div>
+      <div><dt>Club name</dt><dd>${esc(c.name)} (${esc(c.short)})</dd></div>
       <div><dt>Type</dt><dd>${isOpenClub(c) ? "Open" : "Private"}</dd></div>
       <div><dt>Public contact</dt><dd>${esc(c.contact)}</dd></div>
       <div><dt>Description</dt><dd>${esc(c.about)}</dd></div>
@@ -296,7 +314,7 @@ function clubForm(c, goalOnly = false){
     <div class="row club-setup-actions">
       <button type="button" class="btn secondary" data-act="${isNew ? "cancelClubSetup" : "close"}">Cancel</button>
       ${isNew && step > 1 ? '<button type="button" class="btn secondary" data-act="clubSetupBack">Back</button>' : ""}
-      <button class="btn" type="submit">${isNew ? ["","Continue","Review club","Create club"][step] : "Save changes"}</button>
+      <button class="btn" type="submit">${isNew ? ["","Enter club details","Review club","Create club"][step] : "Save changes"}</button>
     </div>
   </form>`;
 }

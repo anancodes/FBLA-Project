@@ -230,18 +230,25 @@ body.open-agenda .pv-page .subtabs a{min-height:44px;padding:10px var(--s4);colo
 body.open-agenda .pv-page .subtabs a:hover{color:var(--ink);background:none;border-bottom-color:var(--line-strong)}
 body.open-agenda .pv-page .subtabs a[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
 
-/* Section headings: serif, one size, a rule beneath. */
+/* A section heading belongs to the group below it. */
 body.open-agenda :is(.attention>h2,.pv-page .section>.spread>h2,.pv-page .section>h2,.pv-section-head h2,.pv-page>section>h2){font-family:var(--f-display);font-size:var(--t-h2);line-height:1.25;font-weight:600;color:var(--ink)}
-body.open-agenda .pv-page .attention > h2,body.open-agenda .pv-page > .section > .spread{padding:0 0 var(--s3);border-bottom:1px solid var(--line-strong)}
-body.open-agenda .pv-page > .section > .spread{align-items:baseline}
-body.open-agenda .pv-page > .section{gap:0}
+body.open-agenda .pv-page .attention > h2{padding-bottom:var(--s3)}
+body.open-agenda .pv-page .section{gap:var(--s4)}
 body.open-agenda .section{gap:var(--s3)}
+body.open-agenda .pv-page .section > .spread{align-items:center}
+body.open-agenda .pv-page .section > p{margin:0;text-wrap:pretty}
+body.open-agenda .pv-page #page-title:focus{outline:none}
+body.open-agenda .record-count{
+  font:700 1.125rem/1.4 var(--f-body);font-variant-numeric:tabular-nums;
+  display:inline-block;padding:2px 10px;vertical-align:.08em;
+  color:var(--accent);background:var(--accent-soft);border-radius:var(--radius);
+}
+body.open-agenda.hc .record-count{outline:1px solid}
 body.open-agenda .card{border-radius:0;border:0;box-shadow:none;background:none;padding:0}
 
 /* ===================================================================
    6. Records: shared ledger grid
    =================================================================== */
-body.open-agenda .pv-page{--lead:10.5rem;--lead-gap:var(--s5)}
 /* Needs attention */
 body.open-agenda .attention{display:grid;gap:0;padding:0;margin:0;border:0;background:none}
 body.open-agenda .att-row{grid-template-columns:24px minmax(0,1fr) auto;column-gap:var(--s4);padding:var(--s4) 0;border-top:0;border-bottom:1px solid var(--line);align-items:center}
@@ -254,22 +261,102 @@ body.open-agenda .att-icon.bad{color:var(--bad)}
 body.open-agenda .att-text{gap:2px}
 body.open-agenda .att-text b{font-size:1rem}
 body.open-agenda .att-text span{font-size:var(--t-small);color:var(--muted)}
-/* Shift and event rows */
-body.open-agenda .shift-list{border-top:0}
-body.open-agenda .shift-row{padding:var(--s4) 0;border-bottom:1px solid var(--line);column-gap:var(--lead-gap)}
-body.open-agenda .shift-copy h3{font-size:1.0625rem;line-height:1.35;font-weight:600}
-body.open-agenda .shift-copy h3 .linkbtn{color:var(--accent);text-decoration:none;font-weight:600}
-body.open-agenda .shift-copy h3 .linkbtn:hover{text-decoration:underline;text-decoration-thickness:2px}
-body.open-agenda .shift-when{font-weight:600}
-body.open-agenda .shift-when span{color:var(--muted);font-weight:400}
-body.open-agenda .shift-place{font-size:.9375rem;color:var(--muted)}
-body.open-agenda .shift-row .shift-description{-webkit-line-clamp:2;font-size:.9375rem;color:var(--muted)}
-body.open-agenda .shift-actions{display:flex;align-items:center;gap:var(--s4);padding:0;align-self:center}
-body.open-agenda .staffing-text{font-size:var(--t-small);white-space:nowrap;color:var(--muted)}
-@media screen and (min-width:1120px){
-  body.open-agenda .pv-page .shift-row{grid-template-columns:minmax(0,1fr) auto;padding-block:var(--s5)}
-  body.open-agenda .pv-page .shift-copy{grid-template-columns:var(--lead) minmax(0,1fr);column-gap:var(--lead-gap);row-gap:4px}
-  body.open-agenda .pv-page .shift-copy .shift-when{gap:2px;padding-top:2px}
+/* Time, details and commitment keep the same alignment across a list. */
+.shift-list{
+  container:shifts / inline-size;
+  border:1px solid var(--line);border-radius:var(--radius-pop);
+}
+.shift-row{
+  display:grid;grid-template-columns:minmax(0,1fr) 10rem;
+  gap:var(--s4) var(--s5);padding:20px var(--s5);align-items:center;
+}
+.shift-row + .shift-row{border-block-start:1px solid var(--line)}
+.shift-row:focus-within,.shift-row:hover{background:var(--surface-2)}
+.shift-copy{
+  display:grid;grid-template-columns:12rem minmax(0,1fr);column-gap:var(--s5);row-gap:var(--s1);
+  align-items:baseline;
+}
+.shift-copy > :not(.shift-when){grid-column:2}
+.shift-copy .shift-when{
+  grid-column:1;grid-row:1/span 3;align-self:start;display:grid;gap:var(--s1);
+  padding-top:var(--s1);line-height:1.5;
+}
+body.open-agenda .shift-copy h3 .linkbtn{
+  color:var(--accent);font:600 var(--t-h3)/1.4 var(--f-body);text-align:start;
+  min-height:32px;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--line-strong);
+}
+body.open-agenda .shift-copy h3 .linkbtn:hover{text-decoration-color:currentColor}
+.shift-when span{color:var(--muted);font-size:.9375rem;font-weight:400;white-space:nowrap}
+.shift-venue{display:flex;gap:var(--s1) var(--s3);align-items:baseline;flex-wrap:wrap}
+.shift-place{font-size:.9375rem}
+.shift-distance{color:var(--accent);font-size:var(--t-small);font-weight:600;white-space:nowrap}
+.shift-row .shift-description{-webkit-line-clamp:2;font-size:.9375rem;color:var(--muted)}
+.shift-actions{display:grid;justify-items:end;gap:var(--s2);font-size:var(--t-small);overflow-wrap:anywhere}
+.shift-confirmed{color:var(--good)}
+body.open-agenda .shift-actions .btn{min-height:44px}
+body.open-agenda .shift-actions .btn[data-act=signup]{min-inline-size:7.5rem}
+body.open-agenda .shift-actions > .btn:only-child{justify-self:end}
+.admin-events .shift-row{grid-template-columns:minmax(0,1fr) 17rem}
+.staffing-text{color:var(--muted);font-size:var(--t-small)}
+.staffing-text strong{color:var(--ink);font-size:1rem}
+.waitlist-section{margin-block-start:var(--s4)}
+@container shifts (max-width:53rem){
+  .admin-events .shift-row{grid-template-columns:minmax(0,1fr)}
+  .admin-events .shift-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center}
+}
+@container shifts (max-width:43rem){
+  .shift-row{padding:var(--s4);gap:var(--s3)}
+  .shift-copy{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+  .shift-copy .shift-when{display:flex;flex-wrap:wrap;gap:2px var(--s3);padding:0;font-size:.9375rem}
+  .shift-row .shift-description{font-size:var(--t-small)}
+}
+@container shifts (max-width:32rem){
+  .shift-row{grid-template-columns:minmax(0,1fr)}
+  .shift-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .coordinator-event-actions{justify-content:start}
+  body.open-agenda .shift-copy h3 .linkbtn{min-height:44px}
+  .shift-copy h3{margin-block:-6px}
+}
+
+/* Search and ZIP controls wrap together when the rail limits available space. */
+.search-form{
+  display:flex;flex-wrap:wrap;gap:var(--s3) var(--s4);align-items:start;
+  container:search / inline-size;
+}
+.search-form .field{min-width:0}
+.opportunity-query{flex:1 1 12rem}
+body.open-agenda .search-form :is(input:not([type=checkbox]),select,.btn){min-height:44px}
+.location-switch{
+  display:flex;gap:var(--s2);align-items:center;min-height:44px;
+  cursor:pointer;font-size:var(--t-small);font-weight:600;
+}
+body.open-agenda #f-nearby{
+  appearance:none;cursor:pointer;margin:0;padding:3px;display:flex;
+  width:42px;height:24px;border-radius:14px;background:var(--control-line);border:1px solid transparent;
+}
+#f-nearby::before{content:"";height:16px;width:16px;background:var(--surface);border-radius:50%}
+body.open-agenda #f-nearby:checked{background:var(--btn);justify-content:flex-end}
+#f-nearby:checked::before{background:var(--btn-ink)}
+body.open-agenda .location-switch #f-nearby:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+@media(forced-colors:active){body.open-agenda #f-nearby{appearance:auto}#f-nearby::before{display:none}}
+#nearby-filters{display:none;grid-template-columns:7rem 11rem;gap:var(--s3);max-width:100%}
+.search-form:has(#f-nearby:checked) #nearby-filters{display:grid}
+.search-form #e-zip{grid-column:1/-1}
+body.open-agenda .search-form input::placeholder,body.open-agenda #ev-q::placeholder{color:var(--muted);opacity:1}
+@container search (max-width:53rem){
+  .location-switch{order:1}
+  #nearby-filters{order:2;flex:1;grid-template-columns:minmax(6rem,1fr) minmax(11rem,2fr)}
+  .opportunity-query{flex-basis:calc(100% - 8rem)}
+}
+@container search (max-width:33rem){
+  .location-switch,#nearby-filters{flex-basis:100%}
+  .location-switch{margin-block:-6px}
+  #nearby-filters{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:var(--s2)}
+  body.open-agenda #nearby-filters select{font-size:var(--t-small);padding-inline-start:var(--s2);padding-inline-end:1.8rem}
+}
+@container search (max-width:17rem){
+  #nearby-filters{grid-template-columns:minmax(0,1fr)}
+  .opportunity-query{flex-basis:100%}
 }
 /* Volunteer home: dated shifts and the hours column */
 body.open-agenda .pv-home-grid{grid-template-columns:minmax(0,1fr) 15rem;column-gap:var(--s7);row-gap:var(--s7)}
@@ -295,7 +382,7 @@ body.open-agenda .pv-hours .meter{background:var(--surface-3)}
 body.open-agenda .pv-empty{padding:var(--s5) 0}
 
 /* Hours, clubs, alerts: flat sections instead of tinted cards */
-body.open-agenda .hours-overview{background:var(--surface-2);border:0;border-block:1px solid var(--line-strong);border-radius:0;padding:var(--s5)}
+body.open-agenda .hours-overview{background:var(--surface-2);border:0;border-radius:var(--radius-pop);padding:var(--s5)}
 body.open-agenda .hours-overview h2{font-family:var(--f-body);font-size:var(--t-small);font-weight:600;color:var(--muted)}
 body.open-agenda .hours-total strong{font-family:var(--f-display);font-size:3rem;font-weight:600}
 body.open-agenda :is(.hours-goal,.club-progress) .meter{background:var(--surface-3);border:0}
@@ -310,19 +397,61 @@ body.open-agenda .joincode{font-family:var(--f-body);font-weight:700;letter-spac
 body.open-agenda .event-capacity-fields{border-radius:0;background:var(--surface-2);border-block:1px solid var(--line)}
 body.open-agenda .event-form-options{border-block-color:var(--line)}
 
-/* Tables */
-body.open-agenda .tablewrap{border:0;border-top:2px solid var(--ink);background:var(--surface)}
-body.open-agenda table{font-size:.9375rem}
-body.open-agenda th{font-size:var(--t-micro);font-weight:700;color:var(--ink);background:var(--surface);padding:12px 14px;border-bottom:1px solid var(--line-strong);text-transform:none;letter-spacing:0}
-body.open-agenda td{padding:12px 14px;border-top:1px solid var(--line)}
-body.open-agenda tbody tr:hover td{background:var(--surface-2)}
-body.open-agenda td .sub{font-size:var(--t-micro);color:var(--muted);margin-top:2px}
-body.open-agenda tbody .btn.secondary.sm{border-color:var(--line)}
+/* Use the same header band and row rhythm for every record table. */
+body.open-agenda .tablewrap{
+  min-width:0;border:1px solid var(--line);border-radius:var(--radius-pop);
+  background:var(--surface);container:records / inline-size;
+}
+body.open-agenda table{font-size:.9375rem;line-height:1.5}
+body.open-agenda thead th{
+  font-size:var(--t-small);font-weight:650;color:var(--ink);background:var(--surface-2);
+  padding:var(--s3) var(--s4);border-bottom:1px solid var(--line-strong);
+  text-transform:none;letter-spacing:0;
+}
+body.open-agenda tbody :is(th,td){
+  font-size:inherit;font-weight:400;background:transparent;overflow-wrap:anywhere;
+  padding:var(--s4);border:0;vertical-align:middle;
+}
+body.open-agenda tbody tr + tr :is(th,td){border-top:1px solid var(--line)}
+body.open-agenda tbody tr:is(:hover,:focus-within) :is(th,td){background:var(--surface-2)}
+body.open-agenda tbody .num,.member-progress .num{font-weight:650;font-variant-numeric:tabular-nums}
+body.open-agenda td .sub{font-size:var(--t-small);color:var(--muted);margin-top:var(--s1)}
+body.open-agenda tbody .btn.secondary.sm{border-color:var(--line-strong)}
 body.open-agenda tbody tr:hover .btn.secondary.sm{border-color:var(--control-line)}
+.club-management td:last-child .row{justify-content:flex-end}
+.club-management .member-progress{min-width:8rem;gap:var(--s3)}
+.club-management td:first-child{min-width:10rem}
+.club-management td:last-child{max-width:24rem}
+.tablewrap .actions{flex-wrap:wrap}
+body.open-agenda .hours-export{align-items:center;gap:var(--s2) var(--s4)}
+.hours-export .toggle-inline{padding:0;min-block-size:44px}
+.club-stats{
+  display:flex;gap:var(--s3) var(--s6);flex-wrap:wrap;align-items:center;
+  padding:var(--s4) var(--s5);background:var(--surface-2);
+}
+.club-stats p:not(.muted){display:flex;align-items:baseline;gap:var(--s3);font-weight:600}
+.club-stats strong,.club-progress .num,.verification-list .num{
+  color:var(--accent);font-size:1.375rem;line-height:1.25;font-variant-numeric:tabular-nums;
+}
+body.open-agenda .club-stats strong{font:650 2.5rem/1.15 var(--f-display)}
+.club-entry .row{margin-block-start:auto;padding-top:var(--s2)}
+.club-entry .spread{align-items:baseline;gap:var(--s1) var(--s3)}
+.club-entry p,.club-entry h2,.admin-club h2,.hour-review-entry{overflow-wrap:anywhere}
+.club-entry .club-progress{margin-block:var(--s2)}
+.club-entry .club-progress p{line-height:1.4}
+.club-entry .club-progress p span{font-size:var(--t-small)}
+@media(max-width:640px){
+  .club-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);padding:var(--s4)}
+  .club-stats p:not(.muted){display:grid;gap:var(--s1);font-size:var(--t-small)}
+  .club-stats .muted{grid-column:1/-1}
+  body.open-agenda .club-stats strong{font-size:2rem}
+  .club-grid{gap:var(--s6)}
+  .club-entry + .club-entry{padding-block-start:var(--s5);border-block-start:1px solid var(--line)}
+}
 
 /* Inbox */
 body.open-agenda .inbox-head{align-items:flex-end;padding-bottom:var(--s4);border-bottom:2px solid var(--ink)}
-body.open-agenda .inbox-list-head{background:none;border:0;border-bottom:1px solid var(--line-strong);padding:0 0 var(--s3)}
+body.open-agenda .inbox-list-head{background:none;border:0;padding:0 0 var(--s4)}
 body.open-agenda .inbox-list{border:0}
 body.open-agenda .message.unread:not([open]) > summary{background:var(--accent-soft)}
 body.open-agenda .message > summary:hover,body.open-agenda .message[open] > summary{background:var(--surface-2)}
@@ -476,7 +605,6 @@ body.open-agenda .share-link{font-family:var(--f-body)}
   body.open-agenda .pv-greeting{align-items:flex-start}
   body.open-agenda .att-row{grid-template-columns:24px minmax(0,1fr)}
   body.open-agenda .att-action{grid-column:2;justify-content:flex-start}
-  body.open-agenda .shift-actions{justify-content:flex-start}
   body.open-agenda .pv-workspace main{padding:var(--s5) var(--s4) var(--s6)}
   body.open-agenda .pv-footer{padding-inline:var(--s4)}
   body.open-agenda .modal{padding:var(--s5)}
@@ -636,6 +764,36 @@ body.open-agenda .rail-more{display:none}
 }
 .confirmation-requirements{margin:0;font-size:var(--t-small);color:var(--ink)}
 
+/* Keep the main destinations together, leaving room for text scaling and larger counts. */
+@media(max-width:480px){
+  body.open-agenda .pv-sidebar .rail{column-gap:0;justify-content:space-between}
+  body.open-agenda .pv-sidebar .rail a,body.open-agenda .pv-sidebar .rail .rail-more{padding-inline:6px;gap:4px}
+  body.open-agenda .pv-sidebar .rail .rail-more{padding-inline-end:0}
+  body.open-agenda .pv-sidebar .rail a[aria-current="page"]::after{inset-inline:6px}
+  .rail .nav-hours{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  body.open-agenda .pv-sidebar{grid-template-columns:minmax(0,1fr) auto auto;column-gap:var(--s2)}
+  body.open-agenda .pv-brand{gap:4px 8px;align-items:center;padding-block:8px}
+  .pv-brand .demo-detail{display:none}
+  body.open-agenda .pv-tools{grid-column:2;grid-row:1;gap:0;padding:0;margin:0;border:0}
+  body.open-agenda .pv-account{grid-column:3}
+  body.open-agenda :is(.pv-utility,.pv-profile){min-height:44px}
+  body.open-agenda .pv-utility{width:44px;justify-content:center;padding:0}
+  body.open-agenda .pv-utility .icon{display:block;width:20px;height:20px}
+  .pv-utility > span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  body.open-agenda .pv-workspace main{padding-block-start:var(--s4)}
+  body.open-agenda .pv-workspace .pv-page{gap:var(--s4)}
+  body.open-agenda .pv-page .subtabs{margin-bottom:0}
+  body.open-agenda #toast{pointer-events:none}
+  body.open-agenda #toast:not(:has(.bad)){top:max(8px,env(safe-area-inset-top));bottom:auto}
+}
+@media(max-width:360px){
+  body.open-agenda .pv-sidebar{padding-inline:12px;column-gap:4px}
+  body.open-agenda .pv-brand > a{font-size:1.125rem}
+  body.open-agenda .pv-sidebar .rail .rail-more .icon{display:none}
+  body.open-agenda .pv-sidebar .rail a,body.open-agenda .pv-sidebar .rail .rail-more{padding-inline:4px}
+  body.open-agenda .pv-sidebar .rail .rail-more{min-width:44px;justify-content:end}
+}
+
 /* Club work shares the same ruled rows as the personal agenda. */
 .verification-list{padding:0;margin:0;list-style:none}
 .verification-list li,.admin-club,.update-row{padding:var(--s4) 0;border-bottom:1px solid var(--line)}
@@ -656,11 +814,13 @@ body.open-agenda .rail-more{display:none}
 .scope-picker button:hover{background:var(--accent-soft)}
 .scope-picker button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
 .admin-events .shift-description{display:none}
-.admin-event-listing{display:grid;gap:var(--s2);min-width:0}
-body.open-agenda .event-toolbar > summary{min-height:44px;max-inline-size:100%;flex-wrap:wrap;column-gap:var(--s3);row-gap:0}
-.event-toolbar .filter-summary{font-size:var(--t-small);font-weight:400;color:var(--muted)}
-.admin-event-filter-fields{display:grid;gap:var(--s3);padding:var(--s4);background:var(--surface-2);border:1px solid var(--line)}
-.admin-event-filter-fields .field{max-inline-size:30rem}
+.admin-event-listing{display:grid;gap:var(--s4);min-width:0}
+.event-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.event-toolbar .field{flex:1 0 min(100%,14rem);max-width:25rem;min-width:0}
+body.open-agenda .event-toolbar :is(input,button){min-height:44px}
+.event-toolbar .tabs{align-items:stretch}
+body.open-agenda .event-toolbar .tabs button{height:auto;padding-inline:var(--s3);line-height:1.4}
+.event-toolbar strong{font-variant-numeric:tabular-nums;font-size:1rem;margin-inline-start:var(--s1)}
 body.open-agenda .admin-events .coordinator-event-actions .btn{min-block-size:44px}
 body.open-agenda .modal:has(.remove-registration,.hours-in,#walkinForm){max-width:940px}
 body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
@@ -681,10 +841,33 @@ body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
   .verification-list li a{padding-block:5px}
   .club-management .approval{display:grid;gap:var(--s3)}
   .club-management .approve-actions input{flex-basis:100%;max-width:none}
+  body.open-agenda .pv-page .subtabs{flex-wrap:wrap}
+  body.open-agenda .pv-page .subtabs a{white-space:normal;overflow-wrap:anywhere}
+}
+@container records (min-width:39rem) and (max-width:54rem){
+  body.open-agenda table :is(th,td){padding:var(--s3) 10px;font-size:var(--t-small)}
+  .club-management table{table-layout:fixed}
+  .club-management thead th{white-space:normal}
+  .club-management thead th:first-child{width:26%}
+  .club-management thead th:nth-child(2){width:12%}
+  .club-management thead th:nth-child(3){width:20%}
+  .club-management thead th:nth-child(4){width:12%}
+  .club-management table td:first-child,.club-management .member-progress{min-width:0}
+  .club-management .member-progress{grid-template-columns:minmax(0,1fr) auto}
+  .club-management td .row{gap:var(--s2)}
+  .club-management td .btn{padding-inline:var(--s2);white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  .club-management .tablewrap td a{font-size:var(--t-micro)}
+  .modal .tablewrap td:first-child{min-width:10rem}
+}
+@container records (max-width:38.999rem){
   :is(.club-management,.modal,.organization-directory) :is(table,tbody){display:block;width:100%;min-width:0}
   :is(.club-management,.modal,.organization-directory) thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
-  :is(.club-management,.modal,.organization-directory) tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:16px 0;border-bottom:1px solid var(--line)}
-  body.open-agenda :is(.club-management,.modal,.organization-directory) tbody td{padding:0;border:0;white-space:normal;min-width:0}
+  :is(.club-management,.modal,.organization-directory) tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s2);padding:var(--s4)}
+  :is(.club-management,.modal,.organization-directory) tbody tr + tr{border-top:1px solid var(--line)}
+  body.open-agenda :is(.club-management,.modal,.organization-directory) tbody tr td{padding:0;border:0;white-space:normal;min-width:0;max-width:none}
+  .club-management .member-progress{min-width:0;grid-template-columns:minmax(0,1fr) auto}
+  .club-management td:last-child .row{justify-content:start}
+  .club-management td:last-child:has(.row:empty){display:none}
   :is(.club-management,.modal) td:first-child,:is(.club-management,.modal) td:last-child{grid-column:1/-1}
   .club-management td:nth-child(2){grid-column:1/-1;font-size:var(--t-small)}
   .club-management td:nth-child(3)::before{content:"Approved hours";color:var(--muted);font-size:var(--t-small)}
@@ -697,8 +880,8 @@ body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
   .organization-directory td:nth-child(3)::before{content:"Hours ";}
   .organization-directory tbody tr{grid-template-columns:minmax(0,1fr)}
   .organization-directory td{grid-column:1/-1}
-  body.open-agenda .pv-page .subtabs{flex-wrap:wrap}
-  body.open-agenda .pv-page .subtabs a{white-space:normal;overflow-wrap:anywhere}
+  .organization-directory td.num{display:flex;justify-content:space-between}
+  .organization-directory td.num::before{font-weight:400;color:var(--muted)}
 }
 @media(max-width:420px){
   body.open-agenda .pv-page .subtabs a{padding-inline:10px}
@@ -706,10 +889,11 @@ body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
   .admin-club>.row{gap:8px}
 }
 
-@media(max-width:600px){
+@container records (max-width:37rem){
   #service-by-month table,#service-by-month tbody{display:block;min-width:0;width:100%}
   #service-by-month thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  #service-by-month tbody tr{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line);padding-block:var(--s3)}
+  #service-by-month tbody tr + tr{border-top:1px solid var(--line)}
+  #service-by-month tbody tr{display:grid;grid-template-columns:minmax(0,1fr);padding:var(--s4)}
   #service-by-month tbody :is(th,td){display:flex;justify-content:space-between;gap:8px;border:0;padding:4px 0;white-space:normal}
   #service-by-month td::before{color:var(--muted);text-align:left}
   #service-by-month td:nth-child(2)::before{content:"Events"}
@@ -756,28 +940,49 @@ body.open-agenda .tour-feature { outline: 2px solid var(--accent); outline-offse
 body.open-agenda :is(.pv-greeting,.admin-events).tour-feature{outline:none}
 body.open-agenda .pv-greeting.tour-feature > .btn,
 body.open-agenda .admin-events.tour-feature > li:first-child [data-act="goCheckin"]{outline:2px solid var(--accent);outline-offset:4px}
-.club-setup { max-inline-size: 42rem; }
-.club-setup-head { padding-block-end: var(--s4); border-block-end: 2px solid var(--ink); }
-.club-setup-head p { margin: 0 0 var(--s1); }
-.club-setup .club-types label {
-  padding-block: var(--s4);
-  border-block-end: 1px solid var(--line);
+/* Creation and recipient selection use the shared dialog focus and dismissal. */
+body.open-agenda .modal:has(.club-setup,#hourRemindersForm){
+  max-width:39rem;margin-block:auto;padding:clamp(20px,4vw,32px);
+  max-height:calc(100dvh - 48px);overflow-y:auto;overscroll-behavior:contain;
 }
-.club-setup .club-types p { margin-block-start: var(--s4); }
-.club-setup-actions { justify-content: flex-end; padding-block-start: var(--s3); }
+body:has(#modal .overlay){overflow:hidden}
+.club-setup,#hourRemindersForm{gap:var(--s4);min-width:0}
+body.open-agenda .club-setup h2{font-size:1.875rem}
+.club-setup h2:focus{outline:none}
+.club-setup .club-types legend{font-size:1.0625rem;margin-bottom:var(--s3)}
+.club-setup .club-types label{
+  padding:var(--s4);border:1px solid var(--line-strong);border-radius:var(--radius-pop);
+}
+.club-setup .club-types label + label{margin-top:var(--s3)}
+.club-setup .club-types label:has(:checked){border-color:var(--accent);background:var(--accent-soft)}
+.club-setup .club-types label:hover{border-color:var(--accent)}
+.club-setup .club-types label:focus-within,.recipient:focus-within{outline:2px solid var(--focus);outline-offset:-3px}
+.club-setup .club-types p{margin-top:var(--s3)}
+.club-setup :is(.grid2,.field){min-width:0}
+.club-setup :is(input,textarea){max-width:100%}
+.club-setup-actions,.reminder-actions{justify-content:flex-end;gap:var(--s3)}
+.club-setup-actions button:first-child,.reminder-actions output{margin-inline-end:auto}
+body.open-agenda :is(.club-setup-actions,.reminder-actions) button{min-block-size:44px}
+@media(max-width:430px){
+  .club-setup-actions,.reminder-actions{gap:var(--s2)}
+  body.open-agenda :is(.club-setup-actions,.reminder-actions) button{padding-inline:var(--s3)}
+  .club-setup-actions button[type=submit],.reminder-actions output{flex-basis:100%}
+}
 .club-review { margin: 0; }
 .club-review div {
   display: grid;
   grid-template-columns: minmax(6rem,1fr) minmax(0,3fr);
   gap: var(--s3);
   padding-block: var(--s3);
-  border-block-end: 1px solid var(--line);
+  overflow-wrap:anywhere;
 }
+.club-review div + div{border-block-start:1px solid var(--line)}
 .club-review dt { color: var(--muted); }
 .club-review dd { margin: 0; overflow-wrap: anywhere; }
 /* Read messages in a single column, ordered by date. */
-.discussion-column{display:grid;gap:var(--s6);max-inline-size:50rem;min-width:0}
+.discussion-column{display:grid;gap:var(--s6);width:100%;min-width:0}
 .discussion-column .inbox-list-head h2{font-size:var(--t-h2)}
+.inbox-new{display:inline-block;color:var(--accent);font:600 var(--t-small)/1.4 var(--f-body);margin-inline-start:var(--s2)}
 .discussion-column .empty.inbox-empty{padding-inline:0}
 .discussion-column .message-note{
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;
@@ -788,47 +993,70 @@ body.open-agenda .admin-events.tour-feature > li:first-child [data-act="goChecki
 .discussion-column .update-row{gap:var(--s2) var(--s4)}
 .discussion-column .update-row strong{overflow-wrap:anywhere}
 
-.opportunities-empty{max-inline-size:42rem;padding-block-end:var(--s4);border-block-end:1px solid var(--line)}
+.opportunities-empty{max-inline-size:42rem}
 .opportunities-empty p{margin-block:var(--s2) 0;color:var(--muted)}
 .search-reset{padding-block:var(--s3) 0}
-.club-hours-approved .service-table{margin-block-start:var(--s4)}
 
 /* Keep each service entry and its confirmation action together on phones. */
-.service-table{container-type:inline-size}
 .service-table table{table-layout:fixed}
-.service-table thead th:nth-child(2){width:27%}
-.service-table thead th:nth-child(3){width:23%}
-.service-table thead th:nth-child(4){width:10%}
-body.open-agenda .service-table tbody th{font-size:inherit;font-weight:400;text-align:start;border-top:1px solid var(--line);border-bottom:0}
-.service-table :is(th,td){white-space:normal;overflow-wrap:anywhere;vertical-align:top}
-body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
+.service-table thead th:first-child{width:9rem}
+.service-table thead th:nth-child(3){width:27%}
+.service-table thead th:nth-child(4){width:5.5rem}
+.service-table thead th:nth-child(5){width:10rem}
+.service-table thead th:nth-child(6){width:9rem}
+.service-table :is(th,td){white-space:normal;overflow-wrap:anywhere}
+body.open-agenda .service-table tbody th{text-align:start}
 .service-table :is(th,td) .sub{display:block;margin-top:var(--s1);color:var(--muted);font-size:var(--t-micro)}
 .service-table td time{color:var(--muted);font-variant-numeric:tabular-nums}
 .service-status.good{color:var(--good)}
-.service-status.warn{color:var(--warn)}
+.service-status.warn{color:var(--accent)}
 .service-status.bad{color:var(--bad)}
-@container(max-width:47rem){
+@container records (min-width:39rem) and (max-width:54rem){
+  .service-table thead th:first-child{width:6.75rem}
+  .service-table thead th:nth-child(3){width:26%}
+  .service-table td:nth-child(3) a{font-size:var(--t-micro)}
+  .service-table thead th:nth-child(4){width:4.25rem}
+  .service-table thead th:nth-child(5){width:6.75rem}
+  .service-table thead th:nth-child(6){width:6.5rem}
+  body.open-agenda .service-table .btn{padding-inline:var(--s2)}
+}
+@container records (max-width:38.999rem){
   .service-table table,.service-table tbody{display:block}
   .service-table thead{
     position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
   }
-  .service-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
-  body.open-agenda .service-table tbody :is(th,td){border:0;padding:0;display:block}
+  .service-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2) var(--s3);padding:var(--s4)}
+  .service-table tbody tr + tr{border-top:1px solid var(--line)}
+  body.open-agenda .service-table tbody tr :is(th,td){border:0;padding:0;display:block;min-width:0}
+  .service-table tbody td:nth-child(3){font-size:var(--t-small)}
   body.open-agenda .service-table tbody tr:hover :is(th,td){background:transparent}
   .service-table tbody th,.service-table td:nth-child(3){grid-column:1/-1}
   .service-table tbody td:nth-child(4){grid-column:2;text-align:end;grid-row:1}
   .service-table tbody td:nth-child(4)::after{content:" hrs"}
-  .service-table tbody td:nth-child(6){justify-self:end}
+  .service-table tbody td:nth-child(6){justify-self:end;align-self:center}
+  .service-table tbody td:nth-child(5){align-self:center}
   .service-table tbody td:nth-child(3)::before{content:"Organizer email: ";color:var(--muted)}
 }
 
 /* The club review queue follows the same reading order as other record lists. */
 .hour-review-title[tabindex="-1"]:focus{outline:none}
-.hour-review-list{display:grid;gap:var(--s4)}
-.hour-review-member{padding-block-start:var(--s3);border-block-start:1px solid var(--line-strong)}
-.hour-review-heading{gap:var(--s2) var(--s4);align-items:start}
+.hour-review-list{display:grid;gap:var(--s5);min-width:0}
+.review-summary{display:flex;gap:var(--s2) var(--s4);flex-wrap:wrap;align-items:baseline;overflow-wrap:anywhere}
+.hour-review-member{min-width:0;border:1px solid var(--line);border-radius:var(--radius-pop);container:review / inline-size}
+.hour-review-heading{padding:var(--s3) var(--s4);gap:var(--s2) var(--s4);background:var(--surface-2)}
 .hour-review-heading h2{overflow-wrap:anywhere}
-.hour-review-member ul,.schoolinks-instructions ol{margin:var(--s2) 0 0;padding-inline-start:1.5em}
+.hour-review-heading p{margin-block-start:var(--s1)}
+.hour-review-member ul{list-style:none;margin:0;padding:0}
+.hour-review-entry{
+  display:grid;grid-template-columns:minmax(0,1fr) 5rem 13rem;
+  gap:var(--s3) var(--s4);align-items:center;padding:var(--s4);
+}
+.hour-review-entry + .hour-review-entry{border-block-start:1px solid var(--line)}
+.hour-review-entry .num{font-size:1.0625rem;color:var(--accent);text-align:end;white-space:nowrap}
+.hour-review-entry p{margin-block-start:var(--s1)}
+.hour-review-action .row{justify-content:end;gap:var(--s4)}
+body.open-agenda .hour-review-action button{min-height:44px}
+.schoolinks-instructions ol{margin:var(--s2) 0 0;padding-inline-start:1.5em}
 .schoolinks-instructions li + li{margin-block-start:var(--s1)}
 .schoolinks-entry-picker{min-inline-size:0;max-block-size:17rem;overflow:auto;margin:0;padding:0;border:0}
 .schoolinks-entry-picker legend{font-weight:600;margin-block-end:var(--s1)}
@@ -837,8 +1065,8 @@ body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
 .schoolinks-entry > span{display:grid;overflow-wrap:anywhere}
 .schoolinks-decision.good{color:var(--good)}
 .schoolinks-decision.warn{color:var(--warn)}
-@media(max-width:620px){
-  .hour-review-entry{grid-template-columns:minmax(0,1fr) max-content}
+@container review (max-width:40rem){
+  .hour-review-entry{grid-template-columns:minmax(0,1fr) max-content;align-items:start}
   .hour-review-action{grid-column:1/-1}
   .hour-review-action .row{justify-content:flex-start}
 }
@@ -859,19 +1087,35 @@ body.open-agenda .service-table tbody tr:hover th{background:var(--surface-2)}
 .compose-options section > div{margin-block-start:auto;padding-block-start:var(--s2)}
 .sent-events{margin-block-start:var(--s6)}
 .alert-club-list{max-inline-size:52rem}
-.reminder-recipients{min-inline-size:0;max-block-size:16rem;overflow:auto;margin:0}
-.reminder-recipients .check{min-block-size:44px;gap:var(--s3)}
-.reminder-recipients .check + .check{border-top:1px solid var(--line)}
+#hourRemindersForm header p{margin-top:var(--s1);color:var(--muted);overflow-wrap:anywhere}
+.reminder-recipients{
+  min-width:0;max-height:min(44dvh,22rem);overflow:auto;padding:0;margin:0;
+  border:1px solid var(--line);border-radius:var(--radius-pop);
+}
+.recipient{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s1) var(--s3);align-items:center;padding:var(--s4);cursor:pointer}
+.recipient + .recipient{border-top:1px solid var(--line)}
+.recipient:has(:checked){background:var(--surface-2)}
+.recipient:hover{background:var(--accent-soft)}
+.recipient strong{overflow-wrap:anywhere}
+.recipient span{font-size:var(--t-small);color:var(--muted);font-variant-numeric:tabular-nums}
+.recipient b{color:var(--ink)}
+.recipient-totals{display:grid;gap:var(--s1);text-align:end}
+.recipient-totals > b{color:var(--accent)}
+.recipient input{width:1.15rem;height:1.15rem;margin:0}
+.reminder-actions output{color:var(--accent);font-weight:650;font-variant-numeric:tabular-nums}
+@media(max-width:580px){
+  .recipient{grid-template-columns:auto minmax(0,1fr);padding:var(--s3)}
+  .recipient > span{grid-column:2;text-align:start}
+}
 .alert-club-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);flex-wrap:wrap;padding-block:var(--s4);border-block-end:1px solid var(--line)}
 .alert-club-row h2{margin-block-end:var(--s1)}
 @media(max-width:640px){
   .compose-options{grid-template-columns:1fr;gap:var(--s5)}
   .compose-options section + section{padding-inline-start:0;border-inline-start:0;padding-block-start:var(--s4);border-block-start:1px solid var(--line)}
 }
-.help-topic:first-child{border:0;padding-block-start:0}
 
 /* Desktop month grid, with day-by-day entries at reading widths. */
-.view-toggle{align-self:start;display:inline-flex;padding:3px;border:1px solid var(--line-strong);border-radius:var(--radius)}
+.view-toggle{align-self:center;display:inline-flex;padding:3px;border:1px solid var(--line-strong);border-radius:var(--radius)}
 .view-toggle button{min-block-size:38px;padding:0 var(--s3);font:inherit;font-size:var(--t-small);border:0;border-radius:var(--radius);background:transparent;color:var(--ink);cursor:pointer}
 .view-toggle button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);font-weight:650}
 .workspace-calendar{display:grid;gap:var(--s3);min-inline-size:0}
@@ -896,8 +1140,17 @@ body.open-agenda .workspace-calendar .cal-chip:hover{background:var(--surface-3)
 
 @media(min-width:900px){body.open-agenda .pv-account > .pv-profile{display:none}}
 @media(max-width:899px){body.open-agenda .rail a[data-v="profile"]{display:none}}
-body.open-agenda .pv-page > .section > .results-heading{border:0;padding-block:0;margin-block-end:var(--s3)}
-body.open-agenda .section > .spread:has(.view-toggle){border-bottom:0;padding-block-end:var(--s3)}
+body.open-agenda .results-heading .linkbtn{min-height:44px}
+body.open-agenda .pv-page .results-heading{flex-wrap:wrap;gap:var(--s2) var(--s4)}
+@media(max-width:640px){
+  body.open-agenda .pv-page{gap:var(--s5)}
+  body.open-agenda .pv-page .section{gap:var(--s3)}
+  body.open-agenda .hours-overview{padding:var(--s4)}
+  body.open-agenda .hours-export{column-gap:var(--s2)}
+  body.open-agenda .hours-export .btn{padding-inline:var(--s3)}
+  .hours-export .toggle-inline{font-size:var(--t-micro)}
+  body.open-agenda .pv-page .btn.sm,.view-toggle button{min-block-size:44px}
+}
 
 /* Profile pages use an aligned form and a single account actions section. */
 .profile-content{max-inline-size:59rem;gap:var(--s6)}
@@ -918,12 +1171,12 @@ body.open-agenda .profile-account-actions .profile-delete:hover{background:var(-
 /* Give support topics a reading grid with a clear starting point for new users. */
 .help-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s6)}
 .help-directory{max-inline-size:none;grid-template-columns:minmax(0,1fr);gap:var(--s4) var(--s5);align-content:start}
-.help-directory .help-topic{align-content:start;border-block-start:1px solid var(--line);padding-block-start:var(--s3)}
-.help-tour{display:grid;gap:var(--s3);padding:var(--s5);background:var(--rail);color:var(--rail-ink)}
-body.open-agenda .help-tour h2{color:var(--rail-ink)}
-.help-tour p{color:var(--rail-muted);max-inline-size:38ch}
-body.open-agenda .help-layout .help-tour .btn{background:var(--rail-ink);color:var(--rail);border-color:var(--rail-ink);min-block-size:48px;padding-inline:var(--s5)}
-body.open-agenda .help-layout .help-tour .btn:hover{background:var(--rail-muted)}
+.help-directory .help-topic{align-content:start;border-block-start:0;padding-block-start:0}
+.help-tour{display:grid;gap:var(--s3);padding:var(--s5);background:var(--btn);color:var(--btn-ink)}
+body.open-agenda .help-tour h2{color:inherit}
+.help-tour p{max-inline-size:38ch}
+body.open-agenda .help-layout .help-tour .btn{background:var(--btn-ink);color:var(--btn);border-color:var(--btn-ink);min-block-size:48px;padding-inline:var(--s5)}
+body.open-agenda .help-layout .help-tour .btn:hover{background:var(--rail-ink);color:var(--rail)}
 body.open-agenda .help-tour :focus-visible{outline-color:var(--rail-ink)}
 .help-utilities{align-content:start}
 .help-utilities .help-links:empty{display:none}
@@ -934,7 +1187,12 @@ body.open-agenda .help-tour :focus-visible{outline-color:var(--rail-ink)}
   .help-tour{grid-area:tour}
   .help-utilities{grid-area:utilities}
 }
-@media(max-width:649px){.help-layout{gap:var(--s4)}}
+@media(max-width:649px){
+  .help-layout,.help-directory{gap:var(--s5)}
+  .help-tour{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);padding:var(--s4)}
+  .help-tour p{display:none}
+  body.open-agenda .help-layout .help-tour .btn{padding-inline:var(--s3)}
+}
 
 /* Event creation uses the workspace type and rules inside a focused dialog. */
 body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;

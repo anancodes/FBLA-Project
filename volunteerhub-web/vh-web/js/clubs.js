@@ -32,7 +32,7 @@ function createClubButton(u){
   if (!canCreateClub(u)) return "";
   const count = clubsCreatedBy(u).length;
   return count < CLUB_LIMIT
-    ? '<button class="btn" type="button" data-act="newClub">Create a Club</button>'
+    ? '<button class="btn" type="button" data-act="newClub" aria-haspopup="dialog">Create a Club</button>'
     : `<p class="muted small">${count} active clubs created. Limit of ${CLUB_LIMIT}.</p>`;
 }
 
@@ -213,16 +213,16 @@ function saveClub(form, trigger, draftId){
   const customGap = Boolean(d.alertGap?.trim());
   const threshold = customGap ? Number(d.alertGap) : HourPace.defaultGap(hours);
   const errs = {
-    alertGap:hours && customGap && !(threshold >= 0.25 && threshold <= hours && Number.isInteger(threshold * 4)) ? "Use quarter hours between 0.25 and the term goal." : "",
-    name:V.text(d.name.trim(), "the club name", 2, 80),
-    about:V.text(d.about.trim(), "the club description", isNew || (d.about.trim() && old.about !== d.about.trim()) ? 20 : 0, 1000, true),
-    contact:d.contact || isNew || old.contact ? V.email(d.contact.trim()) : "",
     visibility:["private","public"].includes(d.visibility) ? "" : "Choose a club type.",
+    name:V.text(d.name.trim(), "the club name", 2, 80),
     short: !/^[A-Z0-9]{2,6}$/.test(short) ? "Use 2–6 letters or numbers, like HOSA." : "",
+    contact:d.contact || isNew || old.contact ? V.email(d.contact.trim()) : "",
+    about:V.text(d.about.trim(), "the club description", isNew || (d.about.trim() && old.about !== d.about.trim()) ? 20 : 0, 1000, true),
     reqHours: !(hours === 0 || (hours >= 0.25 && hours <= 500)) ? "Enter 0 to 500 hours." : "",
     label: hours ? V.text(d.label.trim(), "the term name", 2, 30) : "",
     start: hours && !d.start ? "Choose when the term starts." : "",
     end: hours && (!d.end || d.end <= d.start) ? "The term must end after it starts." : "",
+    alertGap:hours && customGap && !(threshold >= 0.25 && threshold <= hours && Number.isInteger(threshold * 4)) ? "Use quarter hours between 0.25 and the term goal." : "",
   };
   if (!showErrors(form, errs)) return false;
   const club = {name:d.name.trim(), short, about:d.about.trim(), visibility:d.visibility,
@@ -262,8 +262,9 @@ function saveClub(form, trigger, draftId){
       () => Cloud.createClub(record, owner, code),
       () => {
         const setupIsOpen = ui.clubDraft === draft;
-        done(); render();
-        if (setupIsOpen) $("#page-title")?.focus();
+        done();
+        if (setupIsOpen) closeModal();
+        render();
       },
       error => {
         const message = ui.clubDraft === draft && $("#club-setup-error");
@@ -279,9 +280,21 @@ function saveClub(form, trigger, draftId){
 }
 function clubSetupStep(step){
   ui.clubDraft.step = step;
-  render();
-  $("#page-title")?.focus();
-  window.scrollTo(0,0);
+  openModal(clubForm(null),{dismissOnBackdrop:false,focusTitle:true});
+}
+function cancelClubSetup(){
+  const form = $("#clubForm");
+  if (!form || !ui.clubDraft || actionBlocked(form.querySelector('[type="submit"]'))) return;
+  const draft = Object.assign(ui.clubDraft,Object.fromEntries(new FormData(form)));
+  if (![draft.name,draft.short,draft.about,draft.contact].some(value => value.trim())) return closeModal();
+  openModal(`<section class="stack club-setup" id="discard-club">
+    <h2>Discard club details?</h2>
+    <p>You’ll lose the details you entered. Your club hasn’t been created.</p>
+    <div class="row club-setup-actions">
+      <button type="button" class="btn secondary" data-act="resumeClubSetup">Keep editing</button>
+      <button type="button" class="btn danger" data-act="close">Discard details</button>
+    </div>
+  </section>`,{dismissOnBackdrop:false});
 }
 function backClubSetup(){
   const form = $("#clubForm");

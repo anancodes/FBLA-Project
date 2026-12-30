@@ -143,11 +143,8 @@ body.open-agenda .login-brand .lead,body.open-agenda .login-brand li,body.open-a
 body.open-agenda .login-brand .fine{opacity:1;font-size:.875rem}
 body.open-agenda .login-brand .tick{color:var(--rail-ink);background:var(--rail-hover)}
 /* Shared reading order for dates, commitments, and service records. */
-.shift-list{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
-.shift-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 28px;padding:16px 0;border-bottom:1px solid var(--line);align-items:start}
-.shift-copy,.shift-actions{display:grid;gap:6px;min-width:0}
-.shift-copy h3{font-size:1.1875rem;line-height:1.35;font-weight:700}
-body.open-agenda .shift-copy h3 .linkbtn{font:inherit;text-align:left;min-height:32px;overflow-wrap:anywhere;text-underline-offset:3px}
+.shift-list{list-style:none;padding:0;margin:0}
+.shift-copy,.shift-actions{min-width:0}
 .shift-when{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;font-weight:600;font-variant-numeric:tabular-nums}
 .shift-when span{font-weight:400}
 .shift-place{color:var(--muted);overflow-wrap:anywhere}
@@ -159,15 +156,7 @@ body.open-agenda .shift-copy h3 .linkbtn{font:inherit;text-align:left;min-height
 .tabs button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink);font-weight:600}
 body.open-agenda .tabs button{min-height:38px}
 body.open-agenda .tabs button:focus-visible{outline-offset:-3px}
-#findForm,#search-results{max-width:68rem}
-.search-form{display:grid;gap:10px;padding:12px 0 16px;border-bottom:1px solid var(--line)}
-.opportunity-search{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end;gap:12px}
-.opportunity-search .field{min-width:0}
-.opportunity-search .ferr:empty,.event-form .ferr:empty,.event-form .formerr:empty{display:none}
-.opportunity-search>.btn{align-self:end}
-.location-filters,.history-disclosure,.event-form-options,.other-exports{margin-top:0}
-.location-filters summary span{margin-inline-start:10px;font-weight:400}
-.location-filters .grid2{max-width:40rem}
+.history-disclosure,.event-form-options,.other-exports{margin-top:0}
 .hours-overview{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 32px;align-items:center;padding:18px 20px;background:var(--surface-2);border-block:1px solid var(--line)}
 .hours-overview h2{font-size:1rem;color:var(--muted)}
 .hours-total{font-size:1.25rem;margin:4px 0;line-height:1.15}
@@ -199,11 +188,6 @@ body.open-agenda .tabs button:focus-visible{outline-offset:-3px}
 body.open-agenda .attention{border:0;border-radius:0;padding:0 0 8px;background:none;box-shadow:none}
 body.open-agenda .attention>h2{font-size:1.25rem;color:var(--ink);font-weight:600;padding:4px 0 8px}
 @media(max-width:640px){
-  .shift-row{grid-template-columns:minmax(0,1fr);gap:8px}
-  .shift-actions{display:flex;flex-wrap:wrap;align-items:center}
-  .shift-actions .btn{min-height:40px}
-  .opportunity-search{grid-template-columns:minmax(0,1fr) auto}
-  .opportunity-search>.field:first-child{grid-column:1/-1}
   .hours-overview{grid-template-columns:minmax(0,1fr);padding:14px}
   .event-time-fields .grid3,.event-capacity-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
   .event-time-fields .field:first-child{grid-column:1/-1}
@@ -233,12 +217,6 @@ body.open-agenda .attention>h2{font-size:1.25rem;color:var(--ink);font-weight:60
   .pv-page .message-preview::before{display:none}
   .pv-page .message[open] .message-preview{display:none}
   .pv-page .message-content{padding:4px 52px 20px 20px}
-}
-@media screen and (min-width:1120px){
-  .pv-page .shift-row{padding-block:clamp(20px,2.6vh,28px)}
-  .pv-page .shift-copy{grid-template-columns:10.75rem minmax(0,1fr);column-gap:20px}
-  .pv-page .shift-copy > :not(.shift-when){grid-column:2}
-  .pv-page .shift-copy .shift-when{grid-column:1;grid-row:1 / span 3;flex-direction:column;align-items:flex-start;padding-top:4px}
 }
 @media(max-width:1200px){
   .pv-frame{grid-template-columns:224px minmax(0,1fr)}

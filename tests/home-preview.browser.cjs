@@ -168,7 +168,11 @@ test('public search uses street-level points ahead of ZIP centers and shows the 
  const location=await p.evaluate(()=>addressOf(eventById(90212)));
  assert.equal(await p.locator('#modal').getByText(location,{exact:true}).count(),1);
  await p.keyboard.press('Escape');
- await p.locator('#nearby-filters summary').click();
+ const nearby=p.getByRole('switch',{name:'Filter by location'});
+ await nearby.uncheck();
+ assert.deepEqual(await p.locator('#open-shifts h3').allTextContents(),['Farther shift','Closer shift']);
+ await nearby.check();
+ assert.equal(await p.locator('#open-shifts .shift-distance').count(),2);
  await p.locator('#f-radius').selectOption('5');
  await p.locator('#findForm [type="submit"]').click();
  assert.deepEqual(await p.locator('#open-shifts h3').allTextContents(),['Closer shift']);

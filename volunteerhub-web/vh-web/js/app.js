@@ -223,6 +223,8 @@ document.addEventListener("change", ev => {
     setFilter(el.dataset.filter, v);
     render();
   }
+  if (el.id === "f-nearby") toggleNearby(el.form);
+  if (el.name === "recipient" && el.form?.id === "hourRemindersForm") updateReminderCount(el.form);
   if (el.dataset.hours && !el.readOnly) saveAttendanceHours(el);
 });
 
@@ -272,6 +274,8 @@ document.addEventListener("keydown", ev => {
   if (CSS.supports("selector(select:open)") && document.activeElement.closest("select:open")) return;
   if (ev.key === "Tab") return trapModalTab(ev);
   if (ev.key !== "Escape") return;
+  if ($("#discard-club")) return handlers.resumeClubSetup();
+  if ($("#modal form.club-setup")) return cancelClubSetup();
   if ($("#modal").innerHTML) return closeModal();
   if (activeDisplaySettings()){
     ev.preventDefault();

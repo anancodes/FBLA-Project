@@ -25,26 +25,43 @@ function demoHourReminders(club,user,date){
   return rows.filter(row=>!state.notices.some(notice=>notice.id===`hour-reminder-${club.id}-${date}-${row.userId}`));
 }
 
+function updateReminderCount(form){
+  const count = form.querySelectorAll('[name="recipient"]:checked').length;
+  form.querySelector("output").textContent = count + " selected";
+  if (count) form.querySelector("#hour-reminder-error").textContent = "";
+}
+
 function reviewHourReminders(id,trigger){
   const user=currentUser(), club=clubById(id);
   if (!club?.req || isOpenClub(club) || club.archived || !isClubManager(id,user)) return;
   const fill = ({date,rows}) => {
     if (ui.view !== "hour-alerts" || $("#modal").innerHTML) return;
     rows.sort((a,b)=>a.name.localeCompare(b.name));
+    // Show context from the existing club feed only. The server preview decides eligibility.
+    const feed = [`clubHours:${id}`];
+    const complete = !DB.live || (!Sync.outstanding(feed).length && !Sync.more(feed));
+    const pending = complete ? HourPace.totals(club,[],[],state.hourLogs,date) : null;
     openModal(`<form id="hourRemindersForm" class="stack" data-club="${esc(id)}" data-date="${esc(date)}">
-      <h2>Remind members of ${esc(club.name)}</h2>
-      ${rows.length ? `<p>Selected members will receive one reminder in their Inbox today.</p>
-        <fieldset class="reminder-recipients"><legend>Choose members</legend>
-          ${rows.map(row=>`<label class="check"><input type="checkbox" name="recipient" value="${esc(row.userId)}" checked>
-            <span><strong>${esc(row.name)}</strong><span class="sub">${fmtH(row.earned)} of ${fmtH(row.expected)} hours expected today</span></span></label>`).join("")}
+      <header><h2>Review recipients</h2><p>${esc(club.name)}</p></header>
+      ${rows.length ? `<p>Each selected member will receive one Inbox reminder today. Only approved hours count toward the term goal.</p>
+        ${complete ? "" : '<p class="muted small">Pending hours are unavailable. Check Review hours before sending.</p>'}
+        <fieldset class="reminder-recipients"><legend class="sr-only">Choose members</legend>
+          ${rows.map(row=>`<label class="recipient">
+            <input type="checkbox" name="recipient" value="${esc(row.userId)}" checked>
+            <strong>${esc(row.name)}</strong>
+            <span class="recipient-totals"><span><b>${fmtH(row.earned)} hrs</b> approved · ${fmtH(row.expected)} expected to date</span>
+              ${pending?.get(row.userId)?.pending ? `<b>${fmtH(pending.get(row.userId).pending)} hrs awaiting approval</b>` : ""}
+            </span>
+          </label>`).join("")}
         </fieldset>
         <p class="formerr" id="hour-reminder-error" role="alert"></p>
         ${progressRegion(`send-reminders:${id}`)}
-        <div class="row">
+        <div class="row reminder-actions">
+          <output>${rows.length} selected</output>
           <button class="btn secondary" type="button" data-act="close">Cancel</button>
           <button class="btn" type="submit" data-operation="send-reminders:${esc(id)}">Send reminders</button>
         </div>` : '<p>There are no members eligible for a reminder today.</p><div><button class="btn secondary" type="button" data-act="close">Close</button></div>'}
-      </form>`,{dismissOnBackdrop:false});
+      </form>`,{dismissOnBackdrop:false,focusTitle:true});
   };
   if (DB.live) return runPending(`review-reminders:${id}`,"Checking approved hours…",trigger,
     ()=>Cloud.workspace("previewHourReminders",{clubId:id}),fill,error=>toast(Cloud.friendly(error),"bad"));

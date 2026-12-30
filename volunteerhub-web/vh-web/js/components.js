@@ -89,6 +89,7 @@ function openModal(html, {dismissOnBackdrop = true, focusTitle = false} = {}){
 }
 function closeModal(restore = true){
   if (!$("#modal").firstElementChild) return;
+  if ($("#modal .club-setup")) ui.clubDraft = null;
   const opener = modalOpener, rosterId = ui.ciEvent;
   $("#modal").innerHTML = ""; ui.ciEvent = null; ui.modalEvent = null; modalOpener = null; $("#app").inert = false;
   if (rosterId && DB.live && Cloud.me && ui.view === "events"){
@@ -343,5 +344,5 @@ function attentionList(items, heading = "Needs attention"){
 
 function emailLink(address){
   if (!address || V.email(address)) return esc(address || "");
-  return `<a href="mailto:${encodeURIComponent(address).replace("%40","@")}">${esc(address)}</a>`;
+  return `<a href="mailto:${encodeURIComponent(address).replace("%40","@")}">${esc(address).replace("@","@<wbr>")}</a>`;
 }

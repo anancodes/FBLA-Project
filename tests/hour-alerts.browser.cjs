@@ -13,14 +13,17 @@ test("a manager selects a recipient and the reminder appears in that member’s 
   await p.locator('.rail [data-v="news"]').click();
   await p.locator('.subtabs [data-v="hour-alerts"]').click();
   await p.locator('.alert-club-row').filter({hasText:"HOSA"}).getByRole("button",{name:"Review recipients"}).click();
-  const dialog=p.getByRole("dialog",{name:/Remind members of HOSA/});
+  const dialog=p.getByRole("dialog",{name:"Review recipients"});
   const choices=dialog.getByRole("checkbox");
   assert.ok(await choices.count()>1);
+  assert.match(await dialog.textContent(),/expected to date/);
+  assert.match(await dialog.textContent(),/hrs awaiting approval/);
   for(const choice of await choices.all()) await choice.uncheck();
   const send=dialog.getByRole("button",{name:"Send reminders"});
   await send.click();
   await dialog.getByText("Choose at least one member.").waitFor();
   await dialog.getByRole("checkbox",{name:/Maya Chen/}).check();
+  assert.equal(await dialog.locator("output").textContent(),"1 selected");
   await send.click();
   const notices=await p.evaluate(()=>state.notices.filter(row=>row.kind==="hourReminder"));
   assert.deepEqual(notices.map(row=>row.userId),[2]);

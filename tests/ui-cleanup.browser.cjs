@@ -45,8 +45,18 @@ test('signup and search work with an optional ZIP code',async t => {
   await p.locator('#f-q').fill('food'); await p.locator('#findForm [type="submit"]').click();
   assert.ok(await p.locator('#open-shifts > li').count() > 0);
   assert.equal(await p.locator('#f-location,#f-radius').count(),2);
-  await p.locator('#f-q').fill(''); await p.locator('#f-cat').selectOption('Food Pantry'); await p.locator('#findForm [type="submit"]').click();
-  assert.ok(await p.locator('#open-shifts > li').count() > 0,'Choosing a cause is also a manual search');
+  assert.equal(await p.locator('#f-cat').count(),0);
+  await p.locator('#f-q').fill('Food Pantry');
+  await p.locator('#findForm [type="submit"]').click();
+  assert.ok(await p.locator('#open-shifts > li').count() > 0,'Cause names are still searchable');
+  const nearby = p.getByRole('switch',{name:'Filter by location'});
+  assert.equal(await nearby.isChecked(),false);
+  await nearby.check();
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'f-location');
+  await p.locator('#findForm [type="submit"]').click();
+  assert.match(await p.locator('#e-zip').textContent(),/5-digit/);
+  await nearby.uncheck();
+  assert.equal(await p.locator('#f-location').isVisible(),false);
 });
 
 test('ZIP selection validates input, enables nearby filters, and can be removed',async t => {
@@ -56,19 +66,28 @@ test('ZIP selection validates input, enables nearby filters, and can be removed'
   assert.match(await p.locator('#e-zip').textContent(),/5-digit/);
   await p.locator('#p-location').fill('20001'); await p.locator('#profileForm [type="submit"]').click();
   assert.equal(await p.evaluate(() => currentUser().zip),'20001');
-  await p.locator('.rail [data-v="find"]').click(); await p.locator('#nearby-filters > summary').click(); await p.locator('#f-radius').selectOption('5'); await p.locator('#findForm [type="submit"]').click();
+  await p.locator('.rail [data-v="find"]').click();
+  const location = p.getByRole('switch',{name:'Filter by location'});
+  assert.equal(await location.isChecked(),true);
+  await location.uncheck();
+  assert.equal(await p.evaluate(()=>searchOrigin()),null);
+  await location.check();
+  assert.equal(await p.evaluate(()=>searchOrigin().zip),'20001');
+  await p.locator('#f-radius').selectOption('5'); await p.locator('#findForm [type="submit"]').click();
   assert.ok(await p.locator('#open-shifts > li').count() > 0);
   assert.equal(await p.evaluate(() => [...document.querySelectorAll('#open-shifts h3 button')].every(el => milesTo(eventById(asId(el.dataset.id)),searchOrigin()) <= 5)),true);
+  await p.locator('#f-location').fill('12');
+  await p.locator('#findForm [type="submit"]').click();
+  assert.match(await p.locator('#e-zip').textContent(), /Results still use ZIP 20001/);
   await p.locator('#f-location').fill('02108');
   await p.locator('#findForm [type="submit"]').click();
   assert.deepEqual(await p.evaluate(()=>[searchOrigin().zip,currentUser().zip]),['02108','20001']);
   await p.locator('#f-q').fill('No listing has this exact title');
-  await p.locator('#f-cat').selectOption('Food Pantry');
   await p.locator('#findForm [type="submit"]').click();
   await p.getByRole('heading',{name:'No shifts match your filters'}).waitFor();
   await p.getByRole('button',{name:'Clear filters',exact:true}).click();
   assert.equal(await p.locator('#f-q').inputValue(),'');
-  assert.equal(await p.locator('#f-cat').inputValue(),'all');
+  assert.equal(await location.isChecked(),false);
   assert.equal(await p.locator('#f-location').inputValue(),'');
   assert.deepEqual(await p.evaluate(()=>[searchOrigin(),currentUser().zip,document.activeElement.id]),[null,'20001','search-results']);
   assert.ok(await p.locator('#open-shifts > li').count() > 0);
@@ -96,7 +115,8 @@ test('live signup receives the optional ZIP without changing role or verificatio
 test('Opportunities lists only eligible shifts and moves a new registration to My schedule',async t => {
   const p = await helper.page(t); await helper.signIn(p);
   await p.evaluate(() => { currentUser().zip = ""; handlers.nav("find"); });
-  assert.equal(await p.locator('#findForm input[type="checkbox"],[data-act="viewMode"]').count(),0);
+  assert.equal(await p.locator('#findForm [role=switch]').count(),1);
+  assert.equal(await p.locator('[data-act="viewMode"]').count(),0);
   const rows = p.locator('#open-shifts > li');
   assert.ok(await rows.count() > 0);
   const ids = await rows.locator('[data-act="signup"]').evaluateAll(nodes => nodes.map(node => asId(node.dataset.id)));
@@ -130,7 +150,7 @@ test("Opportunities exposes full shifts with room on their waitlist", async t =>
     currentUser().zip = "";
     handlers.nav("find");
   });
-  const list = p.getByRole("region",{name:"Shifts with waitlists"});
+  const list = p.getByRole("region",{name:/shift.*waitlist/i});
   const row = list.getByRole("listitem").filter({hasText:"Waitlist open"});
   await row.getByRole("button",{name:"Join waitlist"}).click();
   assert.equal(await list.getByText("Waitlist full",{exact:true}).count(),0);
@@ -191,6 +211,42 @@ test('hours displays recent service, older records, and a direct CSV for all ser
   assert.equal(await p.evaluate(() => fmtH(1.25)),'1.25');
 });
 
+test('review offers one approval path per scope, excluding self approvals',async t => {
+  const p = await helper.page(t);
+  await helper.signIn(p);
+  await p.evaluate(() => {
+    handlers.nav('review-hours');
+    const sample = pendingClubReviews(ui.club).find(entry =>
+      entry.userId !== currentUser().id && membershipOf(ui.club,entry.userId));
+    state.hourLogs = [
+      {...sample,id:995,userId:currentUser().id,name:currentUser().name},
+      {...sample,id:996}
+    ];
+    render();
+  });
+  const batches = p.locator('[data-act="approveHourBatch"]');
+  assert.equal(await p.locator('[data-act="approveLog"]').count(),1);
+  assert.equal(await batches.count(),0);
+  await p.evaluate(() => {
+    const [entry] = pendingClubReviews(ui.club).filter(log => log.userId !== currentUser().id);
+    state.hourLogs.push({...entry,id:998,activity:'Second entry'});
+    render();
+  });
+  assert.equal(await batches.count(),1);
+  assert.ok(await batches.getAttribute('data-v'));
+  await p.evaluate(() => {
+    const users = new Set(pendingClubReviews(ui.club).map(log => log.userId));
+    const {m} = clubReportRows(clubById(ui.club),true).find(({m})=>!users.has(m.userId));
+    state.hourLogs.push({...pendingClubReviews(ui.club)[0],userId:m.userId,name:m.name,id:997});
+    render();
+  });
+  assert.equal(await batches.count(),2);
+  await p.getByRole('button',{name:'Approve all 3 entries'}).click();
+  await p.getByRole('dialog',{name:'Approve all eligible member hours?'}).waitFor();
+  await p.locator('#confirm-action').click();
+  assert.equal(await p.evaluate(()=>pendingClubReviews(ui.club).every(log=>log.userId === currentUser().id)),true);
+});
+
 test('officer approvals appear in Admin and persist through updates',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="clubs"]').click();
   assert.equal(await p.locator('.subtabs [data-v="manage"]').count(),0);
@@ -210,14 +266,14 @@ test('officer approvals appear in Admin and persist through updates',async t => 
   await p.locator('.rail [data-v="clubs"]').click();
   await p.locator('.subtabs [data-v=club-hours-2]').click();
   const pending = p.getByRole('row',{name:/Helping readers/});
-  assert.match(await pending.textContent(),/Awaiting confirmation/);
-  assert.equal(await p.getByRole('region',{name:'Awaiting approval',exact:true}).getByRole('row',{name:/Helping readers/}).count(),1);
+  assert.match(await pending.textContent(),/Awaiting approval/);
+  assert.equal(await p.getByRole('region',{name:/^Awaiting approval/}).getByRole('row',{name:/Helping readers/}).count(),1);
   assert.equal(await p.getByRole('region',{name:'Approved hours',exact:true}).getByRole('row',{name:/Helping readers/}).count(),0);
   assert.equal(await pending.getByRole('link',{name:'test@example.org'}).count(),1);
   await pending.getByRole('button',{name:/Withdraw/}).click();
   await p.locator('#confirm-action').click();
   assert.equal(await pending.count(),0);
-  assert.equal(await p.getByRole('heading',{name:'Awaiting approval',exact:true}).count(),0);
+  assert.equal(await p.getByRole('heading',{name:/^Awaiting approval/}).count(),0);
   assert.equal(await p.getByText('Behind',{exact:true}).count(),0);
 });
 
@@ -246,7 +302,6 @@ test('Admin opens the current roster in a dialog and preserves the event list',a
     const e = state.events.find(e => e.date === TODAY && activeRegs(e.id).some(r=>r.status==="registered"));
     return {id:e.id, club:e.clubId || "", past:eventHasEnded(e)};
   });
-  await p.locator('#admin-event-filter-toggle').click();
   await p.locator(`[data-act="pickClub"][data-id="${event.club}"]`).click();
   if (event.past) await p.locator('[data-act=evtab][data-v=past]').click();
   await p.locator(`[data-act=goCheckin][data-id="${event.id}"]`).click();
@@ -416,7 +471,25 @@ test('a new member can join, log outside service, and receive approved hours thr
   await p.getByRole("heading",{name:"You don’t manage any clubs yet"}).waitFor();
   const createClub = p.getByRole("button",{name:"Create a Club",exact:true});
   assert.equal(await createClub.count(),1);
-  assert.equal(await createClub.getAttribute("aria-haspopup"),null);
+  assert.equal(await createClub.getAttribute("aria-haspopup"),"dialog");
+  await createClub.click();
+  const setup = p.getByRole('dialog',{name:'Create a club'});
+  assert.equal(await setup.isVisible(),true);
+  assert.equal(await p.locator('#app').evaluate(el=>el.inert),true);
+  await setup.getByRole('button',{name:'Enter club details'}).click();
+  await setup.getByLabel('Club name').fill('Library helpers');
+  await setup.getByRole('button',{name:'Back'}).click();
+  await setup.getByRole('button',{name:'Enter club details'}).click();
+  assert.equal(await setup.getByLabel('Club name').inputValue(),'Library helpers');
+  await setup.getByRole('button',{name:'Review club'}).click();
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'cl-contact');
+  await p.keyboard.press('Escape');
+  await p.getByRole('button',{name:'Keep editing'}).click();
+  assert.equal(await setup.getByLabel('Club name').inputValue(),'Library helpers');
+  await setup.getByRole('button',{name:'Cancel'}).click();
+  await p.getByRole('button',{name:'Discard details'}).click();
+  assert.equal(await p.evaluate(()=>ui.clubDraft),null);
+  assert.equal(await createClub.evaluate(el=>el===document.activeElement),true);
   await p.locator('.rail [data-v="clubs"]').click();
   await p.locator('#jc-code').fill('HOSA-7K2PQM'); await p.locator('#joinForm [type="submit"]').click();
   assert.equal(await p.locator('.club-entry').count(),1);
@@ -492,13 +565,9 @@ test('coordinator creates a custom-location event with the essentials and finds 
   await p.getByRole('button',{name:'More',exact:true}).click();
   await p.locator('.rail [data-v="manage"]').click();
   await p.locator('.subtabs [data-v="events"]').click();
-  const filters = p.locator('#admin-event-filter-toggle');
-  assert.equal(await p.getByLabel('Search events',{exact:true}).isVisible(),false);
-  await filters.focus();
-  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#admin-event-filter-toggle').count(),0);
   assert.equal(await p.getByLabel('Search events',{exact:true}).isVisible(),true);
   await p.locator('[data-act="pickClub"][data-id=""]').click();
-  await filters.click();
   await p.getByRole('button',{name:'New event',exact:true}).click();
   assert.equal(await p.locator('#ef-cat').isVisible(),false);
   await p.locator('#ef-title').fill('River cleanup');
@@ -534,9 +603,7 @@ test('coordinator deletion waits for explicit confirmation and preserves the eve
   const p = await helper.page(t); await helper.signIn(p,1);
   await p.locator('.rail [data-v="manage"]').click();
   await p.locator('.subtabs [data-v="events"]').click();
-  await p.locator('#admin-event-filter-toggle').click();
   await p.locator('[data-act="pickClub"][data-id=""]').click();
-  await p.locator('#admin-event-filter-toggle').click();
   const event = p.locator('.shift-row [data-act="moreInfo"]').first();
   const id = await event.getAttribute('data-id');
   await event.click();
@@ -621,7 +688,7 @@ test('SchooLinks PDF previews mixed statuses and routes each entry', async t => 
   assert.equal(await p.evaluate(()=>state.hourLogs.some(row=>row.source==="schoolinks")),false);
   await p.getByRole("button",{name:"Import selected hours"}).click();
   assert.match(await p.getByRole("row",{name:/Sort new books/}).textContent(),/Confirmed from SchooLinks/);
-  assert.match(await p.getByRole("row",{name:/Help with returns/}).textContent(),/Awaiting confirmation/);
+  assert.match(await p.getByRole("row",{name:/Help with returns/}).textContent(),/Awaiting approval/);
   assert.equal(await p.getByText("Discarded entry").count(),0);
   await preview();
   await p.getByRole("button",{name:"Import selected hours"}).click();
@@ -690,7 +757,7 @@ test("Club opportunities omit proximity filters and show a readable calendar", a
     handlers.nav("club-opportunities");
   });
   await p.getByRole("heading",{name:"Club events",exact:true}).waitFor();
-  assert.equal(await p.locator("#nearby-filters,#f-location").count(),0);
+  assert.equal(await p.locator("#nearby-filters,#f-location,#f-nearby,#f-cat").count(),0);
   await p.getByRole("button",{name:"Calendar",exact:true}).click();
   await p.locator(".calendar-agenda").getByRole("button",{name:/Distant club event/}).waitFor();
   assert.equal(await p.locator(".cal-grid").isVisible(),false);

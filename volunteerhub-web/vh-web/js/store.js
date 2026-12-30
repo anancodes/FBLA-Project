@@ -73,7 +73,7 @@ const ui = {
   view:"dashboard", authMode:"landing", armed:null, csv:null, tour:null,
   requestedRoute:null, fromHistory:false,
   demo:false,        // true while the sample workspace is open (no Firebase reads or writes)
-  find:{q:"", cat:"all", location:null, radius:"25"},
+  find:{q:"", location:null, radius:"25"},
   shifts:{mode:"list"},
   disclosures:new Set(), club:undefined,
   ev:{tab:"upcoming", q:""}, cal:TODAY.slice(0, 7),

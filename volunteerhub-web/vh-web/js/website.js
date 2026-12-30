@@ -56,19 +56,19 @@ function websiteShell(u){
   let content;
   if (loading && !["dashboard","find","club-opportunities"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
   else content = clubHoursRoute(ui.view) ? vClubHours(u,Number(ui.view.split("-").at(-1))) : VIEWS[ui.view](u);
-  const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
+  const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${view === "shifts" ? 'Schedule<span class="nav-hours"> &amp; Hours</span>' : label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
   return `<div class="shell pv-shell">
     <a class="pv-skip" href="#main">Skip to main content</a>
     <div class="frame pv-frame">
       <aside class="pv-sidebar">
-        <div class="pv-brand"><a href="#dashboard" data-act="nav" data-v="dashboard">${LOGO}Altruit</a>${state.org.name !== "Your Organization" ? `<span>${esc(state.org.name)}</span>` : ""}${ui.demo ? `<span>Demo with sample data</span>` : ""}</div>
+        <div class="pv-brand"><a href="#dashboard" data-act="nav" data-v="dashboard">${LOGO}Altruit</a>${state.org.name !== "Your Organization" ? `<span>${esc(state.org.name)}</span>` : ""}${ui.demo ? `<span>Demo<span class="demo-detail"> with sample data</span></span>` : ""}</div>
         <nav class="rail" aria-label="Main">
           ${menu.slice(0,3).map(navLink).join("")}
           <button class="rail-more" type="button" data-act="workspaceMenu" id="workspace-menu" aria-expanded="${Boolean(ui.menu)}" aria-controls="workspace-more-links">More ${icon("chevron")}</button>
           <div class="rail-more-links" id="workspace-more-links">${menu.slice(3).map(navLink).join("")}</div>
         </nav>
         <div class="pv-tools">
-          <a class="pv-utility" href="#help" data-act="nav" data-v="help" ${ui.view === "help" ? 'aria-current="page"' : ""}>${icon("help")}<span>Help</span></a>
+          <a class="pv-utility" title="Help" href="#help" data-act="nav" data-v="help" ${ui.view === "help" ? 'aria-current="page"' : ""}>${icon("help")}<span>Help</span></a>
           ${displaySettingsTrigger("pv-utility", icon("sliders"))}
           ${displaySettingsPanel()}
         </div>
@@ -85,7 +85,7 @@ function websiteShell(u){
 }
 
 function displaySettingsTrigger(className, glyph = ""){
-  return `<button class="${className}" type="button" id="display-trigger" popovertarget="display-settings-panel" aria-expanded="false" data-act="toggleDisplaySettings">${glyph}<span>Display settings</span></button>`;
+  return `<button class="${className}" type="button" id="display-trigger" title="Display settings" popovertarget="display-settings-panel" aria-expanded="false" data-act="toggleDisplaySettings">${glyph}<span>Display settings</span></button>`;
 }
 
 function displaySettingsPanel(){
@@ -152,7 +152,7 @@ function verificationSummary(clubs, reviews, own){
       const label = index ? "Awaiting approval" : "To review";
       const link = index ? `href="#club-hours-${club.id}" data-act="nav" data-v="club-hours-${club.id}"`
         : `href="#review-hours" data-act="reviewClub" data-id="${club.id}"`;
-      return `<li><div><strong>${esc(club.name)}</strong><small>${label} · ${logs.length} ${logs.length === 1 ? "entry" : "entries"}</small></div>
+      return `<li><div><strong>${esc(club.name)}</strong><small>${label} · <b>${logs.length}</b> ${logs.length === 1 ? "entry" : "entries"}</small></div>
         <span class="num">${fmtH(sum(logs.map(log => log.hours)))} hrs</span>
         ${index ? `<a class="linkbtn" ${link} aria-label="View my hours for ${esc(club.name)}">View</a>`
           : `<a class="linkbtn" ${link} aria-label="Review hours for ${esc(club.name)}">Review</a>`}</li>`;
@@ -180,11 +180,11 @@ function volunteerHome(u){
     ${u.guest ? `<div class="banner guest-banner"><span class="banner-icon">${icon("clock")}</span><div><b>You're using a guest pass</b><span>It's saved in this browser only. <a class="linkbtn" href="#profile" data-act="nav" data-v="profile">Add an email</a> to keep your hours on any device.</span></div></div>` : ""}
     <div class="pv-home-grid">
       <section class="pv-schedule" aria-labelledby="next-shifts-heading"><div class="pv-section-head"><h2 id="next-shifts-heading">Your next shifts</h2><a class="linkbtn" href="#shifts" data-act="nav" data-v="shifts">View schedule</a></div>
-        ${schedule.length ? feedFeedback(schedule,"your next shifts",2) : up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(event => agendaShift(event)).join("")}</ol><p class="pv-scheduled-total">${up.length} upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><p class="muted">No upcoming shifts.</p></div>`}
+        ${schedule.length ? feedFeedback(schedule,"your next shifts",2) : up.length ? `<ol class="pv-shifts">${up.slice(0,3).map(event => agendaShift(event)).join("")}</ol><p class="pv-scheduled-total"><strong>${up.length}</strong> upcoming ${up.length === 1 ? "shift" : "shifts"}</p>` : `<div class="pv-empty"><p class="muted">No upcoming shifts.</p></div>`}
       </section>
       <aside class="pv-hours" aria-labelledby="service-heading"><h2 id="service-heading">Verified service</h2>${hours.length ? feedFeedback(hours,"your verified hours",1) : `<p class="pv-hours-total"><strong>${fmtH(s.hours)}</strong> <span>hours</span></p><p class="pv-hours-goal">of your ${goal}-hour goal</p>${progressMeter(s.hours,goal,"Personal service hour goal","progressbar",`${fmtH(s.hours)} of ${goal} hours`)}`}<a class="linkbtn" href="#hours" data-act="nav" data-v="hours">View my hours</a></aside>
       ${relevant.size ? `<section class="pv-club-section" aria-labelledby="managed-events-heading">
-        <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events</h2><a href="#clubs" data-act="nav" data-v="clubs">View clubs</a></div>
+        <div class="pv-section-head"><h2 id="managed-events-heading">Upcoming club events${!clubFeeds.length && clubEvents.length ? ` <strong class="record-count">${clubEvents.length}</strong>` : ""}</h2><a href="#clubs" data-act="nav" data-v="clubs">View clubs</a></div>
         ${clubFeeds.length ? feedFeedback(clubFeeds,"upcoming club events",2) : clubEvents.length ? `<ul class="pv-shifts">${clubEvents.slice(0,5).map(event => agendaShift(event, clubById(event.clubId)?.name)).join("")}</ul>` : `<p class="muted">${up.some(event => relevant.has(event.clubId)) ? "You're signed up for every upcoming club event." : "There are no upcoming club events."}</p>`}
       </section>` : ""}
       ${verificationFeeds.length || reviews.length || ownPending.length ? `<section class="pv-club-section" aria-labelledby="managed-hours-heading">

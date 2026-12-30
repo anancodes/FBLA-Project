@@ -101,15 +101,35 @@ function savePasswordChange(form){
   DB.update("users",user,{passSalt:next.salt,passHash:next.hash}); save(); done();
 }
 
+function toggleNearby(form){
+  const {nearby,zip,radius} = form.elements;
+  zip.removeAttribute("aria-invalid");
+  form.querySelector("#e-zip").textContent = "";
+  if (nearby.checked){
+    if (!zip.value) zip.value = userLocation(currentUser())?.zip || "";
+    if (zipError(zip.value)){
+      zip.focus();
+      return;
+    }
+  }
+  ui.find.location = nearby.checked ? zip.value : "";
+  ui.find.radius = radius.value;
+  render();
+}
+
 function findOpportunities(form){
-  const fd = new FormData(form), q = fd.get("q").trim(), zip = fd.get("zip")?.trim() || "";
-  const errors = {q:V.text(q,"the search",0,120), zip:zip ? zipError(zip) : ""};
-  if (errors.zip && form.querySelector("details")) form.querySelector("details").open = true;
-  if (!showErrors(form,errors)) return;
-  Object.assign(ui.find,{q,cat:fd.get("cat")});
+  const fd = new FormData(form), q = fd.get("q").trim();
+  const zip = fd.has("nearby") ? fd.get("zip").trim() : "";
+  let zipMessage = fd.has("nearby") ? zipError(zip) : "";
+  if (zipMessage){
+    const previous = searchOrigin();
+    zipMessage += previous ? ` Results still use ZIP ${previous.zip}.` : " Results still show all locations.";
+  }
+  if (!showErrors(form,{q:V.text(q,"the search",0,120),zip:zipMessage})) return;
+  ui.find.q = q;
   if (ui.view === "find") Object.assign(ui.find,{location:zip,radius:fd.get("radius")});
   render();
-  const results = document.getElementById("search-results"); if (results) results.focus();
+  $("#search-results")?.focus();
 }
 
 /* ----- Volunteer sign-ups ----- */
@@ -573,7 +593,7 @@ const handlers = {
   deleteAccountFinal: () => openAccountDeletionFinal(),
   reviewHourReminders: (_,id,ev) => reviewHourReminders(asId(id),ev.target.closest("button")),
   clearOpportunityFilters: () => {
-    Object.assign(ui.find,{q:"",cat:"all"});
+    ui.find.q = "";
     if (ui.view === "find") Object.assign(ui.find,{location:"",radius:"25"});
     ui.justSubmitted = "findForm";
     try { render(); } finally { ui.justSubmitted = null; }
@@ -587,7 +607,6 @@ const handlers = {
     v = canonicalWorkspaceView(v);
     if (v !== ui.view){
       ui.clubDraft = null;
-      ui.find.cat = "all";
       ui.find.mode = "list";
       if ([ui.view,v].includes("club-opportunities")) ui.find.q = "";
       ui.find.radius = "25";
@@ -823,11 +842,8 @@ const handlers = {
     clubSetupStep(1);
   },
   clubSetupBack: backClubSetup,
-  cancelClubSetup: () => {
-    ui.clubDraft = null;
-    render();
-    document.querySelector('[data-act="newClub"]')?.focus();
-  },
+  cancelClubSetup,
+  resumeClubSetup: () => clubSetupStep(ui.clubDraft.step),
   membershipConfirm: (mode,id,ev) => confirmMembershipChange(mode,id,ev.target.closest("button")),
   archiveClub: (_,id,ev) => confirmArchiveClub(asId(id),ev.target.closest("button")),
   clubBroadcast: (_,id) => openClubBroadcast(asId(id)),

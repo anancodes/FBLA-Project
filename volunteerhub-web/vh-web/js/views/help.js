@@ -37,10 +37,10 @@ function helpView(user){
       </div>
       <section class="help-utilities">
         <h2>Display and connection</h2>
-        <p>Use <strong>Display settings</strong> in the menu to change text size, theme, or contrast.</p>
+        <p>Use ${icon("sliders")} <strong>Display settings</strong> to change text size, theme, or contrast.</p>
         <div class="help-links">
           ${DB.live ? '<button type="button" class="linkbtn" data-act="syncDetails">View sync details</button>' : ""}
-          ${state.org.contact ? emailLink(state.org.contact) : ""}
+          ${state.org.contact && !/^events[@.]example\.org$/i.test(state.org.contact.trim()) ? emailLink(state.org.contact) : ""}
         </div>
       </section>
     </div>`;

@@ -303,9 +303,7 @@ test('coordinator check-in sends one batch and updates the roster only after con
   await page.locator('.rail [data-v=manage]').click();
   await page.locator('.subtabs [data-v=events]').click();
   if (!await page.locator('[data-act=goCheckin][data-id="902"]').count()){
-    await page.locator('#admin-event-filter-toggle').click();
     await page.locator('[data-v=past]').click();
-    await page.locator('#admin-event-filter-toggle').click();
   }
   await page.locator('[data-act=goCheckin][data-id="902"]').click();
   await page.evaluate(()=>firebaseMock.push("regs",[3,4].map((userId,k)=>({id:801+k,userId,eventId:902,status:"registered",hours:0}))));
@@ -522,6 +520,36 @@ test("a phone shows the demo before activation and preserves validation on a slo
   assert.match(await page.locator("#e-password").textContent(),/8/);
   assert.equal(await page.locator("#su-pass").getAttribute("aria-invalid"),"true");
   assert.equal(await page.locator("#su-name").inputValue(),"Alex Hill");
+});
+
+test("club setup keeps its review on a failed live write and closes after a successful retry",async t=>{
+  const p=await livePage(t,{viewport:{width:390,height:844}});
+  p.setDefaultTimeout(6000);
+  await p.evaluate(initialRecords,"volunteer");
+  await p.evaluate(()=>handlers.nav("manage"));
+  await p.locator('[data-act="newClub"]').click();
+  const dialog=p.getByRole("dialog",{name:"Create a club"});
+  const submit=dialog.locator('[type="submit"]');
+  await submit.click();
+  await dialog.locator("#cl-name").fill("Garden Service");
+  await dialog.locator("#cl-contact").fill("garden@example.org");
+  await dialog.locator("#cl-about").fill("School volunteers help tend the community garden.");
+  await submit.click();
+  await submit.click();
+  await p.keyboard.press("Escape");
+  await p.clock.fastForward(300);
+  assert.equal(await dialog.isVisible(),true);
+  assert.equal(await submit.isDisabled(),true);
+  assert.deepEqual(await p.evaluate(()=>firebaseMock.batches.map(b=>b.action)),["createClub"]);
+  await p.evaluate(()=>firebaseMock.batches[0].reject({code:"unavailable"}));
+  await p.waitForFunction(()=>document.getElementById("club-setup-error").textContent.length>0);
+  assert.match(await dialog.textContent(),/Garden Service/);
+  await submit.click();
+  await p.evaluate(()=>firebaseMock.batches[1].resolve());
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await p.evaluate(()=>ui.clubDraft),null);
+  assert.equal(await p.evaluate(()=>firebaseMock.batches[0].data.id === firebaseMock.batches[1].data.id),true);
+  assert.equal(await p.evaluate(()=>document.getElementById("app").inert),false);
 });
 
 test("an open club avoids private feeds and waits for event confirmation before reading its roster",async t=>{

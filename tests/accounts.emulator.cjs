@@ -170,7 +170,7 @@ async function bookLiveShift(page,uid){
       await batch.commit();
     });
     await page.locator('.rail a[data-v="find"]').click();
-    await page.locator("#nearby-filters summary").click();
+    await page.getByRole("switch",{name:"Filter by location"}).check();
     await page.locator("#f-radius").selectOption("any");
     await page.locator("#f-q").fill("pantry"); await page.getByRole("button",{name:"Search",exact:true}).click();
     await page.getByRole("button",{name:"Sign up for Saturday pantry packing"}).waitFor();

@@ -58,14 +58,15 @@ function volunteerInbox(u, clubUpdates = []){
     .concat(noticesFor(u.id).map(n => ({key:`update-${n.id}`, title:n.text, body:n.body || "", at:n.at,
       sender:"Altruit", type:n.kind === "hourReminder" ? "Hour reminder" : "Notification", unread:!!ui.newNotices?.has(n.id)})))
     .sort((a,b) => b.at.localeCompare(a.at));
-  return inboxList(messages, "Recent messages", "inbox-list-title", "No messages yet. Event updates, club announcements, and hour reminders will appear here.");
+  const fresh = messages.filter(m => m.unread).length;
+  return inboxList(messages, `Recent messages${fresh ? ` <span class="inbox-new">${fresh} new this visit</span>` : ""}`, "inbox-list-title", "No messages yet. Event updates, club announcements, and hour reminders will appear here.");
 }
 
 function coordinatorInbox(u){
   const messages = state.announcements.filter(a => a.authorId === u.id && a.audience !== "all").sort((a,b) => b.at.localeCompare(a.at)).map(a => {
     const total = reach(a);
     return {...announcementMessage(a), actions:`<div class="message-actions">
-      <span>Reaches ${total} ${total === 1 ? "volunteer" : "volunteers"}</span>
+      <span>Reaches <strong>${total}</strong> ${total === 1 ? "volunteer" : "volunteers"}</span>
       ${armBtn(`ann:${a.id}`, "Delete", "Confirm delete")}
     </div>`};
   });

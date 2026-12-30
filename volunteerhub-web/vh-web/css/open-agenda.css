@@ -156,7 +156,7 @@ body.open-agenda .login-brand .tick{color:var(--rail-ink);background:var(--rail-
 .tabs button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink);font-weight:600}
 body.open-agenda .tabs button{min-height:38px}
 body.open-agenda .tabs button:focus-visible{outline-offset:-3px}
-.history-disclosure,.event-form-options,.other-exports{margin-top:0}
+.other-exports{margin-top:0}
 .hours-overview{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 32px;align-items:center;padding:18px 20px;background:var(--surface-2);border-block:1px solid var(--line)}
 .hours-overview h2{font-size:1rem;color:var(--muted)}
 .hours-total{font-size:1.25rem;margin:4px 0;line-height:1.15}
@@ -174,8 +174,6 @@ body.open-agenda .tabs button:focus-visible{outline-offset:-3px}
 .event-time-fields .grid3{grid-template-columns:1.2fr 1fr 1fr}
 .event-capacity-fields{padding:12px;background:var(--surface-2);border-radius:var(--radius)}
 .event-form textarea{font:inherit}
-.event-form-options{border-block:1px solid var(--line);padding:4px 0}
-.event-form-options[open]{padding-bottom:12px}
 .event-form-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .event-details p+p{margin-top:5px}
 .event-details .row{margin-top:12px}

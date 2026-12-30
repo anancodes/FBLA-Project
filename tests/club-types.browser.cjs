@@ -19,6 +19,7 @@ test("header signup, open club creation, scoped attendance, and upcoming QR work
   await open.check();
   assert.equal(await p.locator('.club-extra').isVisible(),false);
   await p.locator('#clubForm [type="submit"]').click();
+  assert.equal(await p.locator("#cl-goal-toggle").count(),0);
   await p.locator("#cl-name").fill("Open Garden");
   await p.locator("#cl-contact").fill("garden@example.org");
   await p.locator("#cl-about").fill("Volunteers grow fresh produce for our community.");
@@ -120,4 +121,39 @@ test("a fresh device can preview a built-in sample QR without entering personal 
   await phone.getByText(/Demo preview/).waitFor();
   assert.equal(await phone.locator("h1").textContent(),title);
   assert.equal(await phone.locator("#eventGuestForm").count(),0);
+});
+
+test("private club goals are optional, validated, reviewed and saved with the club",async t=>{
+  const p=await helper.page(t,{viewport:{width:320,height:640}});
+  await helper.signIn(p,2);
+  await p.evaluate(()=>handlers.nav("manage"));
+  await p.locator('[data-act="newClub"]').click();
+  const next=p.locator('#clubForm button[type=submit]');
+  await next.click();
+  await p.fill("#cl-name","Student Readers");
+  await p.fill("#cl-contact","readers@example.org");
+  await p.fill("#cl-about","Read with children at the library each month.");
+  const toggle=p.locator("#cl-goal-toggle");
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await p.locator("#cl-hours").isVisible(),false);
+  await toggle.check();
+  await p.fill("#cl-hours","12.1");
+  await p.fill("#cl-label","Fall term");
+  await p.fill("#cl-start","2027-09-01");
+  await p.fill("#cl-end","2027-08-31");
+  await next.click();
+  assert.match(await p.locator("#e-reqHours").textContent(),/quarter/);
+  assert.match(await p.locator("#e-end").textContent(),/after/);
+  await p.fill("#cl-hours","12.5");
+  await p.fill("#cl-end","2027-12-01");
+  await next.click();
+  assert.match(await p.locator(".club-review").textContent(),/12.5 hours per member/);
+  await p.getByRole("button",{name:"Back",exact:true}).click();
+  assert.equal(await toggle.isChecked(),true);
+  assert.equal(await p.locator("#cl-hours").inputValue(),"12.5");
+  assert.equal(await p.locator(".modal").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await next.click();
+  await next.click();
+  assert.deepEqual(await p.evaluate(()=>state.clubs.find(c=>c.name==="Student Readers")?.req),
+    {hours:12.5,label:"Fall term",start:"2027-09-01",end:"2027-12-01"});
 });

@@ -477,3 +477,14 @@ test("SchooLinks PDF statuses and club totals are applied once from the report",
   assert.equal(await total(),533);
   assert.equal(Math.round((await db.doc("clubTotals/"+clubId+"_"+actor.student.uid).get()).get("hours")*100),383);
 });
+
+test("public address preview cannot obtain live proofs or send organizer fields",async()=>{
+  const query="20700 Kingsland Blvd";
+  assert.equal((await call("lookupEventAddress",{query,clubId:null})).status,401);
+  assert.equal((await call("lookupEventAddress",{query,clubId:null},"student")).status,403);
+  assert.equal((await call("demoAddress",{query,clubId:id})).status,400);
+  assert.equal((await call("demoAddress",{query:"bad"})).status,400);
+  const counter=db.doc("dailyUsage/demoAddresses");
+  await counter.set({day:new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago"}).format(new Date()),count:30});
+  assert.equal((await call("demoAddress",{query})).status,429);
+});

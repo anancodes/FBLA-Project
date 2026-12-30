@@ -78,20 +78,14 @@ function eventForm(e){
       <div class="field"><label for="ef-slots">Maximum volunteers</label><input id="ef-slots" name="slots" type="number" min="1" max="200" value="${esc(e.slots)}" aria-describedby="e-slots"><span class="ferr" id="e-slots"></span></div>
       <div class="field"><label for="ef-club">Event organizer</label><select id="ef-club" name="club" ${isNew ? "" : "disabled"}>${DB.isVerifiedCoordinator(user) ? '<option value="">All volunteers</option>' : ""}${managedClubs().filter(c => !c.archived || e.clubId === c.id).map(c => `<option value="${esc(c.id)}" ${e.clubId === c.id ? "selected" : ""}>${esc(c.short)} (${isOpenClub(c) ? "open" : "private"})</option>`).join("")}</select></div>
     </div>
-    <details class="disclosure event-form-options"><summary>Optional event details</summary>
-      <div class="event-form">
-        <div class="grid2">
-          <div class="field"><label for="ef-cat">Cause</label><select id="ef-cat" name="category">${CATS.map(c => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></div>
-        </div>
-        <div class="field"><span class="lbl">Helpful skills</span><div class="checks">${SKILLS.map(skill => `<label class="check"><input type="checkbox" name="skills" value="${skill}" ${e.skills.includes(skill) ? "checked" : ""}> ${skill}</label>`).join("")}</div></div>
-        <div class="grid3">
-          <div class="field"><label for="ef-bring">What to bring</label><input id="ef-bring" name="bring" maxlength="120" value="${esc(e.bring || "")}" aria-describedby="e-bring"><span class="ferr" id="e-bring"></span></div>
-          <div class="field"><label for="ef-wear">What to wear</label><input id="ef-wear" name="wear" maxlength="120" value="${esc(e.wear || "")}" aria-describedby="e-wear"><span class="ferr" id="e-wear"></span></div>
-          <div class="field"><label for="ef-age">Minimum age</label><input id="ef-age" name="minAge" type="number" min="0" max="21" value="${e.minAge ?? ""}" aria-describedby="e-minAge"><span class="ferr" id="e-minAge"></span></div>
-        </div>
-        ${isNew ? `<div class="field"><label for="ef-repeat">Repeat weekly</label><select id="ef-repeat" name="repeat" aria-describedby="e-repeat">${[0,1,2,3,4,5,6,7,8,10,12].map(n => `<option value="${n}">${n ? `For ${n} more ${n === 1 ? "week" : "weeks"}` : "Just this once"}</option>`).join("")}</select><span class="ferr" id="e-repeat"></span></div>` : ""}
-      </div>
-    </details>
+    <div class="grid2">
+      <div class="field"><label for="ef-age">Minimum age</label><input id="ef-age" name="minAge" type="number" min="0" max="21" placeholder="No extra age limit" value="${e.minAge ?? ""}" aria-describedby="e-minAge"><span class="ferr" id="e-minAge"></span></div>
+      ${isNew ? `<div class="field"><label for="ef-repeat">Repeat weekly</label><select id="ef-repeat" name="repeat" aria-describedby="e-repeat">${[0,1,2,3,4,5,6,7,8,10,12].map(n => `<option value="${n}">${n ? `For ${n} more ${n === 1 ? "week" : "weeks"}` : "Just this once"}</option>`).join("")}</select><span class="ferr" id="e-repeat"></span></div>` : ""}
+    </div>
+    <input type="hidden" name="category" value="${esc(e.category || "Other")}">
+    ${(e.skills || []).map(skill => `<input type="hidden" name="skills" value="${esc(skill)}">`).join("")}
+    <input type="hidden" name="bring" value="${esc(e.bring || "")}">
+    <input type="hidden" name="wear" value="${esc(e.wear || "")}">
   `;
   const location = eventAddressFields(e);
   return `<form id="eventForm" class="event-form${isNew ? " event-wizard" : ""}" novalidate data-id="${isNew ? "" : esc(e.id)}" ${isNew ? 'data-step="1"' : ""}>

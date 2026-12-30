@@ -332,12 +332,14 @@ test('recurring events share one commit and a failed save keeps the event form i
   await page.getByRole('button',{name:'New event',exact:true}).click();
   await page.locator('#ef-title').fill('Garden cleanup series');
   await page.locator('#ef-desc').fill('Remove litter and sort recyclables.');
-  await page.locator('.event-form-options > summary').click();
+  assert.equal(await page.locator('.event-form-options').count(),0);
   await page.locator('#ef-repeat').selectOption('2');
   await page.getByRole('button',{name:'Continue to location'}).click();
   await page.locator('#ef-loc').fill('110 Main Street');
   await page.clock.fastForward(900);
-  await page.getByRole('button',{name:/110 Main Street.*Boston/}).click();
+  assert.equal(await page.locator('#ef-city').inputValue(),'Boston');
+  assert.equal(await page.locator('#ef-state').inputValue(),'MA');
+  assert.equal(await page.locator('#ef-zip').inputValue(),'02108');
   await page.getByRole('button',{name:'Review event'}).click();
   assert.match(await page.locator('#event-draft-summary').textContent(),/3 weekly shifts/);
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
@@ -532,6 +534,11 @@ test("club setup keeps its review on a failed live write and closes after a succ
   const submit=dialog.locator('[type="submit"]');
   await submit.click();
   await dialog.locator("#cl-name").fill("Garden Service");
+  await p.locator("#cl-goal-toggle").check();
+  await p.fill("#cl-hours","8");
+  await p.fill("#cl-label","Spring");
+  await p.fill("#cl-start","2027-01-05");
+  await p.fill("#cl-end","2027-05-25");
   await dialog.locator("#cl-contact").fill("garden@example.org");
   await dialog.locator("#cl-about").fill("School volunteers help tend the community garden.");
   await submit.click();
@@ -541,6 +548,7 @@ test("club setup keeps its review on a failed live write and closes after a succ
   assert.equal(await dialog.isVisible(),true);
   assert.equal(await submit.isDisabled(),true);
   assert.deepEqual(await p.evaluate(()=>firebaseMock.batches.map(b=>b.action)),["createClub"]);
+  assert.deepEqual(await p.evaluate(()=>firebaseMock.batches[0].data.req),{hours:8,label:"Spring",start:"2027-01-05",end:"2027-05-25"});
   await p.evaluate(()=>firebaseMock.batches[0].reject({code:"unavailable"}));
   await p.waitForFunction(()=>document.getElementById("club-setup-error").textContent.length>0);
   assert.match(await dialog.textContent(),/Garden Service/);

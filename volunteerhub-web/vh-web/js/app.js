@@ -223,6 +223,11 @@ document.addEventListener("change", ev => {
     setFilter(el.dataset.filter, v);
     render();
   }
+  if (el.id === "cl-goal-toggle"){
+    const fields = el.form.querySelector("#cl-goal-fields");
+    fields.hidden = fields.disabled = !el.checked;
+    if (el.checked) fields.scrollIntoView({block:"nearest"});
+  }
   if (el.id === "f-nearby") toggleNearby(el.form);
   if (el.name === "recipient" && el.form?.id === "hourRemindersForm") updateReminderCount(el.form);
   if (el.dataset.hours && !el.readOnly) saveAttendanceHours(el);

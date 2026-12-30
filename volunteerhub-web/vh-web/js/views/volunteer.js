@@ -203,14 +203,11 @@ function vHours(u){
   const goal = personalHourGoal(u);
   const attended = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r,e:eventById(r.eventId)})).filter(x => x.e);
   const rs = attended.concat(outsideRows(u.id)).sort((a,b) => byDate(b.e,a.e)), total = sum(rs.map(x => x.r.hours));
-  // Club records stay itemized in Clubs. Keep former-club records available here.
-  const clubRecords = new Set(clubsOf(u.id).map(club => club.id));
-  const clubHoursIncluded = sum(rs.filter(({e}) => clubRecords.has(e.clubId)).map(({r}) => r.hours));
-  const history = rs.filter(({e}) => !clubRecords.has(e.clubId)).map(({r,e}) => ({
-    date:e.date,title:e.title,source:e.location,email:e.category === "Outside service" ? r.supervisorEmail || "" : publishedEventEmail(e),
-    hours:r.hours,status:"Confirmed",tone:"good"
+  const history = rs.map(({r,e}) => ({
+    date:e.date,title:e.title,source:e.category === "Outside service" ? clubById(e.clubId)?.name : e.location,
+    email:publishedEventEmail(e) || r.supervisorEmail || "",hours:r.hours,status:"Confirmed",tone:"good"
   }));
-  const recent = history.slice(0,5), older = history.slice(recent.length);
+  const visible = ui.shifts.allHours ? history : history.slice(0,5);
   ui.csv = {name:`volunteer-hours-${u.name.toLowerCase().replace(/\s+/g,"-")}.csv`,build:() => hoursCSV(
     ["Date","Event","Cause","Location","Hours"],[
       ...rs.map(({r,e}) => [[e.date,e.title,e.category,e.location,r.hours],publishedEventEmail(e)]),
@@ -219,17 +216,19 @@ function vHours(u){
   return `<header class="head"><h1>My hours</h1>${rs.length ? hoursExport() : ""}</header>
   <section class="hours-overview" aria-labelledby="verified-hours-title">
     <div><h2 id="verified-hours-title">Verified service</h2><p class="hours-total"><strong class="num">${fmtH(total)}</strong> hours</p>
-      <p class="muted small">${rs.length ? `<strong>${fmtH(sum(attended.map(x => x.r.hours)))}</strong> from events and <strong>${fmtH(approvedOutsideHours(u.id))}</strong> from approved outside service` : "Hours appear after an organizer records your attendance or a club officer approves outside service."}</p></div>
+      ${rs.length ? "" : '<p class="muted small">Hours appear after an organizer records your attendance or a club officer approves outside service.</p>'}</div>
     <div class="hours-goal"><p>Personal goal <strong>${goal} hours</strong></p>
       ${progressMeter(total,goal,"Personal service hour goal","progressbar",`${fmtH(total)} of ${goal} hours`)}
       <a href="#profile" data-act="nav" data-v="profile">Edit personal goal</a>
     </div>
   </section>
   ${monthlyService(rs)}
-  ${rs.length ? `<section class="section" aria-labelledby="service-history-title"><h2 id="service-history-title">Service record</h2>
-    ${clubHoursIncluded ? `<p class="muted">Your total includes <strong>${fmtH(clubHoursIncluded)} hours</strong> listed separately in <a href="#clubs" data-act="nav" data-v="clubs">Clubs</a>.</p>` : ""}
-    ${recent.length ? serviceLedger(recent,"Recent verified service") : `<p class="empty">No individual records to show here yet.</p>`}
-    ${older.length ? `<details class="disclosure history-disclosure" id="hours-record"><summary>View <strong>${older.length}</strong> older ${older.length === 1 ? "record" : "records"}</summary>${serviceLedger(older,"Older verified service")}</details>` : ""}
+  ${history.length ? `<section class="section" aria-labelledby="service-history-title">
+    <h2 id="service-history-title">Service record</h2>
+    <div id="hours-record">${serviceLedger(visible,"Verified service record")}</div>
+    ${history.length > 5 ? `<button type="button" id="hours-expand" class="linkbtn" data-act="toggleHoursHistory"
+      aria-expanded="${!!ui.shifts.allHours}" aria-controls="hours-record">
+      ${ui.shifts.allHours ? "Show fewer entries" : `Show all ${history.length} entries`} ${icon("chevron")}</button>` : ""}
   </section>` : ""}`;
 }
 

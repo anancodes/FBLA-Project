@@ -395,7 +395,9 @@ body.open-agenda .report-recap{background:var(--surface-2);border-block:1px soli
 body.open-agenda .report-recap strong{font-family:var(--f-display);font-size:1.375rem}
 body.open-agenda .joincode{font-family:var(--f-body);font-weight:700;letter-spacing:.04em;background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--radius);padding:2px 8px}
 body.open-agenda .event-capacity-fields{border-radius:0;background:var(--surface-2);border-block:1px solid var(--line)}
-body.open-agenda .event-form-options{border-block-color:var(--line)}
+#hours-record{min-width:0}
+#hours-expand{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;justify-self:start}
+#hours-expand[aria-expanded=true] .icon{transform:rotate(180deg)}
 
 /* Use the same header band and row rhythm for every record table. */
 body.open-agenda .tablewrap{
@@ -909,7 +911,15 @@ body.open-agenda :is(.modal,.pv-page) a[href^="mailto:"]{overflow-wrap:anywhere}
 .club-types label{display:flex;align-items:flex-start;gap:var(--s3);padding-block:var(--s2);cursor:pointer}
 .club-types input[type=radio]{flex:none;inline-size:1.2rem;block-size:1.2rem;margin:.15em 0 0;accent-color:var(--accent)}
 .club-types small{display:block;color:var(--muted);margin-top:var(--s1);line-height:1.45}
+.club-extra{border:0;margin:0;padding:0;min-width:0}
 .club-extra[hidden]{display:none}
+.club-goal-toggle{min-height:44px;font-weight:600;cursor:pointer}
+.club-goal-toggle input{flex:none}
+.club-setup .club-extra .grid2{margin:0}
+@media(max-width:480px){
+  .club-setup .club-extra .grid2{grid-template-columns:minmax(0,1fr)}
+  .club-setup .club-extra input[type=date]{min-width:0;width:100%}
+}
 .admin-club:not(:has(.club-code))>.row{grid-column:2/-1;justify-content:flex-end}
 .hours-export .toggle-inline{min-height:44px;cursor:pointer}
 body.open-agenda .share-block{grid-template-columns:minmax(0,1fr);justify-items:center;gap:var(--s3)}
@@ -1195,7 +1205,7 @@ body.open-agenda .help-tour :focus-visible{outline-color:var(--rail-ink)}
 }
 
 /* Event creation uses the workspace type and rules inside a focused dialog. */
-body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
+body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;padding-block-end:0;
   max-block-size:calc(100dvh - max(24px,env(safe-area-inset-top,0px)) - 24px);overflow-y:auto;scroll-padding-block-end:6rem}
 .event-form-header{padding-block-end:var(--s3);border-block-end:2px solid var(--ink)}
 .event-form-header h2{margin:0}
@@ -1205,9 +1215,14 @@ body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
 .event-wizard [hidden],.event-address [hidden]{display:none!important}
 .event-wizard h3{margin:0}
 .event-address .grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(5.5em,.6fr)}
-.address-suggestions{list-style:none;padding:0;margin:var(--s2) 0 0;border:1px solid var(--line-strong)}
+.event-address .field{min-width:0}
+.event-address #ef-manual{min-height:44px;justify-self:start}
+.event-address .field:has(#ef-address-status:not(:empty)) #ef-address-hint, #ef-address-status:empty{display:none}
+#ef-address-status{overflow-wrap:anywhere;color:var(--ink)}
+.address-suggestions{max-height:min(36dvh,18rem);overflow-y:auto;overscroll-behavior:contain;list-style:none;padding:0;margin:var(--s2) 0 0;border:1px solid var(--line-strong)}
 .address-suggestions li+li{border-block-start:1px solid var(--line)}
 .address-suggestion{display:grid;gap:2px;width:100%;min-height:44px;padding:var(--s3);font:inherit;color:var(--ink);text-align:start;background:var(--surface);border:0;cursor:pointer}
+.address-suggestion strong,.address-suggestion span{overflow-wrap:anywhere}
 .address-suggestion span{color:var(--muted);font-size:var(--t-small)}
 .address-suggestion:hover{background:var(--accent-soft)}
 .address-suggestion:focus-visible{outline-offset:-3px}
@@ -1216,7 +1231,25 @@ body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
 .event-review p{margin:0}
 .event-review + p{margin-top:var(--s3)}
 .event-wizard .event-form-actions{position:sticky;bottom:0;background:var(--surface);border-block-start:1px solid var(--line);padding-block:var(--s3);flex-wrap:wrap}
-@media(max-width:480px){.event-address .grid3{grid-template-columns:minmax(0,1fr) minmax(5.5em,.65fr)}.event-address .grid3 > :first-child{grid-column:1/-1}}
+body.open-agenda .event-form-actions .btn{min-block-size:44px}
+.event-wizard .event-form-actions button:first-child{margin-inline-end:auto}
+@media(max-width:560px){
+  .event-address .grid3{grid-template-columns:minmax(0,1fr) 5.5em}
+  .event-address .grid3 > :first-child{grid-column:1/-1}
+}
+@media(max-width:480px){
+  body.open-agenda .event-capacity-fields{grid-template-columns:minmax(0,1fr)}
+  body.open-agenda .modal:has(.event-wizard){scroll-padding-block-end:8rem}
+  .event-wizard:not([data-step="1"]) .event-form-actions .btn:not(.secondary){flex-basis:100%}
+  .event-wizard .event-form-actions .btn{padding-inline:var(--s3)}
+}
+@media(max-width:410px){
+  .event-address .grid3{grid-template-columns:minmax(0,1fr)}
+  .event-address #ef-zip{max-inline-size:9rem}
+}
+@media(max-height:480px){
+  .event-wizard .event-form-actions{position:static}
+}
 
 body.open-agenda .auth-entry .verification-code-card{max-width:32rem;border:1px solid var(--line-strong);border-block-start:2px solid var(--ink);padding:clamp(var(--s4),5vw,var(--s6));background:var(--surface)}
 .verification-code-card #verification-code{font-variant-numeric:tabular-nums;letter-spacing:.22em}

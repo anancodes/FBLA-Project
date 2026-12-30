@@ -23,7 +23,7 @@ async function consume(db,{ip,uid,action,data,secret,now=Date.now()}){
   if (!ip || !secret) throw new Error("Request identity unavailable");
   const digest = key => createHmac("sha256",secret).update(key).digest("hex");
   const guest = !uid && action === "register";
-  const rules = [["ip",ip,180,guest ? 12 : action === "ready" ? 25 : 120]];
+  const rules = [["ip",ip,180,guest ? 12 : action === "demoAddress" ? 8 : action === "ready" ? 25 : 120]];
   if (uid) rules.push(["user",uid,90,perAccount[action] || 45]);
   if (data.code && ["register","eventPreview"].includes(action)){
     rules.push(["link",data.code,150,100]);

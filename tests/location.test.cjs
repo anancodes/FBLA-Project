@@ -36,6 +36,10 @@ test("US address suggestions require a complete address and bind the point to it
   const rows=parseSuggestions({features:[{properties,geometry},{properties:{...properties,countrycode:"CA"},geometry},
     {properties:{...properties,housenumber:""},geometry},{properties,geometry}]});
   assert.equal(rows.length,1);
+  const noise=Array.from({length:6},(_,i)=>({properties:{...properties,street:"Lane "+i},geometry}));
+  const filtered=parseSuggestions({features:[...noise,{properties:{...properties,housenumber:"1201"},geometry},{properties,geometry}]},"1200 Main St");
+  assert.equal(filtered.length,5);
+  assert.deepEqual(filtered[0],rows[0]);
   const {address,point}=rows[0];
   assert.deepEqual(address,{street:"1200 Main Street",city:"Boston",state:"MA",zip:"02108"});
   const secret="synthetic-test-key", proof=receipt(secret,"owner",rows[0],100);
@@ -43,4 +47,42 @@ test("US address suggestions require a complete address and bind the point to it
   assert.equal(verifiedPoint(secret,"owner",{...address,zip:"02109"},proof,101),null);
   assert.equal(verifiedPoint(secret,"other",address,proof,101),null);
   assert.equal(verifiedPoint(secret,"owner",address,proof,86400100),null);
+});
+
+test('only complete unambiguous streets auto-fill, with ZIP and state disambiguation',()=>{
+  const A=require('../volunteerhub-web/vh-web/js/event-address');
+  const katy={address:{street:"20700 Kingsland Boulevard",city:"Katy",state:"TX",zip:"77450"}};
+  const other={address:{...katy.address,city:"Houston",zip:"77003"}};
+  assert.equal(A.exact("20700 Kingsland Blvd.",[katy]),katy);
+  assert.equal(A.exact("20700 Kingsland",[katy]),null);
+  assert.equal(A.exact("20700 Kingsland Blvd",[katy,other]),null);
+  assert.equal(A.exact("20700 Kingsland Blvd, Katy, TX 77450",[katy,other]),katy);
+  assert.equal(A.exact("20700 Kingsland Blvd 77003",[katy,other]),other);
+  assert.equal(A.exact("20700 Kingsland Blvd, Boston, MA",[katy]),null);
+  assert.deepEqual(A.pasted("110 Main St, Boston, MA 02108"),{street:"110 Main St",city:"Boston",state:"MA",zip:"02108"});
+  assert.equal(A.pasted("Main St, Boston, MA 02108"),null);
+});
+
+test('demo map results are public coordinates only, independently capped and never signed',async()=>{
+  const {addressSuggestions,verifiedPoint}=require('../functions/address-lookup');
+  const counts=new Map();
+  const db={doc:key=>key,runTransaction:fn=>fn({
+    get:async key=>({get:field=>counts.get(key)?.[field]}),
+    set:(key,data)=>counts.set(key,data)
+  })};
+  const data={db,query:"20700 Kingsland Blvd",day:()=>"2027-01-01",check:(ok,msg)=>assert.ok(ok,msg),actor:null,
+    fetcher:async url=>{
+      assert.equal(url.hostname,"photon.komoot.io");
+      assert.equal(url.searchParams.get("q"),"20700 Kingsland Blvd");
+      return {ok:true,json:async()=>({features:[{properties:{countrycode:"us",housenumber:"20700",street:"Kingsland Boulevard",
+        city:"Katy",state:"Texas",postcode:"77450"},geometry:{type:"Point",coordinates:[-95.7,29.7]}}]})};
+    }};
+  const [demo]=await addressSuggestions(data);
+  assert.deepEqual(Object.keys(demo).sort(),["address","point"]);
+  assert.equal(counts.get("dailyUsage/demoAddresses").count,1);
+  assert.equal(counts.has("dailyUsage/addressSuggestions"),false);
+  const [signed]=await addressSuggestions({...data,actor:{id:"test-user"},secret:"test-secret"});
+  assert.deepEqual(verifiedPoint("test-secret","test-user",demo.address,signed.proof),demo.point);
+  counts.set("dailyUsage/demoAddresses",{day:data.day(),count:30});
+  await assert.rejects(addressSuggestions({...data,query:"123 Something Else"}),/beta limit/);
 });

@@ -25,6 +25,7 @@ const event = {id,title:line(3,80),category:z.enum(["Food Pantry","Tutoring","En
   clubId:id.nullable(),skills,desc:body(0,2000),bring:line(0,120).optional(),wear:line(0,120).optional(),minAge:z.int().min(0).max(21).nullish()};
 const code = z.string().regex(/^[0-9a-f]{48}$/);
 const comments = body(0,500).optional();
+const addressQuery = line(5,180).regex(/^\d[\w/-]*\s+\S/);
 const requestId = z.uuid();
 const cursor = line(1,250).regex(/^[\w-]+$/).optional();
 const page = {limit:z.int().min(1).max(50).default(25),cursor};
@@ -33,7 +34,8 @@ const report = z.enum(["Asks for money, bank details, or ID numbers","Doesn't se
 const schemas = {
   verificationStatus:object({}),sendVerificationCode:object({}),verifyEmailCode:object({code:z.string().regex(/^\d{6}$/)}),
   ready:object({}),createProfile:object({...person,ageConfirmed:z.literal(true)}),saveProfile:object({...person,skills:person.skills.optional(),availability:person.availability.optional(),emergency:person.emergency.optional(),contactEmail:address.or(z.literal("")).optional(),hourGoal:z.int().min(1).max(10000).optional()}),finishTour:object({}),upgradeGuest:object({}),
-  lookupEventAddress:object({query:line(8,120).regex(/^\d/),clubId:id.nullable()}),
+  lookupEventAddress:object({query:addressQuery,clubId:id.nullable()}),
+  demoAddress:object({query:addressQuery}),
   requestOrganizer:object({}),reviewOrganizer:object({userId:uid,approve:z.boolean()}),deleteCheck:object({}),deleteProfile:object({confirm:z.literal(true)}),
   saveSettings:object({name:line(2,60),zip,about:body(0,160),contact:address.optional()}),
   createClub:object({id,...club,req:term.optional()}),archiveClub:object({clubId:id,archived:z.boolean()}),

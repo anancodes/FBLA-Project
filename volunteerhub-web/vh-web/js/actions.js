@@ -263,12 +263,15 @@ function readEventDraft(form){
   const repeat = Number(fd.get("repeat") || 0), clubId = old ? old.clubId ?? null : fd.get("club") ? asId(fd.get("club")) : null;
   const n = Number(d.slots), signed = old ? (old.registeredCount ?? activeRegs(old.id).length) : 0, age = d.minAge === "" ? null : Number(d.minAge);
   const address = Object.fromEntries(["street","city","state","zip"].map(key=>[key,String(fd.get(key) || "").trim()]));
+  const selection=form.addressSelection;
+  if(selection?.input===form.elements.street.value) address.street=selection.address.street;
   const legacy = old && !old.address && Object.values(address).every(value=>!value);
   if(legacy) Object.assign(d,{location:old.location,zip:old.zip || ""});
   else if(EventAddress.valid(address)){
     Object.assign(d,{address,location:EventAddress.display(address),zip:address.zip});
-    const selection=form.addressSelection;
-    if(selection?.proof && EventAddress.same(selection.address,address)) d.addressProof=selection.proof;
+    if(DB.live && selection?.proof && EventAddress.same(selection.address,address)) d.addressProof=selection.proof;
+    if(!DB.live) d.addressPoint=EventAddress.same(selection?.address,address) ? selection.point || null :
+      EventAddress.same(old?.address,address) ? old.addressPoint || null : null;
   }
   const errs = {
     title: V.text(d.title, "the event name", 3, 80),
@@ -292,6 +295,11 @@ function readEventDraft(form){
 }
 
 function revealEventErrors(form,errs){
+  if ((errs.city || errs.state || errs.zip) && form.addressMatches?.length){
+    form.querySelector("#ef-address-results button")?.focus();
+    return true;
+  }
+  if (errs.city || errs.state || errs.zip) showLocality(form);
   const first=Object.keys(errs).find(key=>errs[key]);
   if(first){
     const field=form.querySelector("#e-"+first);
@@ -308,6 +316,7 @@ function revealEventErrors(form,errs){
 
 function saveEventForm(form, confirmButton){
   if(form.dataset.step && form.dataset.step!=="3") return moveEventEditor(form,1);
+  if(!form.dataset.step && !confirmButton && waitForEventAddress(form,()=>saveEventForm(form))) return;
   const {id,old,d,repeat,clubId,n,age,errs}=readEventDraft(form);
   if (id && !canEditEvent(old)) return confirmationError(confirmButton, "This event can no longer be edited.");
   if(revealEventErrors(form,errs)){
@@ -592,6 +601,14 @@ const handlers = {
   deleteAccountReview: () => deleteMyAccount(),
   deleteAccountFinal: () => openAccountDeletionFinal(),
   reviewHourReminders: (_,id,ev) => reviewHourReminders(asId(id),ev.target.closest("button")),
+  toggleHoursHistory: () => {
+    ui.shifts.allHours = !ui.shifts.allHours;
+    render();
+    if (ui.shifts.allHours) {
+      const first = $("#hours-record tbody tr:nth-child(6) th");
+      if (first) { first.tabIndex = -1; first.focus(); }
+    }
+  },
   clearOpportunityFilters: () => {
     ui.find.q = "";
     if (ui.view === "find") Object.assign(ui.find,{location:"",radius:"25"});
@@ -607,6 +624,7 @@ const handlers = {
     v = canonicalWorkspaceView(v);
     if (v !== ui.view){
       ui.clubDraft = null;
+      ui.shifts.allHours = false;
       ui.find.mode = "list";
       if ([ui.view,v].includes("club-opportunities")) ui.find.q = "";
       ui.find.radius = "25";
@@ -689,6 +707,7 @@ const handlers = {
 
   // Events and check-in
   eventStep: (direction,_,event) => moveEventEditor(event.target.closest("form"),Number(direction)),
+  manualEventAddress: (_,__,event) => manualEventAddress(event.target.closest("form")),
   chooseEventAddress: (index,_,event) => chooseEventAddress(event.target.closest("form"),Number(index)),
   newEvent: () => {
     const user = currentUser();

@@ -182,6 +182,15 @@ function confirmHourWithdrawal(id,opener){
   });
 }
 
+function captureClubStep(form){
+  const draft = ui.clubDraft;
+  Object.assign(draft,Object.fromEntries(new FormData(form)));
+  const toggle = form.elements.goalEnabled;
+  if (toggle) draft.goalEnabled = toggle.checked;
+  if (isOpenClub(draft)) draft.goalEnabled = false;
+  return draft;
+}
+
 function saveClub(form, trigger, draftId){
   const d = Object.fromEntries(new FormData(form).entries()), id = form.dataset.id ? asId(form.dataset.id) : null, old = id ? clubById(id) : null;
   const u = currentUser(), isNew = !id, goalOnly = form.id === "clubGoalForm";
@@ -192,14 +201,15 @@ function saveClub(form, trigger, draftId){
   if (isNew){
     const draft = ui.clubDraft;
     if (!draft) return;
-    Object.assign(draft,d);
+    captureClubStep(form);
     if (draft.step === 1) return clubSetupStep(2);
     Object.assign(d,draft);
   }
   if (old) d.visibility = old.visibility || "private";
   const open = isOpenClub(d);
   if (open && goalOnly) return;
-  const hours = open || !d.reqHours ? 0 : Number(d.reqHours);
+  const goalRequested = isNew && !open && d.goalEnabled;
+  const hours = open || (isNew && !goalRequested) || !d.reqHours ? 0 : Number(d.reqHours);
   if (goalOnly){
     if (!old || old.archived || !isClubManager(id,u)) return confirmationError(trigger,"You can set goals for active clubs you manage.");
     Object.assign(d,{name:old.name,about:old.about || "",contact:old.contact || "",short:old.short,visibility:old.visibility || "private"});
@@ -218,10 +228,11 @@ function saveClub(form, trigger, draftId){
     short: !/^[A-Z0-9]{2,6}$/.test(short) ? "Use 2–6 letters or numbers, like HOSA." : "",
     contact:d.contact || isNew || old.contact ? V.email(d.contact.trim()) : "",
     about:V.text(d.about.trim(), "the club description", isNew || (d.about.trim() && old.about !== d.about.trim()) ? 20 : 0, 1000, true),
-    reqHours: !(hours === 0 || (hours >= 0.25 && hours <= 500)) ? "Enter 0 to 500 hours." : "",
-    label: hours ? V.text(d.label.trim(), "the term name", 2, 30) : "",
-    start: hours && !d.start ? "Choose when the term starts." : "",
-    end: hours && (!d.end || d.end <= d.start) ? "The term must end after it starts." : "",
+    reqHours: (!goalRequested && hours === 0) || (Number.isInteger(hours * 4) && hours >= 0.25 && hours <= 500) ?
+      "" : "Enter 0.25 to 500 hours in quarter-hour increments.",
+    label: hours || goalRequested ? V.text(d.label.trim(), "the term name", 2, 30) : "",
+    start: (hours || goalRequested) && !d.start ? "Choose when the term starts." : "",
+    end: (hours || goalRequested) && (!d.end || d.end <= d.start) ? "The term must end after it starts." : "",
     alertGap:hours && customGap && !(threshold >= 0.25 && threshold <= hours && Number.isInteger(threshold * 4)) ? "Use quarter hours between 0.25 and the term goal." : "",
   };
   if (!showErrors(form, errs)) return false;
@@ -285,7 +296,7 @@ function clubSetupStep(step){
 function cancelClubSetup(){
   const form = $("#clubForm");
   if (!form || !ui.clubDraft || actionBlocked(form.querySelector('[type="submit"]'))) return;
-  const draft = Object.assign(ui.clubDraft,Object.fromEntries(new FormData(form)));
+  const draft = captureClubStep(form);
   if (![draft.name,draft.short,draft.about,draft.contact].some(value => value.trim())) return closeModal();
   openModal(`<section class="stack club-setup" id="discard-club">
     <h2>Discard club details?</h2>
@@ -299,7 +310,7 @@ function cancelClubSetup(){
 function backClubSetup(){
   const form = $("#clubForm");
   if (!form || !ui.clubDraft) return;
-  Object.assign(ui.clubDraft,Object.fromEntries(new FormData(form)));
+  captureClubStep(form);
   clubSetupStep(ui.clubDraft.step - 1);
 }
 

@@ -11,6 +11,36 @@ const EventAddress = (() => {
     Object.hasOwn(states,a.state) && typeof a.zip === "string" && /^\d{5}$/.test(a.zip);
   const same = (a,b) => a && b && ["street","city","state","zip"].every(key=>a[key]===b[key]);
   const display = (a) => `${a.street}, ${a.city}, ${a.state} ${a.zip}`;
-  return {states,streetNumber,valid,same,display};
+  // Expand common US abbreviations only for comparison. Preserve the actual street for display.
+  const words = {st:"street",rd:"road",ln:"lane",ct:"court",cir:"circle",blvd:"boulevard",
+    way:"way",ave:"avenue",av:"avenue",dr:"drive",pl:"place",hwy:"highway",pkwy:"parkway",
+    ter:"terrace",trl:"trail",sq:"square",n:"north",s:"south",e:"east",w:"west",
+    ne:"northeast",nw:"northwest",se:"southeast",sw:"southwest"};
+  const normalize = text => text.toLowerCase().replace(/[.,]/g," ").trim().split(/\s+/)
+    .map(word=>Object.hasOwn(words,word)?words[word]:word).join(" ");
+
+  // Never resolve a partial street or silently choose between two towns with the same street.
+  function exact(query,items){
+    const q = normalize(query);
+    const matches = items.filter(({address:a})=>{
+      const street = normalize(a.street);
+      if (q===street) return true;
+      if (!q.startsWith(street+" ")) return false;
+      const rest=q.slice(street.length+1);
+      return [a.zip,a.city,a.state,states[a.state],a.city+" "+a.state,a.city+" "+states[a.state]]
+        .some(part=>rest===normalize(part) || rest===normalize(part+" "+a.zip));
+    });
+    return matches.length===1 ? matches[0] : null;
+  }
+
+  // Full addresses pasted from a map can still be used without a network connection.
+  function pasted(text){
+    const parts = text.trim().replace(/,?\s+(United States|USA)$/i,"")
+      .match(/^(.+?),\s*([^,]+?)\s*,?\s+([A-Za-z]{2})\s+(\d{5})(?:-\d{4})?$/);
+    if (!parts) return null;
+    const a={street:parts[1].trim(),city:parts[2].trim(),state:parts[3].toUpperCase(),zip:parts[4]};
+    return valid(a) ? a : null;
+  }
+  return {states,streetNumber,valid,same,display,normalize,exact,pasted};
 })();
 if (typeof module !== "undefined") module.exports = EventAddress;

@@ -242,6 +242,7 @@ async function openClubSignUp(t,page){
   await page.locator("#ef-title").fill("Garden planting");
   await page.locator("#ef-desc").fill("Help prepare the vegetable beds and plant seeds.");
   await page.getByRole("button",{name:"Continue to location"}).click();
+  await page.locator("#ef-manual").click();
   await page.locator("#ef-loc").fill("1200 Main Street");
   await page.locator("#ef-city").fill("Boston");
   await page.locator("#ef-state").selectOption("MA");

@@ -598,6 +598,10 @@ function workspace(db,{secret}={}){
     transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash};
   const {discussionActions} = require("./workspace-discussions");
   const operations = {...require("./email-verification").emailVerification({db,secret,check:requireValue}),ready:async () => ({version:1}),createClub,archiveClub,creditClubHours,reviewHours,approveHourBatch,createLink,addOfficer,revokeLink,eventPreview,register,cancel,walkIn,positions,myEvents,deleteEvent,
+    // Demo lookups expose only public map results. They cannot mint a location proof.
+    async demoAddress({query}){
+      return {items:await require("./address-lookup").addressSuggestions({db,actor:null,query,day,check:requireValue})};
+    },
     async lookupEventAddress({query,clubId},actor){
       fullAccount(actor);
       requireValue(orgManager(actor) || clubId && await isManager(await value(doc("clubs",clubId)),actor),
@@ -616,8 +620,9 @@ function workspace(db,{secret}={}){
         const field=parsed.error.issues[0]?.path?.filter(p=>/^[a-zA-Z]+$/.test(p)).join(" ");
         requireValue(false,field?"Check the "+field+" field and try again.":"Check the fields and try again.");
       }
-      const actor = ["eventPreview","ready"].includes(action) ? null : await actorFor(req,action);
-      if (!["eventPreview","ready","register"].includes(action)) authenticated(actor);
+      const publicRead = ["eventPreview","ready","demoAddress"].includes(action);
+      const actor = publicRead ? null : await actorFor(req,action);
+      if (!publicRead && action !== "register") authenticated(actor);
       await consume(db,{ip:req.ip,uid:actor?.id,action,data:parsed.data,secret});
       res.json(await operations[action](parsed.data,actor));
     } catch (err){

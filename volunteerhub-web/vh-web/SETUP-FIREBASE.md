@@ -45,7 +45,9 @@ The equivalent console workflow publishes `volunteerhub-web/vh-web/firestore.rul
 
 ## Event addresses
 
-Every new event requires a US street address, city, state, and ZIP code. The optional suggestion search sends only the typed address query to the Photon public beta service. It is limited to authorized event organizers, debounced in the browser, cached briefly, and capped at 60 uncached searches per day across the project. The provider can throttle or be unavailable. Manual entry always remains available. When an organizer chooses a suggestion, the server saves its coordinates for public distance sorting. Manually entered addresses use the event ZIP center when no street-level point is available. Existing events retain their saved location until an organizer updates it. [Photon usage](https://github.com/komoot/photon#demo-server) · [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)
+Every new event requires a US street address, city, state, and ZIP code. On the hosted site and in the hosted demo, typing a numbered street starts a search after a half-second pause. Only the address query goes to Photon. The organizer’s saved ZIP helps order suggestions locally. A unique street match fills the city, state and ZIP. Ambiguous results require a selection. Manual entry is available before and during lookup and if the provider is unavailable. The offline demo uses sample venues and can also parse pasted addresses.
+
+Both endpoints require App Check in production. Live organizers can make 12 requests per minute per account, with 60 uncached lookups per day for the project. The hosted demo has its own allowance of 8 requests per minute per IP and 30 uncached lookups per day. The demo cannot sign a location for a live event. Server instances cache map results for one hour. A signed match ties street coordinates to the organizer and the selected address. Manually entered addresses use the ZIP center for distance sorting. [Photon usage](https://github.com/komoot/photon#demo-server) · [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)
 
 ## Email verification codes
 

@@ -193,11 +193,12 @@ test('compact cancellation can be dismissed without changing a volunteer’s sig
 test('hours displays recent service, older records, and a direct CSV for all service',async t => {
   const p = await helper.page(t); await helper.signIn(p); await p.locator('.rail [data-v="shifts"]').click(); await p.locator('.subtabs [data-v="hours"]').click();
   const visible = await p.evaluate(() => {
-    const uid = currentUser().id, clubs = new Set(clubsOf(uid).map(club => club.id));
-    return state.regs.filter(reg => reg.userId === uid && reg.status === 'attended' && !clubs.has(eventById(reg.eventId)?.clubId)).length;
+    const uid = currentUser().id;
+    return state.regs.filter(reg => reg.userId === uid && reg.status === 'attended' && eventById(reg.eventId)).length + outsideRows(uid).length;
   });
   assert.equal(await p.locator('.service-table tbody tr:visible').count(),Math.min(5,visible));
-  assert.equal(await p.locator('#hours-record[open]').count(),0);
+  assert.equal(await p.locator('#hours-expand').getAttribute("aria-expanded"),"false");
+  assert.doesNotMatch(await p.locator("main").textContent(),/from approved outside service|listed separately/);
   assert.equal(await p.locator('[data-act="cert"],[data-act="print"],[data-act="csv"]').count(),0);
   const exportButton=p.getByRole('button',{name:'Download CSV'});
   assert.equal(await exportButton.isVisible(),true);
@@ -206,8 +207,13 @@ test('hours displays recent service, older records, and a direct CSV for all ser
   const expected = await p.evaluate(() => state.regs.filter(r => r.userId === currentUser().id && r.status === 'attended').length + outsideRows(currentUser().id).length);
   assert.equal(csv.split('\n').length,expected+2);
   assert.match(csv,/outside service/); assert.match(csv,/Total/);
-  if (visible > 5) await p.locator('#hours-record > summary').click();
+  if (visible > 5) await p.locator('#hours-expand').click();
+  assert.equal(await p.locator('.service-table table').count(),1);
+  assert.equal(await p.locator('.service-table thead').count(),1);
+  assert.equal(await p.evaluate(()=>sum([...document.querySelectorAll('.service-table td.num')].map(td=>Number(td.textContent)))),await p.evaluate(()=>userStats(currentUser().id).hours));
   assert.equal(await p.locator('.service-table tbody tr:visible').count(),visible);
+  await p.locator('#hours-expand').click();
+  assert.equal(await p.locator('.service-table tbody tr').count(),5);
   assert.equal(await p.evaluate(() => fmtH(1.25)),'1.25');
 });
 
@@ -528,7 +534,7 @@ test('club event creation retains protected membership and modal keyboard focus'
   await p.locator('#ef-title').fill('Community reading afternoon');
   await p.locator('#ef-desc').fill('Help children select books and practice reading.');
   await p.getByRole('button',{name:'Continue to location'}).click();
-  await p.locator('#ef-loc').fill('1420 Mill Street');
+  await p.locator('#ef-loc').fill('1420 Mill');
   const suggestion=p.getByRole('button',{name:/1420 Mill Street.*20001/});
   await suggestion.waitFor();
   await p.locator('#ef-loc').press('ArrowDown');

@@ -74,7 +74,7 @@ const ui = {
   requestedRoute:null, fromHistory:false,
   demo:false,        // true while the sample workspace is open (no Firebase reads or writes)
   find:{q:"", location:null, radius:"25"},
-  shifts:{mode:"list"},
+  shifts:{mode:"list", allHours:false},
   disclosures:new Set(), club:undefined,
   ev:{tab:"upcoming", q:""}, cal:TODAY.slice(0, 7),
   ciEvent:null, vq:"",

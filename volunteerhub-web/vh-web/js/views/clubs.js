@@ -266,8 +266,10 @@ function manageClubsView(u){
 
 function clubForm(c, goalOnly = false){
   const isNew = !c; c = c || {name:"", short:"", about:"", req:{hours:0, label:"", start:TODAY, end:addDays(120)}};
-  const r = c.req || {hours:"", label:"", start:"", end:""};
   if (isNew) c = ui.clubDraft;
+  const r = isNew ? {hours:c.reqHours || "",label:c.label || "",start:c.start || "",end:c.end || ""} :
+    c.req || {hours:"",label:"",start:"",end:""};
+  const offerGoal = isNew && c.step === 2 && !isOpenClub(c);
   const step = isNew ? c.step : 0;
   const stages = ["Type","Details","Review"];
   const title = isNew ? `<header class="club-setup-head">
@@ -297,18 +299,27 @@ function clubForm(c, goalOnly = false){
       <div><dt>Type</dt><dd>${isOpenClub(c) ? "Open" : "Private"}</dd></div>
       <div><dt>Public contact</dt><dd>${esc(c.contact)}</dd></div>
       <div><dt>Description</dt><dd>${esc(c.about)}</dd></div>
+      ${c.req ? `<div><dt>Member goal</dt><dd><strong>${fmtH(c.req.hours)} hours</strong> per member · ${esc(c.req.label)}
+        <br>${fmtDate(c.req.start)} to ${fmtDate(c.req.end)}</dd></div>` : ""}
     </dl><p class="muted">You’ll be the club owner. ${isOpenClub(c) ? "You can publish your first event after creating the club." : "Your join code will appear in Admin after creation."}</p>` : ""}
-    ${goalOnly ? `<div class="stack club-extra">
-    <div class="grid3">
-      <div class="field"><label for="cl-hours">Hours required</label><input id="cl-hours" name="reqHours" type="number" min="0" max="500" value="${esc(r.hours)}"><span class="muted small">0 for no requirement.</span><span class="ferr" id="e-reqHours"></span></div>
-      <div class="field"><label for="cl-label">Term name</label><input id="cl-label" name="label" maxlength="30" value="${esc(r.label)}" placeholder="e.g. Fall 2026"><span class="ferr" id="e-label"></span></div>
-      <div class="field"><label for="cl-start">Term starts</label><input id="cl-start" name="start" type="date" value="${esc(r.start)}"><span class="ferr" id="e-start"></span></div>
-      <div class="field"><label for="cl-end">Term ends</label><input id="cl-end" name="end" type="date" value="${esc(r.end)}"><span class="ferr" id="e-end"></span></div>
+    ${offerGoal ? `<label class="check club-goal-toggle">
+      <input type="checkbox" id="cl-goal-toggle" name="goalEnabled" aria-controls="cl-goal-fields" ${c.goalEnabled ? "checked" : ""}>
+      Set an hour goal for each member
+    </label>` : ""}
+    ${goalOnly || offerGoal ? `<fieldset class="stack club-extra" id="cl-goal-fields" ${offerGoal && !c.goalEnabled ? "hidden disabled" : ""}>
+    <legend class="sr-only">Member hour goal</legend>
+    <div class="grid2">
+      <div class="field"><label for="cl-hours">Hours required</label><input id="cl-hours" name="reqHours" type="number" inputmode="decimal" step="0.25" min="${offerGoal ? "0.25" : "0"}" max="500" value="${esc(r.hours)}" aria-describedby="e-reqHours">
+      ${goalOnly ? '<span class="muted small">0 for no requirement.</span>' : ""}<span class="ferr" id="e-reqHours"></span></div>
+      <div class="field"><label for="cl-label">Term name</label><input id="cl-label" name="label" aria-describedby="e-label" maxlength="30" value="${esc(r.label)}" placeholder="e.g. Fall 2026"><span class="ferr" id="e-label"></span></div>
+      <div class="field"><label for="cl-start">Term starts</label><input id="cl-start" name="start" aria-describedby="e-start" type="date" value="${esc(r.start)}"><span class="ferr" id="e-start"></span></div>
+      <div class="field"><label for="cl-end">Term ends</label><input id="cl-end" name="end" aria-describedby="e-end" type="date" value="${esc(r.end)}"><span class="ferr" id="e-end"></span></div>
     </div>
-    <div class="field"><label for="cl-reminder-gap">Reminder shortfall (hours)</label>
+    ${goalOnly ? `<div class="field"><label for="cl-reminder-gap">Reminder shortfall (hours)</label>
       <input id="cl-reminder-gap" name="alertGap" type="number" min=".25" max="500" step=".25" value="${esc(r.alertGap ?? "")}" aria-describedby="reminder-gap-help e-alertGap">
       <small id="reminder-gap-help" class="muted">Leave blank for a two-hour shortfall, or the full goal if it is smaller.</small><span class="ferr" id="e-alertGap"></span></div>
-    <p class="muted small">Only hours earned during the term count toward this goal.</p></div>` : ""}
+    <p class="muted small">Only hours earned during the term count toward this goal.</p>` : ""}
+    </fieldset>` : ""}
     ${step === 3 ? progressRegion("create-club") : ""}
     <p class="formerr" id="club-setup-error" role="alert"></p>
     <div class="row club-setup-actions">

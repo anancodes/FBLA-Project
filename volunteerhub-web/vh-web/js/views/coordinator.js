@@ -133,7 +133,7 @@ function rosterPerson(record){
 }
 
 function rosterContent(e){
-  const title = `<div class="spread"><h2>Roster · ${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>`;
+  const title = `<div class="spread roster-title"><h2>Roster · ${esc(e.title)}</h2><button class="btn secondary sm" data-act="close">Close</button></div>`;
   const shift = `<div class="shift-when"><time datetime="${esc(e.date)}">${fmtDate(e.date, {weekday:"long", month:"long", day:"numeric"})}</time><span>${timeRange(e)}</span></div><p class="shift-place">${esc(e.location)}</p>`;
   const missing = rosterOutstanding(e.id);
   if (missing.length){
@@ -142,7 +142,8 @@ function rosterContent(e){
   }
   const more = Sync.pageControls(`rosters:${e.id}`);
   const roster = activeRegs(e.id).map(r => ({r, u:rosterPerson(r)})).sort((a,b) => a.u.name.localeCompare(b.u.name));
-  const locked = e.date > TODAY;
+  const locked = !checkInOpen(e);
+  const eligible = readyForCheckIn(e).length;
   const present = roster.filter(x => x.r.status === "attended").length, absent = roster.filter(x => x.r.status === "no-show").length;
   const wait = waitlistFor(e.id).map(r => ({r, u:rosterPerson(r)}));
   // Only site coordinators can choose from the full directory. Other open-club hosts use the event QR.
@@ -155,22 +156,29 @@ function rosterContent(e){
   <div class="stack">
     ${shift}
     ${progressRegion(`attendance:${e.id}`,{showAfterDelay:true})}
-    ${more ? `<div class="row"><p role="status">Showing ${roster.length+wait.length} records. Load the rest before exporting or checking everyone in.</p>${more}</div>` : `<p class="report-recap"><strong>${roster.length} of ${esc(e.slots)} signed up</strong><span><b>${present}</b> present</span><span><b>${absent}</b> missed</span><span><b>${roster.length - present - absent}</b> to check in</span></p>`}
-    ${locked ? `<p class="formerr" style="background:var(--warn-soft);color:var(--warn)">Check-in opens on the day of the event (${fmtDate(e.date)}). </p>` : ""}
+    ${more ? `<div class="row"><p role="status">Showing ${roster.length+wait.length} records. Load the rest before exporting or checking everyone in.</p>${more}</div>` : `<dl class="roster-counts">
+      <div><dt>Signed up</dt><dd>${roster.length} <span>of ${esc(e.slots)}</span></dd></div>
+      <div><dt>Present</dt><dd>${present}</dd></div>
+      <div><dt>No-show</dt><dd>${absent}</dd></div>
+      <div><dt>Unmarked</dt><dd>${roster.length-present-absent}</dd></div></dl>`}
   </div>
-  <div class="spread"><h3>Attendance</h3><div class="row">${!more && !locked && roster.some(x => x.r.status === "registered" && x.r.userId !== currentUser().id) ? `<button class="btn secondary sm" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Mark everyone else present</button>` : ""}${more ? "" : exportBar(e.id)}</div></div>
-  <div class="tablewrap"><table><thead><tr><th>Volunteer</th><th>Status</th><th class="num">Hours</th><th class="num">Actions</th></tr></thead><tbody>
-  ${roster.length ? roster.map(({r, u}) => `<tr><td><b>${esc(u.name)}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${emailLink(u.email)}</span>${u.phone ? `<span class="sub">${esc(u.phone)}</span>` : ""}${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
-    <td>${statusPill(r.status)}</td>
-    <td class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" id="attendance-hours-${esc(r.id)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
-    <td><div class="actions">${locked || r.userId === currentUser().id ? "" : r.status === "registered"
+  <div class="spread roster-tools"><h3>Attendance</h3>
+    ${locked ? `<p class="muted small">${clubById(e.clubId)?.archived ? "This club is archived." : `Check-in opens ${fmtDate(e.date)} (Central time).`}</p>`
+      : eligible ? `<button class="btn" data-act="allPresent" aria-haspopup="dialog" data-id="${esc(e.id)}">Check in all <span>${eligible}<span class="sr-only"> ${eligible === 1 ? "volunteer" : "volunteers"}</span></span></button>` : ""}
+  </div>
+  <div class="tablewrap roster-table"><table role="table" aria-label="Volunteer attendance"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Volunteer</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader" class="num">Hours</th><th scope="col" role="columnheader" class="num">Actions</th></tr></thead><tbody role="rowgroup">
+  ${roster.length ? roster.map(({r, u}) => `<tr role="row"><td role="cell"><b>${esc(u.name)}${r.userId === currentUser().id ? " (you)" : ""}</b>${isGuestRegistration(r) ? ' <span class="pill">Guest</span>' : ""}<span class="sub">${emailLink(u.email)}</span>${u.phone ? `<span class="sub">${esc(u.phone)}</span>` : ""}${u.emergency ? `<span class="sub">Emergency: ${esc(u.emergency)}</span>` : ""}${r.comments ? `<span class="sub">Comments: ${esc(r.comments)}</span>` : ""}</td>
+    <td role="cell">${statusPill(r.status)}</td>
+    <td role="cell" class="num">${r.status === "attended" ? `<input class="hours-in" type="number" step="0.25" min="0.25" max="12" value="${esc(r.hours)}" data-hours="${esc(r.id)}" aria-label="Hours for ${esc(u.name)}" id="attendance-hours-${esc(r.id)}" ${locked || r.userId === currentUser().id ? "disabled" : ""}>` : "—"}</td>
+    <td role="cell"><div class="actions">${locked ? "" : r.userId === currentUser().id ? (r.status === "registered" ? '<span class="small muted">Another manager must check you in.</span>' : "") : r.status === "registered"
       ? `<button class="btn sm" data-act="mark" data-v="attended" data-id="${esc(r.id)}">Check in</button><button class="btn danger sm" data-act="mark" data-v="no-show" data-id="${esc(r.id)}">No-show</button>`
-      : `<button class="btn secondary sm" data-act="mark" data-v="registered" data-id="${esc(r.id)}">Undo</button>`}${r.status === "registered" ? removalButton(r) : ""}</div></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Nobody has signed up yet.</td></tr>`}
+      : `<button class="btn secondary sm" data-act="mark" data-v="registered" data-id="${esc(r.id)}">Undo</button>`}${r.status === "registered" && r.userId !== currentUser().id ? removalButton(r) : ""}</div></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Nobody has signed up yet.</td></tr>`}
   </tbody></table></div>
   ${!more && wait.length ? `<section class="card"><h2>Waitlist (${wait.length})</h2><p class="muted small">If someone cancels, the first person in line gets the spot automatically. </p>
     ${wait.map(({r, u}, i) => `<div class="mini"><span class="datechip" style="padding:8px 0"><strong>${i + 1}</strong></span><div><h3>${esc(u.name)}</h3><p>${u.email ? emailLink(u.email) : esc(u.phone || "")}</p>${r.comments ? `<p class="muted small">${esc(r.comments)}</p>` : ""}</div>${removalButton(r)}</div>`).join("")}</section>` : ""}
   ${more || locked || !others.length ? "" : `<section class="card no-print"><h2>Add a walk-in</h2><p class="muted small">Someone showed up without signing up? Add them here and they'll be marked present.</p>
-    <form id="walkinForm" class="row" style="margin-top:12px" novalidate><select id="wi-user" name="user" aria-label="Volunteer to add as a walk-in" style="flex:1;min-width:min(200px,100%)"><option value="">Choose a volunteer…</option>${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join("")}</select><button class="btn" type="submit" aria-haspopup="dialog">Add walk-in</button></form></section>`}`;
+    <form id="walkinForm" class="row" style="margin-top:12px" novalidate><select id="wi-user" name="user" aria-label="Volunteer to add as a walk-in" style="flex:1;min-width:min(200px,100%)"><option value="">Choose a volunteer…</option>${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join("")}</select><button class="btn" type="submit" aria-haspopup="dialog">Add walk-in</button></form></section>`}
+  ${more || !roster.length ? "" : `<div class="roster-export">${exportBar(e.id)}</div>`}`;
 }
 
 function removalButton(record){

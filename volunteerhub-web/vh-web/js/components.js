@@ -50,7 +50,10 @@ function progressMeter(value, max, label, role = "meter", text = ""){
 function fillMeter(e){ return progressMeter(activeRegs(e.id).length,e.slots,`Spots filled for ${e.title}`); }
 function toast(msg, kind = ""){
   const t = document.createElement("div"); t.className = `toast ${kind}`; t.textContent = msg;
-  const box = $("#toast"); box.appendChild(t);
+  const box = $("#toast");
+  // Rapid check-ins should not stack several confirmations over the roster.
+  if (ui.ciEvent && !kind) box.querySelectorAll(".toast:not(.bad)").forEach(message => message.remove());
+  box.appendChild(t);
   while (box.children.length > 2) box.firstChild.remove();   // show at most 2 messages at once
   setTimeout(() => t.remove(), 3600);
 }
@@ -66,6 +69,12 @@ function replacementControl(element, root){
   if (root.contains(element)) return element;
   if (element.id){ const found = document.getElementById(element.id); if (found && root.contains(found)) return found; }
   if (!element.dataset.act) return null;
+  // A check-in replaces that row’s actions with Undo. Preserve keyboard position.
+  if (element.dataset.act === "mark"){
+    return [...root.querySelectorAll('[data-act="mark"]')].find(button =>
+      button.dataset.id === element.dataset.id && (button.dataset.v === element.dataset.v ||
+        button.dataset.v === "registered" || element.dataset.v === "registered")) || null;
+  }
   return [...root.querySelectorAll("[data-act]")].find(el => {
     if (["arm","confirm"].includes(element.dataset.act)) return ["arm","confirm"].includes(el.dataset.act) && el.dataset.v === element.dataset.v;
     return ["act","v","id"].every(k => el.dataset[k] === element.dataset[k]);
@@ -117,7 +126,7 @@ function shiftAgeRequirements(event){
 }
 
 let confirmation = null;
-function openConfirmation({title, event, subject, detail, content = "", label, key, dismiss = "Cancel", compact = false, opener = document.activeElement}, accept){
+function openConfirmation({title, event, subject, detail, content = "", label, key, dismiss = "Cancel", compact = false, danger = false, opener = document.activeElement}, accept){
   const dialog = $("#action-confirmation");
   if (dialog.open) return;
   confirmation = {accept, opener, pageOpener:opener?.closest("#modal") ? modalOpener : opener, userId:state.session.userId, view:ui.view};
@@ -128,14 +137,14 @@ function openConfirmation({title, event, subject, detail, content = "", label, k
       <strong>${esc(event.title)}</strong>
       <p><time datetime="${esc(event.date)}">${fmtDate(event.date, {weekday:"long", month:"long", day:"numeric", year:"numeric"})}</time><span>${timeRange(event)}</span></p>
       ${compact ? "" : `<p>${esc(event.location)}</p>`}
-    </div>` : subject ? `<div class="confirmation-event"><strong>${esc(subject)}</strong></div>` : ""}
+    </div>` : subject ? `<div id="confirmation-event" class="confirmation-event"><strong>${esc(subject)}</strong></div>` : ""}
     <p id="confirmation-effect">${esc(detail)}</p>
     ${content}
     <p id="confirmation-status" class="sr-only" role="status"></p>
     <p id="confirmation-error" class="formerr" role="alert"></p>
     <div class="confirmation-actions">
       <button class="btn secondary" type="button" data-act="dismissConfirmation" data-operation="${esc(key)}" autofocus>${esc(dismiss)}</button>
-      <button class="btn${compact ? " danger" : ""}" type="button" id="confirm-action" data-act="acceptConfirmation" data-operation="${esc(key)}">${esc(label)}</button>
+      <button class="btn${danger || compact ? " danger" : ""}" type="button" id="confirm-action" data-act="acceptConfirmation" data-operation="${esc(key)}">${esc(label)}</button>
     </div>`;
   dialog.showModal();
 }

@@ -191,3 +191,112 @@ test("failed lookup supports retry, pasted addresses and editing a new street af
   assert.deepEqual(edited.address,event.address);
   assert.equal(await p.locator("body").evaluate(el=>el.scrollWidth<=innerWidth),true);
 });
+
+test("Maya demonstrates both club roles and live join codes never leave the demo",async t=>{
+  const p=await hostedPage(t,"#demo");
+  await p.waitForSelector(".pv-sidebar");
+  p.setDefaultTimeout(7500);
+  await p.evaluate(()=>handlers.nav("manage"));
+  const hosa=p.locator(".admin-club").filter({hasText:"HOSA"});
+  const nhs=p.locator(".admin-club").filter({hasText:"National Honor Society"});
+  assert.match(await hosa.textContent(),/Private club · Officer/);
+  assert.match(await nhs.textContent(),/Private club · Owner/);
+  assert.equal(await hosa.locator("[data-act=archiveClub]").count(),0);
+  assert.equal(await nhs.locator("[data-act=archiveClub]").count(),1);
+  assert.deepEqual(await p.evaluate(()=>state.clubs.map(c=>clubMembers(c.id).filter(m=>m.role==="owner").map(m=>m.userId))),[[1],[2]]);
+  await p.evaluate(()=>{
+    confirmArchiveClub(1);
+    window.joinRequests=0;
+    const call=Cloud.workspace.bind(Cloud);
+    Cloud.workspace=(action,...args)=>{ if(action==="joinClub") window.joinRequests++; return call(action,...args); };
+    handlers.nav("clubs");
+  });
+  assert.equal(await p.locator("#action-confirmation[open]").count(),0);
+  await p.locator("#join-another-club summary").click();
+  await p.fill("#jc-code","ABC-123456789ABC");
+  await p.locator("#joinForm button").click();
+  assert.match(await p.locator("#e-code").textContent(),/Only demo codes/);
+  assert.deepEqual(await p.evaluate(()=>[joinRequests,membershipsOf(2).length]),[0,2]);
+});
+
+test("phone roster supports day-of check-in, undo, no-show, bulk review and persistent attendance",async t=>{
+  const p=await hostedPage(t,"#demo");
+  await p.waitForSelector(".pv-sidebar");
+  await p.setViewportSize({width:360,height:770});
+  const today=await p.evaluate(()=>{
+    handlers.nav("events");
+    const future=state.events.find(e=>e.clubId===2 && e.date>TODAY);
+    handlers.goCheckin(null,future.id);
+    return state.events.find(e=>e.clubId===2 && e.date===TODAY).id;
+  });
+  assert.equal(await p.locator("[data-act=allPresent],[data-act=mark],#walkinForm").count(),0);
+  assert.match(await p.locator(".roster-tools").textContent(),/Check-in opens/);
+  await p.keyboard.press("Escape");
+  if(!await p.locator('[data-act=goCheckin][data-id="'+today+'"]').count()) await p.locator("[data-act=evtab][data-v=past]").click();
+  await p.locator('[data-act=goCheckin][data-id="'+today+'"]').click();
+  const marks=key=>p.locator('[data-act=mark][data-v="'+key+'"]');
+  await marks("attended").first().click();
+  await marks("registered").first().click();
+  await marks("no-show").first().click();
+  await marks("attended").first().click();
+  assert.equal(await marks("attended").count(),1);
+  const bulk=p.getByRole("button",{name:"Check in all"});
+  await bulk.click();
+  await p.getByRole("heading",{name:"Check in 1 volunteer?"}).waitFor();
+  await p.keyboard.press("Escape");
+  assert.equal(await marks("attended").count(),1);
+  await bulk.click();
+  await p.locator("#confirm-action").click();
+  assert.equal(await bulk.count(),0);
+  assert.deepEqual(await p.evaluate(id=>activeRegs(id).map(r=>r.status).sort(),today),["attended","attended","no-show"]);
+  assert.equal(await p.evaluate(()=>[document.body,document.querySelector(".modal"),document.querySelector(".roster-table")].some(el=>el.scrollWidth>el.clientWidth+1)),false);
+  assert.deepEqual(await p.evaluate(id=>demoWorkspace().regs.filter(r=>r.eventId===id).map(r=>r.status).sort(),today),["attended","attended","no-show"]);
+});
+
+test("closing NHS resolves obligations before typed confirmation and retains personal service after re-entry",async t=>{
+  const p=await hostedPage(t,"#demo");
+  await p.waitForSelector(".pv-sidebar");
+  p.setDefaultTimeout(7500);
+  await p.evaluate(()=>handlers.nav("manage"));
+  const menu=p.locator(".admin-club").filter({hasText:"National Honor Society"}).locator("summary");
+  const open=async()=>{
+    if(!await menu.evaluate(el=>el.parentElement.open)) await menu.click();
+    await p.locator('[data-act=archiveClub][data-id="2"]').click();
+  };
+  await open();
+  assert.match(await p.locator("#confirmation-effect").textContent(),/pending hour/);
+  assert.equal(await p.locator("#delete-club-name").count(),0);
+  await p.locator("#confirm-action").click();
+  await p.locator("[data-act=approveHourBatch]").first().click();
+  await p.locator("#confirm-action").click();
+  await p.evaluate(()=>handlers.nav("manage"));
+  await open();
+  assert.match(await p.locator("#confirmation-effect").textContent(),/upcoming/);
+  await p.locator("#confirm-action").click();
+  const upcoming=await p.evaluate(()=>state.events.filter(e=>e.clubId===2&&!eventHasEnded(e)).map(e=>e.id));
+  for(const id of upcoming){
+    await p.locator('[data-act=moreInfo][data-id="'+id+'"]').click();
+    await p.locator(".event-details summary").click();
+    await p.locator("[data-act=deleteEvent]").click();
+    await p.locator("#confirm-action").click();
+  }
+  const before=await p.evaluate(()=>{
+    handlers.nav("manage");
+    return state.users.map(u=>userStats(u.id).hours);
+  });
+  await open();
+  await p.fill("#delete-club-name","Not this club");
+  await p.locator("#confirm-action").click();
+  assert.match(await p.locator("#confirmation-error").textContent(),/exactly/);
+  await p.keyboard.press("Escape");
+  assert.equal(await p.evaluate(()=>!!clubById(2)),true);
+  await open();
+  await p.fill("#delete-club-name","National Honor Society");
+  await p.locator("#confirm-action").click();
+  assert.equal(await p.locator(".admin-club").count(),1);
+  assert.deepEqual(await p.evaluate(()=>{Cloud.enterDemo();return state.users.map(u=>userStats(u.id).hours);}),before);
+  assert.equal(await p.evaluate(()=>!!clubById(2) || !!state.clubCodes[2] || clubMembers(2).length>0 || state.events.some(e=>e.clubId===2)),false);
+  await p.evaluate(()=>handlers.nav("hours"));
+  await p.locator("#hours-expand").click();
+  assert.ok(await p.locator('#hours-record a[href="mailto:nhs@example.org"]').count()>0);
+});

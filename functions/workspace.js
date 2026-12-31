@@ -120,6 +120,7 @@ function workspace(db,{secret}={}){
         return;
       }
 
+      requireValue(!(await tx.get(doc("clubDeletions",id))).exists,"This club was deleted. Create a new club instead.",409);
       const count = await activeClubCount(tx,actor.id);
       requireValue(count < 5, "You can have up to five active clubs you created.", 409);
       tx.set(lock,{activeCount:count+1,updatedAt:FieldValue.serverTimestamp()});
@@ -134,20 +135,51 @@ function workspace(db,{secret}={}){
     return {id};
   }
 
-  async function archiveClub({clubId,archived}, actor){
+  async function archiveClub({clubId,name,confirm},actor){
     fullAccount(actor);
-    requireValue(validId(clubId) && typeof archived === "boolean", "Choose a club.");
-    await transact(actor,async tx => {
-      const ref = doc("clubs",clubId), club = await value(ref,tx);
-      requireValue(club && (club.createdBy === actor.id || actor.admin), "Only the club owner can archive or restore it.", 403);
-      if (!!club.archived === archived) return;
-      const count = await activeClubCount(tx,club.createdBy);
-      if (!archived) requireValue(count < 5, "Archive another club before restoring this one.", 409);
-      tx.set(doc("clubQuotas",club.createdBy),{activeCount:Math.max(0,count+(archived ? -1 : 1)),updatedAt:FieldValue.serverTimestamp()});
-      tx.update(ref,{archived,deletedAt:archived?stamp():FieldValue.delete(),updatedAt:stamp()});
-      audit(tx,actor,clubId,archived?"archiveClub":"restoreClub",clubId);
+    requireValue(confirm===true,"Confirm permanent club deletion.");
+    const job=doc("clubCleanup",clubId), deletion=doc("clubDeletions",clubId);
+    const receipt=hash(JSON.stringify([actor.id,clubId,name]));
+    await transact(actor,async tx=>{
+      const ref=doc("clubs",clubId), club=await value(ref,tx);
+      if(!club){
+        requireValue((await value(deletion,tx))?.receipt===receipt,"This club is unavailable.",404);
+        return;
+      }
+      requireValue(club.createdBy===actor.id,"Only the club owner can delete this club.",403);
+      requireValue(name===club.name,"Type the current club name exactly as shown.",409);
+      const pending=query("hourLogs","clubId",clubId).where("status","==","pending");
+      const shifts=query("events","clubId",clubId);
+      const today=day();
+      const [requests,future,current]=await Promise.all([
+        tx.get(pending.select().limit(1)),
+        tx.get(shifts.where("date",">",today).select().limit(1)),
+        tx.get(shifts.where("date","==",today).select("date","end").limit(101))
+      ]);
+      requireValue(requests.empty,"Resolve all pending hour requests before deleting this club.",409);
+      requireValue(future.empty && current.size<=100 && current.docs.every(d=>expiredEvent(d.data())),
+        "Cancel upcoming shifts and let any active shifts finish before deleting this club.",409);
+      const secretRef=doc("clubSecrets",clubId), code=(await value(secretRef,tx))?.code;
+      if(code && (await value(doc("joinCodes",code),tx))?.clubId===clubId) tx.delete(doc("joinCodes",code));
+      if(!club.archived){
+        const count=await activeClubCount(tx,actor.id);
+        tx.set(doc("clubQuotas",actor.id),{activeCount:Math.max(0,count-1),updatedAt:stamp()});
+      }
+      tx.delete(secretRef);
+      tx.delete(ref);
+      tx.create(deletion,{receipt,deletedAt:stamp()});
+      tx.create(job,{clubId,contact:club.contact||"",createdAt:stamp()});
+      audit(tx,actor,clubId,"deleteClub",clubId);
     });
-    return {ok:true};
+    // The transaction is irreversible. Never report it as a failed deletion
+    // if a quota or timeout defers the remaining work to maintenance.
+    try{
+      const done=await require("./club-cleanup").finishClubCleanup(db,job);
+      return {ok:true,cleanupPending:!done};
+    }catch{
+      console.warn("Club cleanup deferred to maintenance");
+      return {ok:true,cleanupPending:true};
+    }
   }
 
   async function creditClubHours({id,clubId,userId,date,hours,activity}, actor){
@@ -249,7 +281,7 @@ function workspace(db,{secret}={}){
       requireValue(event && await managesEvent(event,actor,tx), "You can share events you manage.", 403);
       requireValue(!expiredEvent(event), "This event has ended.", 409);
       const club = event.clubId && await value(doc("clubs",event.clubId),tx);
-      requireValue(!club?.archived, "Restore this club before sharing an event.", 409);
+      requireValue(!club?.archived, "This club is unavailable.", 409);
       const pointer = doc("eventLinks",eventId), existing = await value(pointer,tx);
       const makeCode = seed => require("node:crypto").createHmac("sha256",secret).update("link:"+eventId+":"+seed).digest("hex").slice(0,48);
       const code = makeCode(nonce), ref=doc("workspaceLinks",hash(code));

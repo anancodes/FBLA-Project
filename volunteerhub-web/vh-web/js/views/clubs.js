@@ -19,7 +19,7 @@ function vMyClubs(u){
   const former = state.hourLogs.filter(log => log.userId === u.id && log.status === "pending" && !mine.some(({c}) => c.id === log.clubId))
     .sort((a,b) => b.date.localeCompare(a.date));
   const join = `<form id="joinForm" class="filters join-club-form" novalidate>
-    <div class="field grow"><label for="jc-code">Club join code</label><input id="jc-code" name="code" maxlength="20" placeholder="e.g. HOSA-7K2PQM" autocomplete="off" aria-describedby="e-code"><span class="ferr" id="e-code"></span></div>
+    <div class="field grow"><label for="jc-code">${ui.demo ? "Demo club code" : "Club join code"}</label><input id="jc-code" name="code" maxlength="20" placeholder="e.g. HOSA-7K2PQM" autocomplete="off" aria-describedby="e-code"><span class="ferr" id="e-code"></span></div>
     <button class="btn" type="submit">Join club</button>
     ${progressRegion("join-club")}
   </form>`;
@@ -236,21 +236,22 @@ function adminClubRow(c,u){
       : feed ? `<span class="small load-status load-inline" ${feed.show ? "" : "hidden"}>Loading join code…</span>`
         : '<span class="small muted">No active code</span>';
   const owner = canManageOwnership(c.id,u);
+  const access = c.createdBy === u.id ? "Owner" : membershipOf(c.id,u.id)?.role === "officer" ? "Officer" : "Site admin";
   return `<section class="admin-club">
-    <div><h2>${esc(c.name)}</h2><p class="muted small">${c.archived ? "Archived" : isOpenClub(c) ? "Open club" : "Private club"}</p></div>
+    <div><h2>${esc(c.name)}</h2><p class="muted small">${c.archived ? "Archived" : isOpenClub(c) ? "Open club" : "Private club"} · ${access}</p></div>
     ${c.archived || isOpenClub(c) ? "" : `<div class="club-code"><span class="small muted">Join code</span>${codeValue}</div>`}
     <div class="row">
       <button class="btn secondary sm" data-act="manageClub" data-id="${c.id}">${isOpenClub(c) ? "Volunteers" : "Members"}</button>
       ${!c.archived && !isOpenClub(c) ? `<button class="btn secondary sm" data-act="reviewClub" data-id="${c.id}">Review hours</button>` : ""}
       ${c.archived ? "" : `<button class="btn secondary sm" data-act="clubEvents" data-id="${c.id}">Events</button>`}
       ${DB.live && !c.archived && !owner ? `<button class="btn secondary sm" data-act="clubHistory" data-id="${c.id}" aria-haspopup="dialog">History</button>` : ""}
-      ${owner ? `<details class="overflow-menu club-menu"><summary class="btn secondary sm">Club actions</summary><div class="overflow-panel">
+      ${owner ? `<details class="overflow-menu club-menu" id="club-menu-${c.id}"><summary id="club-actions-${c.id}" class="btn secondary sm">Club actions</summary><div class="overflow-panel">
         ${c.archived ? "" : `<button data-act="editClub" data-id="${c.id}">Edit club</button>
           ${isOpenClub(c) ? "" : `<button data-act="clubGoal" data-id="${c.id}">Set hour goal</button>
           <button data-act="rotateClubCode" data-id="${c.id}">New join code</button>`}
           <button data-act="addOfficer" data-id="${c.id}">Add officer</button>
           ${DB.live ? `<button data-act="clubHistory" data-id="${c.id}" aria-haspopup="dialog">Activity history</button>` : ""}`}
-        ${c.createdBy === u.id || u.admin ? `<button data-act="archiveClub" data-id="${c.id}">${c.archived ? "Restore" : "Archive"} club</button>` : ""}
+        ${c.createdBy === u.id ? `<button data-act="archiveClub" data-id="${c.id}" aria-haspopup="dialog">Delete club</button>` : ""}
       </div></details>` : ""}
     </div></section>`;
 }

@@ -75,7 +75,7 @@ test("email code is redeemed by Firebase and unlocks a verified account", async(
   assert.equal((await auth.getUser(uid)).emailVerified,true);
 });
 
-test("club creation limits bursts, serializes the five-club quota and releases archived slots", async()=>{
+test("club creation limits bursts, serializes the five-club quota and releases deleted slots", async()=>{
   const requests = Array.from({length:6},(_,n)=>({id:id+n,short:"WS",name:"Service Club "+n,contact:"office@example.org",
     about:"Students who help their community every week.",visibility:"private"}));
   const result=[];
@@ -89,9 +89,13 @@ test("club creation limits bursts, serializes the five-club quota and releases a
   await nextWindow();
   const accepted = result.findIndex(r=>r.status===200), rejected = result.findIndex(r=>r.status===409);
   assert.equal((await db.doc("clubs/"+requests[accepted].id).get()).get("contact"),"office@example.org");
-  await ok("archiveClub",{clubId:requests[accepted].id,archived:true},"student");
+  const removal={clubId:requests[accepted].id,name:requests[accepted].name,confirm:true};
+  await ok("archiveClub",removal,"student");
+  assert.equal((await db.doc("clubs/"+removal.clubId).get()).exists,false);
+  await ok("archiveClub",removal,"student");
   await ok("createClub",requests[rejected],"student");
-  assert.equal((await call("archiveClub",{clubId:requests[accepted].id,archived:false},"student")).status,409);
+  assert.equal((await call("archiveClub",{clubId:removal.clubId,archived:false},"student")).status,400);
+  assert.equal((await call("createClub",requests[accepted],"student")).status,409);
 });
 
 test("private event links are scoped, contact-only and revocable", async()=>{
@@ -489,4 +493,120 @@ test("public address preview cannot obtain live proofs or send organizer fields"
   const counter=db.doc("dailyUsage/demoAddresses");
   await counter.set({day:new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago"}).format(new Date()),count:30});
   assert.equal((await call("demoAddress",{query})).status,429);
+});
+
+test("officers can check in one or all on the Central service date and afterwards, never early or for themselves",async()=>{
+  const clubId=id+801,eventId=id+802;
+  const owner=actor.host.uid, officer=actor.classmate.uid;
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",dateStyle:"short"}).format(new Date());
+  await db.doc("clubs/"+clubId).set({id:clubId,createdBy:owner,totalHours:0});
+  await db.doc("memberships/"+clubId+"_"+officer).set({userId:officer,clubId,role:"officer"});
+  const shift=db.doc("events/"+eventId);
+  await shift.set({...event(eventId,owner,clubId,6),version:1});
+  const record=uid=>db.doc("regs/"+eventId+"_"+uid);
+  for(const userId of [officer,owner,actor.student.uid,actor.other.uid,"waiting","missed"]){
+    const ref=record(userId);
+    await ref.set({id:ref.id,userId,eventId,hours:0,status:userId==="waiting"?"waitlist":userId==="missed"?"no-show":"registered"});
+  }
+  const one={eventId,userId:actor.student.uid,hours:2,status:"attended",fromStatus:"registered"};
+  const all={eventId,hours:2,expected:2,rosterVersion:"2"};
+  assert.equal((await call("attendance",one,"classmate")).status,409);
+  assert.equal((await call("checkInAll",{...all,expected:3,rosterVersion:"1"},"classmate")).status,409);
+  await shift.update({date:today});
+  assert.equal((await call("attendance",{...one,userId:officer},"classmate")).status,403);
+  assert.equal((await call("attendance",one,"other")).status,403);
+  await ok("attendance",one,"classmate");
+  assert.equal((await call("attendance",one,"classmate")).status,409);
+  await ok("checkInAll",all,"classmate");
+  assert.equal((await record(officer).get()).get("status"),"registered");
+  assert.equal((await record("waiting").get()).get("status"),"waitlist");
+  assert.equal((await record("missed").get()).get("status"),"no-show");
+  assert.equal((await db.doc("clubs/"+clubId).get()).get("totalHours"),6);
+  await shift.update({date:"2020-04-11"});
+  await ok("attendance",{...one,status:"registered",fromStatus:"attended",hours:0},"classmate");
+  await ok("checkInAll",{...all,expected:1,rosterVersion:"4"},"classmate");
+  assert.equal((await record(one.userId).get()).get("hours"),2);
+  assert.equal((await db.doc("clubs/"+clubId).get()).get("totalHours"),6);
+});
+
+test("permanent club closure requires the owner, typed name and resolved obligations, and preserves private service",async()=>{
+  const clubId=id+810,eventId=id+811,owner="other",uid=actor[owner].uid;
+  const userId=actor.student.uid, name="Service Circle",contact="office@example.org";
+  await ok("createClub",{id:clubId,name,contact,short:"SC",about:"Serve the local community together.",visibility:"private"},owner);
+  const code=(await db.doc("clubSecrets/"+clubId).get()).get("code");
+  const deletion={clubId,name,confirm:true};
+  await db.doc("memberships/"+clubId+"_"+userId).set({clubId,userId,role:"officer"});
+  assert.equal((await call("archiveClub",deletion,"student")).status,403);
+  await db.doc("users/"+actor.host.uid).update({admin:true});
+  try{ assert.equal((await call("archiveClub",deletion,"host")).status,403); }
+  finally{ await db.doc("users/"+actor.host.uid).update({admin:false}); }
+  assert.equal((await call("archiveClub",{...deletion,confirm:false},owner)).status,400);
+  assert.equal((await call("archiveClub",{...deletion,name:"Wrong name"},owner)).status,409);
+  const log=db.doc("hourLogs/"+(id+812));
+  await log.set({id:id+812,clubId,userId,date:"2021-01-01",hours:3,place:"Shelter",status:"pending"});
+  assert.equal((await call("archiveClub",deletion,owner)).status,409);
+  await log.update({status:"approved"});
+  const shift=db.doc("events/"+eventId);
+  await shift.set(event(eventId,uid,clubId,2));
+  assert.equal((await call("archiveClub",deletion,owner)).status,409);
+  await shift.update({date:"2021-01-01"});
+  const record=db.doc("regs/"+eventId+"_"+userId);
+  await record.set({id:record.id,userId,eventId,status:"attended",hours:2,participantEmail:"not-kept@example.org"});
+  await db.doc("regs/"+eventId+"_guest").set({eventId,userId:"guest_example",guestEmail:"guest@example.org",status:"attended",hours:2});
+  await db.doc("clubs/"+clubId+"/announcements/hello").set({clubId});
+  await db.doc("users/"+userId+"/clubMail/hello").set({clubId});
+  await db.doc("eventLinks/"+eventId).set({digest:"test"});
+  await db.doc("workspaceLinks/test").set({eventId});
+  await db.doc("clubTotals/"+clubId+"_"+userId).set({clubId,userId,hours:5});
+  assert.equal((await ok("archiveClub",deletion,owner)).cleanupPending,false);
+  for(const path of ["clubs/"+clubId,"memberships/"+clubId+"_"+userId,"memberships/"+clubId+"_"+uid,
+    "clubSecrets/"+clubId,"joinCodes/"+code,"events/"+eventId,"eventLinks/"+eventId,"workspaceLinks/test",
+    "regs/"+eventId+"_guest","clubTotals/"+clubId+"_"+userId,"users/"+userId+"/clubMail/hello",
+    "clubs/"+clubId+"/announcements/hello","clubCleanup/"+clubId]){
+    assert.equal((await db.doc(path).get()).exists,false,path);
+  }
+  assert.equal((await call("joinClub",{code},"student")).status,404);
+  assert.equal((await log.get()).get("clubId"),undefined);
+  assert.equal((await log.get()).get("hours"),3);
+  const kept=(await record.get()).data();
+  assert.equal(kept.userId,userId);
+  assert.equal(kept.serviceEvent.serviceContact,contact);
+  assert.equal(kept.serviceEvent.date,"2021-01-01");
+  assert.equal(kept.hours,2);
+  assert.equal(kept.eventId,undefined);
+  assert.equal(kept.participantEmail,undefined);
+});
+
+test("interrupted cleanup resumes without losing or duplicating verified service",async()=>{
+  const {finishClubCleanup,resumeClubCleanup}=require("../functions/club-cleanup");
+  const clubId=id+901,eventId=id+902,cancelledId=id+903,job=db.doc("clubCleanup/"+clubId);
+  const batch=db.batch();
+  batch.set(job,{clubId,contact:"office@example.org"});
+  batch.set(db.doc("events/"+eventId),{...event(eventId,actor.host.uid,clubId,200),date:"2022-01-01"});
+  for(let n=0;n<165;n++){
+    const userId=prefix+"-batch-"+n, ref=db.doc("regs/"+eventId+"_"+userId);
+    batch.set(ref,{id:ref.id,eventId,userId,status:"attended",hours:2});
+  }
+  const previous=db.doc("eventDeletions/"+cancelledId);
+  batch.set(previous,{event:event(cancelledId,actor.host.uid,clubId)});
+  const cancelled=db.doc("regs/"+cancelledId+"_"+actor.host.uid);
+  batch.set(cancelled,{userId:actor.host.uid,eventId:cancelledId,status:"cancelled"});
+  const notice=db.doc("notices/cancelled-"+cancelled.id);
+  batch.set(notice,{userId:actor.host.uid,clubId,text:"Cancelled"});
+  const message=db.doc("announcements/"+(id+904)), copy=db.doc("users/"+actor.host.uid+"/eventMail/"+message.id);
+  batch.set(message,{audience:String(cancelledId)});
+  batch.set(db.doc("announcementTargets/"+message.id),{recipients:[actor.host.uid]});
+  batch.set(copy,{audience:String(cancelledId)});
+  await batch.commit();
+  assert.equal(await finishClubCleanup(db,job,1),false);
+  assert.equal((await db.collection("regs").where("eventId","==",eventId).limit(6).get()).size,5);
+  await resumeClubCleanup(db);
+  assert.equal(await finishClubCleanup(db,job),true);
+  const rows=await db.collection("regs").where("serviceEvent.title","==","Food pantry service").limit(300).get();
+  const mine=rows.docs.filter(row=>row.get("userId").startsWith(prefix+"-batch-"));
+  assert.equal(mine.length,165);
+  assert.equal(mine.reduce((sum,row)=>sum+row.get("hours"),0),330);
+  assert.equal((await previous.get()).get("event"),undefined);
+  assert.equal((await notice.get()).get("clubId"),null);
+  for(const ref of [job,cancelled,message,copy]) assert.equal((await ref.get()).exists,false);
 });

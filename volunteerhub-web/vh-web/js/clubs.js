@@ -38,12 +38,13 @@ function createClubButton(u){
 
 // Can this person run the club? Its owner and officers can; so can site admins.
 function isClubManager(clubId, u = currentUser()){
-  if (!u || u.guest) return false;
-  if (u.admin) return true;
+  const club = clubById(clubId);
+  if (!u || u.guest || !club) return false;
+  if (u.admin && !ui.demo) return true;
   const m = membershipOf(clubId, u.id);
-  return clubById(clubId)?.createdBy === u.id || m?.role === "officer";
+  return club.createdBy === u.id || m?.role === "officer";
 }
-const canManageOwnership = (clubId, u = currentUser()) => !!u && !u.guest && (u.admin || clubById(clubId)?.createdBy === u.id);
+const canManageOwnership = (clubId, u = currentUser()) => !!u && !u.guest && (u.admin && !ui.demo || clubById(clubId)?.createdBy === u.id);
 const managedClubs = (u = currentUser()) => u ? state.clubs.filter(c => isClubManager(c.id, u)) : [];
 
 // A person's name for club screens. Club records keep names, so officers can see who
@@ -94,6 +95,9 @@ const normalizeCode = s => String(s).trim().toUpperCase().replace(/\s+/g, "");
 /* ----- Actions ----- */
 function joinClub(form){
   const code = normalizeCode(new FormData(form).get("code")), u = currentUser();
+  if (ui.demo && (DB.live || !Object.values(state.clubCodes).includes(code))){
+    return showErrors(form,{code:"Only demo codes work here. Exit the demo and sign in to join a live club."});
+  }
   if (!/^[A-Z0-9]{2,6}-([A-Z0-9]{6}|[A-Z0-9]{12})$/.test(code)) return showErrors(form, {code:"Enter the code your club gave you, like HOSA-7K2PQM."});
   const newMembership = clubId => ({id:`${clubId}_${u.id}`, clubId, userId:u.id, role:"member", name:u.name, email:u.email, joinedAt:TODAY, code});
   if (DB.live){
@@ -354,21 +358,85 @@ function confirmMembershipChange(mode,id,opener){
   });
 }
 
+function removeLocalClub(club){
+  const id = club.id, events = new Map(state.events.filter(e => e.clubId === id).map(e => [e.id,e]));
+  state.regs = state.regs.flatMap(record => {
+    if (!events.has(record.eventId)) return [record];
+    if (record.status !== "attended" || isGuestRegistration(record)) return [];
+    const {title,date,start,end,location,category} = events.get(record.eventId);
+    return [{id:record.id,userId:record.userId,status:"attended",hours:record.hours,
+      serviceEvent:{title,date,start,end,location,category,serviceContact:club.contact || ""}}];
+  });
+  state.hourLogs = state.hourLogs.flatMap(entry => {
+    if (entry.clubId !== id) return [entry];
+    if (entry.status !== "approved") return [];
+    const {id:logId,userId,date,hours,place} = entry;
+    return [{id:logId,userId,date,hours,place,status:"approved",serviceContact:club.contact || ""}];
+  });
+  state.events = state.events.filter(e => !events.has(e.id));
+  state.announcements = state.announcements.filter(a => !events.has(Number(a.audience)));
+  for (const link of Object.values(state.workspaceLinks || {})) if (events.has(link.eventId)) link.revoked = true;
+  for (const key of ["memberships","clubUpdates","notices"]) state[key] = (state[key] || []).filter(row => row.clubId !== id);
+  delete state.clubCodes[id];
+  DB.remove("clubs",id);
+  save();
+}
+
+function clubBlockers(id){
+  const pending = pendingClubReviews(id).length;
+  const upcoming = state.events.filter(e => e.clubId === id && !eventHasEnded(e)).length;
+  return {pending,upcoming};
+}
+
 function confirmArchiveClub(id,opener){
   const club = clubById(id), user = currentUser();
-  if (!club || !(user?.admin || club.createdBy === user?.id)) return;
-  const archived = !club.archived, verb = archived ? "Archive" : "Restore";
+  if (!club || !user || user.guest || club.createdBy !== user.id) return;
+  const name = club.name, key = `archive-club:${id}`;
+  const menu = opener?.closest(".club-menu");
+  if (menu){
+    menu.open = false;
+    opener = menu.querySelector("summary");
+  }
+  const {pending,upcoming} = clubBlockers(id);
+  if (pending || upcoming){
+    const steps = [];
+    if (pending) steps.push(`Resolve ${pending} pending hour ${pending === 1 ? "request" : "requests"}.`);
+    if (upcoming) steps.push(`Cancel ${upcoming} upcoming ${upcoming === 1 ? "shift" : "shifts"} or wait until ${upcoming === 1 ? "it ends" : "they end"}.`);
+    return openConfirmation({title:"Before you delete this club",subject:name,key,opener,
+      detail:steps.join(" "), label:pending ? "Review hours" : "View events",dismiss:"Close"
+    }, () => {
+      closeConfirmation(false);
+      if (pending) handlers.reviewClub(null,id);
+      else handlers.clubEvents(null,id);
+    });
+  }
   openConfirmation({
-    title:`${verb} this club?`,subject:club.name,key:`archive-club:${id}`,label:`${verb} club`,opener,
-    detail:archived ? "This hides new sign-ups, invitations, and public listings for the club. Existing records stay available. An active club slot opens up."
-      : "This uses one of your five active club slots and reopens the club to members.",
+    title:"Permanently delete this club?",key,opener,danger:true,label:"Delete club",
+    detail:"Members will lose access. Events, rosters, join codes and club announcements will be deleted. Verified hours stay in each volunteer’s My Hours. This cannot be undone.",
+    content:`<div class="field delete-club-field"><label for="delete-club-name">Type “<strong>${esc(name)}</strong>” to confirm</label>
+      <input id="delete-club-name" type="text" autocomplete="off" spellcheck="false" maxlength="80" required aria-describedby="confirmation-error"></div>`
   }, trigger => {
-    const done = () => { club.archived = archived; save(); render(); toast(`Club ${archived ? "archived" : "restored"}.`); };
-    if (!archived && clubsCreatedBy(user).length >= CLUB_LIMIT && club.createdBy === user.id){
-      return confirmationError(trigger,"Archive another club before restoring this one.");
+    const current = clubById(id), input = $("#delete-club-name");
+    if (!current || current.createdBy !== currentUser()?.id || current.name !== name){
+      return confirmationError(trigger,"The club changed. Cancel and review it again.");
     }
-    if (DB.live) return runPending(`archive-club:${id}`,`${verb === "Archive" ? "Archiving" : "Restoring"} club…`,trigger,
-      () => Cloud.workspace("archiveClub",{clubId:id,archived}),done,error => confirmationError(trigger,Cloud.friendly(error)));
+    input.removeAttribute("aria-invalid");
+    if (input.value.trim() !== name){
+      input.setAttribute("aria-invalid","true");
+      input.focus();
+      return confirmationError(trigger,"Type the club name exactly as shown.");
+    }
+    const blockers = clubBlockers(id);
+    if (blockers.pending || blockers.upcoming) return confirmationError(trigger,"Resolve pending hours and cancel upcoming shifts first.");
+    const done = result => {
+      clearDiscussionClub(id);
+      if (ui.club === id) ui.club = undefined;
+      render();
+      toast(result?.cleanupPending ? "Club deleted. Record cleanup will continue in the background." : "Club permanently deleted.");
+    };
+    if (DB.live) return runPending(key,"Deleting club…",trigger,
+      () => Cloud.workspace("archiveClub",{clubId:id,name,confirm:true}),done,error => confirmationError(trigger,Cloud.friendly(error)));
+    removeLocalClub(current);
     done();
   });
 }

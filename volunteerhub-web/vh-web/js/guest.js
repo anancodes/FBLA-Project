@@ -202,7 +202,7 @@ function localEventInvite(invite, allowExample = false){
   const data = invite.sample ? demoWorkspace() : state;
   const link = data.workspaceLinks?.[invite.code];
   if (allowExample && invite.sample && !link && invite.example){
-    const example = seed().events.find(e => e.id + "." + e.date === invite.example);
+    const example = data.events.find(e => e.id + "." + e.date === invite.example);
     if (example && !eventHasEnded(example)) return {event:example,preview:true};
   }
   const event = data.events.find(item => item.id === (link?.eventId || invite.legacyEventId));

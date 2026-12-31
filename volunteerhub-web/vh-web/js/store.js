@@ -47,11 +47,30 @@ function save(){
 // The public demo keeps its own copy of the sample records, separate from any account.
 const DEMO_KEY = KEY + "-sample";
 function demoWorkspace(){
-  try {
-    const saved = JSON.parse(localStorage.getItem(DEMO_KEY) || "null");
-    if (saved && saved.v === DATA_VERSION){ saved.prefs = loadPrefs(); return saved; }
-  } catch(e){}
-  const sample = seed();
+  let sample;
+  try { sample = JSON.parse(localStorage.getItem(DEMO_KEY) || "null"); } catch(e){}
+  if (sample?.v !== DATA_VERSION) sample = seed();
+  // Upgrade saved public demos once. Never recreate deleted clubs or reset attendance.
+  if (!sample.ownerDemo){
+    const nhs = sample.clubs.find(c => c.id === 2 && c.createdBy === 1);
+    const membership = (club,uid) => sample.memberships.find(m => m.clubId === club && m.userId === uid);
+    const maya = membership(2,2), jordan = membership(2,1), hosa = membership(1,2);
+    if (hosa?.role === "member") hosa.role = "officer";
+    if (nhs && maya && jordan){
+      nhs.createdBy = 2;
+      maya.role = "owner";
+      jordan.role = "officer";
+      const shift = sample.events.find(e => e.clubId === 2 && e.title === "After-School Homework Help");
+      if (shift){
+        const eventId = nid(sample.events);
+        sample.events.push({...shift,id:eventId,date:TODAY,postedAt:TODAY,updatedAt:TODAY,postedBy:2});
+        for (const userId of [4,5,8].filter(uid => membership(2,uid))){
+          sample.regs.push({id:nid(sample.regs),eventId,userId,status:"registered",hours:0});
+        }
+      }
+    }
+    sample.ownerDemo = true;
+  }
   sample.prefs = loadPrefs();
   return sample;
 }
@@ -194,7 +213,7 @@ function markAllRead(u){
 const posterOf = e => { const p = userById(e.postedBy) || {name:"Unknown organizer", org:"(unknown)", verified:false}; return {...p, org:p.org || state.org.name}; };
 // Use a published contact. Live volunteers cannot read an organizer’s private sign-in email.
 function publishedEventEmail(e){
-  return (e.clubId ? clubById(e.clubId)?.contact : state.org.contact) || "";
+  return e.serviceContact ?? ((e.clubId ? clubById(e.clubId)?.contact : state.org.contact) || "");
 }
 function eventEmail(e){
   return publishedEventEmail(e) || (!DB.live ? posterOf(e).email : "");

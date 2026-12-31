@@ -251,14 +251,15 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
   async function attendance(data,actor,tx){
     const e=await value(doc("events",data.eventId),tx);
     check(e && await managesEvent(e,actor,tx),"This roster is unavailable.",403);
-    check(e.date<=day(),"Check in volunteers on the event date.",409);
+    check(e.date<=day(),"Check-in opens on the event date.",409);
     const bulk=data.expected!==undefined;
     const rows=bulk ? (await roster(tx,e.id)).filter(r=>r.status==="registered" && r.userId!==actor.id)
       : [await value(doc("regs",e.id+"_"+data.userId),tx)];
-    if(bulk) check(rows.length===data.expected && data.rosterVersion===String(e.version) && data.hours===duration(e),
+    if(bulk) check(rows.length===data.expected && data.rosterVersion===String(e.version ?? 0) && data.hours===duration(e),
       "The roster changed. Review it before checking everyone in.",409);
     for(const r of rows){
-      check(r && r.userId!==actor.id && ["registered","attended","no-show"].includes(r.status),"Choose another active volunteer.",403);
+      check(r && r.eventId===e.id && r.userId!==actor.id && ["registered","attended","no-show"].includes(r.status),"Choose another active volunteer.",403);
+      check(!data.fromStatus || data.fromStatus===r.status,"Attendance changed. Review the roster and try again.",409);
       const status=bulk?"attended":data.status||r.status;
       check(status==="attended" ? data.hours===duration(e) || data.hours>=.25 && Number.isInteger(data.hours*4) : data.hours===0,
         "Enter up to 12 hours in quarter-hour increments for an attended shift.");

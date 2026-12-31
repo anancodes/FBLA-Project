@@ -165,7 +165,7 @@ function vShifts(u){
 }
 
 const outsideRows = uid => state.hourLogs.filter(l => l.userId === uid && l.status === "approved")
-  .map(l => ({r:{hours:l.hours,supervisorEmail:l.source !== "coordinator" && !V.email(l.contact || "") ? l.contact : ""}, e:{clubId:l.clubId, date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
+  .map(l => ({r:{hours:l.hours,supervisorEmail:l.source !== "coordinator" && !V.email(l.contact || "") ? l.contact : ""}, e:{clubId:l.clubId, serviceContact:l.serviceContact, date:l.date, start:"00:00", title:`${l.place} (outside service)`, category:"Outside service", location:l.place}}));
 
 function serviceLedger(rows, label){
   const actions = rows.some(row => row.action);
@@ -201,7 +201,7 @@ function monthlyService(rows){
 
 function vHours(u){
   const goal = personalHourGoal(u);
-  const attended = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r,e:eventById(r.eventId)})).filter(x => x.e);
+  const attended = state.regs.filter(r => r.userId === u.id && r.status === "attended").map(r => ({r,e:r.serviceEvent || eventById(r.eventId)})).filter(x => x.e);
   const rs = attended.concat(outsideRows(u.id)).sort((a,b) => byDate(b.e,a.e)), total = sum(rs.map(x => x.r.hours));
   const history = rs.map(({r,e}) => ({
     date:e.date,title:e.title,source:e.category === "Outside service" ? clubById(e.clubId)?.name : e.location,

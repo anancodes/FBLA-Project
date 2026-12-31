@@ -252,6 +252,16 @@ function canManageEvent(e){
   return !!user && (e.clubId ? isClubManager(e.clubId,user) : DB.isVerifiedCoordinator(user) && (!DB.live || !e.id || user.admin || e.postedBy===user.id));
 }
 
+function checkInOpen(event){
+  return !!event && canManageEvent(event) && !clubById(event.clubId)?.archived &&
+    event.date <= serviceTime().slice(0,10);
+}
+
+function readyForCheckIn(event){
+  if (!checkInOpen(event) || rosterOutstanding(event.id).length || Sync.more([`rosters:${event.id}`])) return [];
+  return activeRegs(event.id).filter(r => r.status === "registered" && r.userId !== currentUser().id);
+}
+
 function canEditEvent(event){
   return !!event && !eventHasEnded(event) && !clubById(event.clubId)?.archived && canManageEvent(event);
 }
@@ -393,6 +403,8 @@ function confirmEventDeletion(id, opener){
       () => Cloud.workspace("deleteEvent",{eventId:id,confirm:true}),
       () => { closeModal(); toast(`${latest.title} was deleted.`); },
       error => confirmationError(trigger,Cloud.friendly(error)));
+    if (activeRegs(id).some(r => r.status === "attended")) return confirmationError(trigger,"An attended shift cannot be deleted.");
+    for (const link of Object.values(state.workspaceLinks || {})) if (link.eventId === id) link.revoked = true;
     if (latest.date >= TODAY) activeRegs(id).concat(waitlistFor(id)).forEach(r => notify(r.userId, `${latest.title} on ${fmtDate(latest.date)} was cancelled by the organizer.`, null, latest.clubId));
     state.regs.filter(r => r.eventId === id).forEach(r => DB.remove("regs",r.id));
     state.announcements.filter(a => a.audience === String(id)).forEach(a => DB.remove("announcements",a.id));
@@ -406,8 +418,7 @@ function saveAttendanceHours(input){
   const record = state.regs.find(r => r.id === asId(input.dataset.hours));
   const event = eventById(record?.eventId);
   const user = currentUser();
-  if (!record || !user || !event || !canManageEvent(event) || record.userId === user.id ||
-      record.status !== "attended" || event.date > TODAY || clubById(event.clubId)?.archived) return render();
+  if (!record || !user || record.userId === user.id || record.status !== "attended" || !checkInOpen(event)) return render();
   const hours = Number(input.value);
   if (!(hours >= 0.25 && hours <= 12)){
     input.value = record.hours;
@@ -431,16 +442,16 @@ function saveAttendanceHours(input){
 function confirmWalkIn(form){
   const uid = asId(new FormData(form).get("user")), event = eventById(ui.ciEvent);
   if (!uid) return toast("Choose a volunteer first.", "bad");
-  if (!event || !canManageEvent(event) || event.date > TODAY) return toast("Check-in is unavailable for this event.", "bad");
+  if (!checkInOpen(event) || uid === currentUser().id) return toast("Check-in is unavailable for this volunteer.", "bad");
   if (spotsLeft(event) <= 0) return toast("This event is full. Raise the number of volunteers needed in Events first.", "bad");
-  const name = userById(uid).name, hours = duration(event), key = `attendance:${event.id}`;
+  const name = memberName(uid), hours = duration(event), key = `attendance:${event.id}`;
   openConfirmation({
     title:"Add this walk-in?", event, key, opener:form.querySelector('[type="submit"]'),
     detail:`${name} will be marked present and credited with ${fmtH(hours)} service hours.`,
     label:"Confirm walk-in",
   }, trigger => {
     const latest = eventById(event.id);
-    if (!latest || !canManageEvent(latest) || latest.date > TODAY) return confirmationError(trigger, "Check-in is unavailable for this event.");
+    if (!checkInOpen(latest)) return confirmationError(trigger, "Check-in is unavailable for this event.");
     if (spotsLeft(latest) <= 0) return confirmationError(trigger, "This event is full. Raise the maximum in Events first.");
     if (latest.clubId){
       const canAdd = isOpenClub(clubById(latest.clubId)) ? DB.isVerifiedCoordinator() : membershipOf(latest.clubId,uid);
@@ -765,33 +776,34 @@ const handlers = {
   },
   mark: (v, id, ev) => {
     const r = state.regs.find(x => x.id === asId(id)), e = eventById(r?.eventId);
-    if (!e || !canManageEvent(e) || e.date > TODAY || !["registered","attended","no-show"].includes(v)) return;
+    if (!checkInOpen(e) || !r || r.userId === currentUser().id ||
+        !(r.status === "registered" ? ["attended","no-show"].includes(v)
+          : ["attended","no-show"].includes(r.status) && v === "registered")) return;
     const fields = {status:v, hours:v === "attended" ? duration(e) : 0};
     if (DB.live) return saveLiveRecords(`attendance:${e.id}`, "Saving attendance…", ev.target.closest("button"), "regs",
-      [{id:r.id, fields}], () => toast(`Attendance saved for ${userById(r.userId).name}.`));
+      [{id:r.id, fields}], () => toast(`Attendance saved for ${rosterPerson(r).name}.`));
     DB.update("regs", r, fields); save(); render();
   },
   allPresent: (_, id, ev) => {
     const event = eventById(asId(id));
-    if (!event || !canManageEvent(event) || event.date > TODAY) return;
-    const ids = activeRegs(event.id).filter(r => r.status === "registered" && r.userId !== currentUser().id).map(r => r.id);
+    const ids = readyForCheckIn(event).map(r => r.id);
     if (!ids.length) return;
-    const hours = duration(event), key = `attendance:${event.id}`;
+    const hours = duration(event), version = event.version, key = `attendance:${event.id}`;
     const people = `${ids.length} ${ids.length === 1 ? "volunteer" : "volunteers"}`;
     openConfirmation({
-      title:"Mark the remaining volunteers present?", event, key, opener:ev.target.closest("button"),
-      detail:`${people} will be marked present and each credited with ${fmtH(hours)} service hours.`,
+      title:`Check in ${people}?`, event, key, opener:ev.target.closest("button"),
+      detail:`${ids.length === 1 ? "This volunteer" : "Each volunteer"} will receive ${fmtH(hours)} ${hours === 1 ? "hour" : "hours"}. This skips you, the waitlist and anyone already marked.`,
       label:"Confirm attendance",
     }, trigger => {
       const latest = eventById(event.id);
-      if (!latest || !canManageEvent(latest) || latest.date > TODAY) return confirmationError(trigger, "Check-in is unavailable for this event.");
-      const regs = activeRegs(latest.id).filter(r => r.status === "registered" && r.userId !== currentUser().id);
-      if (hours !== duration(latest) || regs.length !== ids.length || regs.some(r => !ids.includes(r.id))){
+      if (!checkInOpen(latest)) return confirmationError(trigger, "Check-in is unavailable for this event.");
+      const regs = readyForCheckIn(latest);
+      if (version !== latest.version || hours !== duration(latest) || regs.length !== ids.length || regs.some(r => !ids.includes(r.id))){
         return confirmationError(trigger, "The roster changed. Cancel to review who still needs check-in.");
       }
       const fields = {status:"attended", hours};
       const done = () => toast(`Marked ${people} present.`);
-      if (DB.live) return saveLiveRecords(key, "Saving attendance…", trigger, "regs", regs.map(r => ({id:r.id, fields})), done);
+      if (DB.live) return saveLiveRecords(key, "Saving attendance…", trigger, "regs", regs.map(r => ({id:r.id, fields, bulk:true})), done);
       regs.forEach(r => DB.update("regs", r, fields));
       save(); render(); done();
     });
@@ -854,7 +866,7 @@ const handlers = {
   olderHistory: (_,id,event) => loadHistory(asId(id),event.target.closest("button")),
   reviewClub: (_,id) => { ui.club = asId(id); handlers.nav("review-hours"); },
   manageClub: (_, id) => { ui.vq = ""; ui.club = asId(id); handlers.nav("members"); },
-  clubEvents: (_, id) => { ui.club = asId(id); handlers.nav("events"); },
+  clubEvents: (_, id) => { ui.club = asId(id); ui.ev = {tab:"upcoming",q:""}; handlers.nav("events"); },
   pickClub: (_, id) => {
     ui.club = id ? asId(id) : null;
     ui.ev.q = ""; ui.vq = "";

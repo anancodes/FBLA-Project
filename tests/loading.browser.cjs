@@ -308,7 +308,7 @@ test('coordinator check-in sends one batch and updates the roster only after con
   await page.locator('[data-act=goCheckin][data-id="902"]').click();
   await page.evaluate(()=>firebaseMock.push("regs",[3,4].map((userId,k)=>({id:801+k,userId,eventId:902,status:"registered",hours:0}))));
   await page.clock.runFor(100);
-  const bulk = page.getByRole('button',{name:'Mark everyone else present'});
+  const bulk = page.getByRole('button',{name:'Check in all'});
   await bulk.click();
   assert.equal(await page.evaluate(() => firebaseMock.batches.length),0);
   await page.getByRole('button',{name:'Confirm attendance'}).click();
@@ -809,4 +809,52 @@ test('email code is paste-friendly, verifies through Firebase and keeps the link
   await verify.click();
   await page.waitForFunction(()=>Cloud.loadPhase==="profile" && !Cloud.verificationUser);
   assert.deepEqual(await page.evaluate(()=>[firebaseMock.calls.at(-1),firebaseMock.applied]),[["verifyEmailCode",{code:"003456"}],"fixture-oob"]);
+});
+
+test("live personal records retain event and outside service without the old club or roster",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"volunteer");
+  await page.evaluate(()=>{
+    const userId=currentUser().id,serviceContact="published@example.org";
+    firebaseMock.push("regs",[{id:"old-registration",userId,status:"attended",hours:2,
+      serviceEvent:{title:"Library books",date:"2024-03-02",start:"08:00",end:"10:00",location:"Library",category:"Tutoring",serviceContact}}]);
+    firebaseMock.push("hourLogs",[{id:901,userId,date:"2024-01-20",place:"Garden",status:"approved",hours:3,serviceContact}]);
+    handlers.nav("hours");
+  });
+  await page.clock.runFor(100);
+  await page.locator("#hours-record").getByText("Library books").waitFor();
+  assert.match(await page.locator("#hours-record").textContent(),/Garden/);
+  assert.equal(await page.locator('#hours-record a[href="mailto:published@example.org"]').count(),2);
+  assert.equal(await page.evaluate(()=>userStats(currentUser().id).hours),5);
+  assert.equal(await page.evaluate(()=>state.events.some(e=>e.title==="Library books")),false);
+});
+
+test("a live individual check-in followed by one remaining volunteer still uses the versioned bulk endpoint",async t=>{
+  const page=await livePage(t);
+  await page.evaluate(initialRecords,"coordinator");
+  await page.evaluate(()=>{
+    handlers.nav("events");
+    handlers.goCheckin(null,902);
+    firebaseMock.push("regs",["a","b"].map(userId=>({id:"902_"+userId,userId,eventId:902,status:"registered",hours:0})));
+  });
+  await page.clock.runFor(120);
+  await page.locator('[data-act=mark][data-v=attended][data-id="902_a"]').click();
+  const first=await page.evaluate(()=>firebaseMock.batches[0]);
+  assert.equal(first.action,"attendance");
+  assert.equal(first.data.fromStatus,"registered");
+  assert.equal(first.data.userId,"a");
+  await page.evaluate(()=>{
+    firebaseMock.batches[0].resolve();
+    firebaseMock.push("events",state.events.map(e=>e.id===902 ? {...e,version:2} : e));
+  });
+  await page.clock.runFor(100);
+  await page.locator("[data-act=allPresent]").click();
+  await page.locator("#confirm-action").click();
+  const last=await page.evaluate(()=>firebaseMock.batches[1]);
+  assert.equal(last.action,"checkInAll");
+  assert.equal(last.data.expected,1);
+  assert.equal(last.data.rosterVersion,"2");
+  await page.evaluate(()=>firebaseMock.batches[1].resolve());
+  await page.clock.runFor(100);
+  assert.equal(await page.locator("[data-act=allPresent]").count(),0);
 });

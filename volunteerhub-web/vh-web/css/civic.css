@@ -824,7 +824,6 @@ body.open-agenda .event-toolbar :is(input,button){min-height:44px}
 body.open-agenda .event-toolbar .tabs button{height:auto;padding-inline:var(--s3);line-height:1.4}
 .event-toolbar strong{font-variant-numeric:tabular-nums;font-size:1rem;margin-inline-start:var(--s1)}
 body.open-agenda .admin-events .coordinator-event-actions .btn{min-block-size:44px}
-body.open-agenda .modal:has(.remove-registration,.hours-in,#walkinForm){max-width:940px}
 body.open-agenda .remove-registration{color:var(--bad);min-height:44px}
 .club-management td .sub,.modal td .sub{overflow-wrap:anywhere;white-space:normal}
 .club-management .approval > .stack{gap:var(--s1)}
@@ -1261,3 +1260,45 @@ body.open-agenda .auth-entry .verification-code-card{max-width:32rem;border:1px 
 .account-verification .linkbtn{min-height:44px;text-align:start}
 .account-verification strong{overflow-wrap:anywhere}
 .account-verification .verification-link{align-self:flex-start}
+
+/* Roster and club closure share the workspace's dialog and ledger spacing. */
+body.open-agenda .modal:has(.roster-title){max-width:940px;min-width:0}
+.roster-title{align-items:flex-start;flex-wrap:nowrap}
+.roster-title h2,.delete-club-field strong{overflow-wrap:anywhere}
+.roster-title button{flex:none}
+.roster-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:var(--s3);
+  background:var(--surface-2);padding:var(--s4) var(--s5);border-radius:var(--radius)}
+.roster-counts dt{color:var(--muted);font-size:var(--t-small)}
+.roster-counts dd{margin:0;font-size:1.375rem;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums}
+.roster-counts dd span{color:var(--muted);font-size:.9375rem;font-weight:500}
+.roster-tools [data-act="allPresent"] > span{font-variant-numeric:tabular-nums;border-inline-start:1px solid currentColor;padding-inline-start:var(--s2)}
+.roster-table td:first-child{overflow-wrap:anywhere}
+body.open-agenda .roster-table .actions{flex-wrap:wrap;gap:var(--s2)}
+body.open-agenda :is(.roster-table,.roster-title,.roster-tools) :is(.btn,.hours-in){min-height:44px}
+@container records (max-width:38.999rem){
+  body.open-agenda .roster-table tbody tr:is(:hover,:focus-within) td{background:transparent}
+  .roster-table tr:focus-within{background:var(--surface-2)}
+  .roster-table td.num:not(:has(input)){display:none}
+}
+@container records (max-width:18rem){
+  body.open-agenda .roster-table td .actions:has([data-v=attended]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .roster-table .remove-registration{justify-self:start}
+}
+.roster-table .hours-in{width:5.25rem}
+.roster-export .row{justify-content:flex-end}
+body.open-agenda .club-menu [data-act="archiveClub"]{color:var(--bad)}
+.delete-club-field{min-width:0}
+.delete-club-field input{width:100%;min-height:44px}
+.delete-club-field strong{white-space:pre-wrap;font-weight:700}
+body.open-agenda .action-confirmation .btn{min-height:44px}
+@media(max-width:370px){
+  body.open-agenda .roster-tools .btn{width:100%}
+  .action-confirmation .confirmation-actions .btn{flex:1 0 auto}
+}
+@media(max-width:620px){
+  .roster-counts{grid-template-columns:repeat(2,minmax(0,1fr));padding:var(--s3) var(--s4)}
+  body.open-agenda .roster-tools h3{font-size:1.125rem}
+  .roster-export .row{justify-content:flex-start}
+  body.open-agenda .modal:has(.roster-title){padding:var(--s4);gap:var(--s4)}
+  .action-confirmation:has(.delete-club-field) .confirmation-actions .btn{flex:1 0 auto}
+}

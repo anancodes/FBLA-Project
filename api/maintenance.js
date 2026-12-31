@@ -11,6 +11,7 @@ module.exports=async(req,res)=>{
   try{
     const config=getServices();
     await pruneLimits(config.db);
+    await require("../functions/club-cleanup").resumeClubCleanup(config.db);
     res.status(204).end();
   }catch{res.status(503).end();}
 };

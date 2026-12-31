@@ -89,6 +89,7 @@ const Cloud = {
     } finally { clearTimeout(timer); }
   },
   async workspace(action, data = {}, {publicAccess = false} = {}){
+    if (ui.demo && action === "joinClub") throw {workspaceMessage:"Exit the demo and sign in to join a live club."};
     const config = this.workspaceURL();
     if (!config) throw {workspaceMessage:"The workspace service is unavailable."};
     const read = ["deleteCheck","audit","positions","myEvents","clubAnnouncementList","previewHourReminders","eventPreview","lookupEventAddress","demoAddress","verificationStatus","ready"].includes(action);
@@ -458,7 +459,7 @@ const Cloud = {
     const regs = [...new Map([...d.regs, ...[...(this.rosters || new Map()).values()].flat()].map(r => [r.id,r])).values()];
     Object.assign(state, {users:d.users, events, announcements:d.announcements, notices:d.notices, concerns:d.concerns,
       clubs:d.clubs, memberships:d.memberships, hourLogs:d.hourLogs, clubCodes:d.clubCodes, invites:d.invites,
-      regs:regs.filter(r => eventIds.has(r.eventId))});       // ignore sign-ups for deleted events
+      regs:regs.filter(r => eventIds.has(r.eventId) || r.serviceEvent && r.userId === this.me.id)});       // ignore sign-ups for deleted events
     DB.live = !!this.me; state.session.userId = this.me ? this.me.id : null;
     if (DB.live && !this.loadPhase){
       this.syncClubSubs();
@@ -493,7 +494,7 @@ const Cloud = {
     }
   },
   queueBookings(){
-    const regs = this.data.regs.filter(r => r.status !== "cancelled");
+    const regs = this.data.regs.filter(r => !r.serviceEvent && r.status !== "cancelled");
     const key = regs.map(r=>r.eventId + ":" + r.status).sort().join(",");
     if (key === this.bookingKey) return; // Ignore cache metadata and unchanged registrations.
     this.bookingKey = key;
@@ -568,9 +569,9 @@ const Cloud = {
       case "regs": {
         const row=state.regs.find(r=>r.id===id);
         if (!row) throw {workspaceMessage:"Review the latest roster and try again."};
-        if (changes.length>1) return this.workspace("checkInAll",{eventId:row.eventId,expected:changes.length,
-          rosterVersion:String(eventById(row.eventId).version),hours:fields.hours});
-        return this.workspace("attendance",{eventId:row.eventId,userId:row.userId,...fields});
+        if (changes[0].bulk || changes.length>1) return this.workspace("checkInAll",{eventId:row.eventId,expected:changes.length,
+          rosterVersion:String(eventById(row.eventId).version ?? 0),hours:fields.hours});
+        return this.workspace("attendance",{eventId:row.eventId,userId:row.userId,fromStatus:row.status,...fields});
       }
       case "concerns": {
         const {eventId,reason,details}=record;

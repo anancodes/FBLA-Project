@@ -1216,7 +1216,9 @@ body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
 .event-wizard h3{margin:0}
 .event-address .grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(5.5em,.6fr)}
 .event-address .field{min-width:0}
-.event-address #ef-manual{min-height:44px;justify-self:start}
+.event-address .venue-field{grid-column:1/-1}
+.event-address .venue-field label span{font-weight:400}
+.event-address #ef-retry{min-height:44px;justify-self:start}
 .event-address .field:has(#ef-address-status:not(:empty)) #ef-address-hint, #ef-address-status:empty{display:none}
 #ef-address-status{overflow-wrap:anywhere;color:var(--ink)}
 .address-suggestions{max-height:min(36dvh,18rem);overflow-y:auto;overscroll-behavior:contain;list-style:none;padding:0;margin:var(--s2) 0 0;border:1px solid var(--line-strong)}
@@ -1229,6 +1231,7 @@ body.open-agenda .modal:has(.event-wizard){width:min(100%,42rem);margin-block:0;
 .event-review{padding:var(--s4);border:1px solid var(--line);background:var(--surface-2);overflow-wrap:anywhere}
 .event-review h4{font:600 var(--t-h2)/1.25 var(--f-display);margin:0 0 var(--s2)}
 .event-review p{margin:0}
+.event-review .event-review-venue{margin-block:var(--s2)}
 .event-review + p{margin-top:var(--s3)}
 .event-wizard .event-form-actions{position:sticky;bottom:0;background:var(--surface);border-block-start:1px solid var(--line);padding-block:var(--s3);flex-wrap:wrap}
 body.open-agenda .event-form-actions .btn{min-block-size:44px}

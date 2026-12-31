@@ -208,11 +208,11 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
     check(duration(e)>0 && duration(e)<=12 && !expiredEvent(e),"Choose an upcoming shift lasting at most 12 hours.");
     if(e.address){
       const previousPoint=Address.same(e.address,old?.address) && old.addressPoint;
-      e.location=Address.display(e.address);
+      e.location=Address.location(e.address,e.venueName);
       e.zip=e.address.zip;
       e.addressPoint=verifiedPoint(secret,actor.id,e.address,addressProof) || previousPoint || null;
     }else{
-      check(requestId && old && !old.address && e.location===old.location && (e.zip||"")===(old.zip||""),
+      check(!e.venueName && requestId && old && !old.address && e.location===old.location && (e.zip||"")===(old.zip||""),
         "Enter the event’s street address, city, state, and ZIP code.");
     }
     if(requestId){

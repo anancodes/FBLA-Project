@@ -383,11 +383,13 @@ test("guest service counts only toward club totals, and stale bulk attendance is
   const {receipt}=require("../functions/address-lookup");
   const point={lat:42.36,lon:-71.06};
   const proof=receipt("local-synthetic-traffic",actor[owner].uid,{address,point});
-  await ok("createEvents",{event:{...scheduled,addressProof:proof}},owner);
+  assert.equal((await call("createEvents",{event:{...scheduled,venueName:"A".repeat(81)}},owner)).status,400);
+  await ok("createEvents",{event:{...scheduled,addressProof:proof,venueName:"Pantry Hall"}},owner);
   const published=(await db.doc("events/"+eventId).get()).data();
   assert.deepEqual(published.addressPoint,point);
   assert.equal(published.addressProof,undefined);
-  assert.equal(published.location,"1200 Main Street, Boston, MA 02108");
+  assert.equal(published.venueName,"Pantry Hall");
+  assert.equal(published.location,"Pantry Hall — 1200 Main Street, Boston, MA 02108");
   assert.deepEqual(published.address,scheduled.address);
   const {code}=await ok("createLink",{eventId},owner);
   const guest={code,ageConfirmed:true,name:"Guest Visitor",email:actor.other.email,comments:"Guest pass."};

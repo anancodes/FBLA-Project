@@ -19,7 +19,7 @@ const term = object({hours:quarter.max(500),label:line(2,30),start:date,end:date
 const club = {name:line(2,80),short:line(2,6).toUpperCase().regex(/^[A-Z0-9]+$/),about:body(20,1000),
   visibility:z.enum(["private","public"]),contact:address};
 const event = {id,title:line(3,80),category:z.enum(["Food Pantry","Tutoring","Environment","Senior Support","Fundraising","Other"]),
-  location:line(1,180),zip:zip.or(z.literal("")).optional(),date,start:time,end:time,slots:z.int().min(1).max(200),
+  location:line(1,260),venueName:line(0,80).optional(),zip:zip.or(z.literal("")).optional(),date,start:time,end:time,slots:z.int().min(1).max(200),
   address:object({street:line(1,100),city:line(1,60),state:line(2,2),zip}).refine(require("../volunteerhub-web/vh-web/js/event-address").valid).optional(),
   addressProof:z.string().max(1000).regex(/^[\w-]+\.[\w-]+$/).optional(),
   clubId:id.nullable(),skills,desc:body(0,2000),bring:line(0,120).optional(),wear:line(0,120).optional(),minAge:z.int().min(0).max(21).nullish()};

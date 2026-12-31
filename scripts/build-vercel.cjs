@@ -9,7 +9,7 @@ if(process.env.VERCEL_ENV === "production" && !key) throw Error("Set FIREBASE_AP
 mkdirSync(target,{recursive:true});
 for(const dir of ["index.html","js","css","fonts","images","licenses"]){
   cpSync(resolve(source,dir),resolve(target,dir),{recursive:true,filter:file=>
-    statSync(file).isDirectory() || dir==="licenses" || dir==="fonts" && file.endsWith("-OFL.txt") || [".html",".css",".js",".woff2",".webp",".svg",".png"].includes(extname(file))});
+    statSync(file).isDirectory() || dir==="licenses" || (file.startsWith(resolve(source,"js/streets")+"/") && file.endsWith(".json")) || dir==="fonts" && file.endsWith("-OFL.txt") || [".html",".css",".js",".woff2",".webp",".svg",".png"].includes(extname(file))});
 }
 const pdfTarget=resolve(target,"js/pdfjs");
 mkdirSync(pdfTarget,{recursive:true});

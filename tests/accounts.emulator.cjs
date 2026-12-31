@@ -242,11 +242,11 @@ async function openClubSignUp(t,page){
   await page.locator("#ef-title").fill("Garden planting");
   await page.locator("#ef-desc").fill("Help prepare the vegetable beds and plant seeds.");
   await page.getByRole("button",{name:"Continue to location"}).click();
-  await page.locator("#ef-manual").click();
-  await page.locator("#ef-loc").fill("1200 Main Street");
-  await page.locator("#ef-city").fill("Boston");
-  await page.locator("#ef-state").selectOption("MA");
-  await page.locator("#ef-zip").fill("02108");
+  // A public street range still resolves when online geocoding has no results.
+  await page.route("**/api/lookupEventAddress",route=>route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{items:[]}}));
+  await page.locator("#ef-loc").fill("24033 Cinco Ranch Boulevard");
+  await page.waitForFunction(()=>document.getElementById("ef-zip").value==="77494");
+  await page.fill("#ef-venue","Garden Pavilion");
   await page.getByRole("button",{name:"Review event"}).click();
   await page.getByRole("button",{name:"Publish event"}).click();
   await page.waitForFunction(()=>document.querySelector('.admin-events [data-act="shareEvent"]') || Sync.history.length);
@@ -258,6 +258,7 @@ async function openClubSignUp(t,page){
   const phone=await connectedPage(t,link);
   await phone.setViewportSize({width:375,height:812});
   await phone.getByRole("heading",{name:"Garden planting"}).waitFor();
+  await phone.getByText("Garden Pavilion — 24033 Cinco Ranch Blvd, Katy, TX 77494",{exact:true}).waitFor();
   await phone.locator("#eg-name").fill("Robin Park");
   await phone.locator("#eg-email").fill(account.email);
   await phone.locator("#eg-age").check();

@@ -19,6 +19,10 @@ html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,url) => {
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (_,url) => {
   const file = url.split("?")[0];
   let source = file === "js/firebase-config.js" ? "window.FIREBASE_CONFIG = {}; window.VH_OFFLINE_WORKBOOK = true;" : read(file);
+  if (file === "js/event-address.js"){
+    const buckets=Array.from({length:8},(_,i)=>read("js/streets/"+i+".json"));
+    source+="\nwindow.VH_STREET_RANGES="+JSON.stringify(buckets).replace(/</g,"\\u003c")+";";
+  }
   if (file === "js/schoolinks-pdf.js"){
     const modules = ["pdf.min.mjs","pdf.worker.min.mjs"].map(name =>
       "data:text/javascript;base64," + fs.readFileSync(require.resolve("pdfjs-dist/build/"+name)).toString("base64"));

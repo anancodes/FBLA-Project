@@ -263,12 +263,13 @@ function readEventDraft(form){
   const repeat = Number(fd.get("repeat") || 0), clubId = old ? old.clubId ?? null : fd.get("club") ? asId(fd.get("club")) : null;
   const n = Number(d.slots), signed = old ? (old.registeredCount ?? activeRegs(old.id).length) : 0, age = d.minAge === "" ? null : Number(d.minAge);
   const address = Object.fromEntries(["street","city","state","zip"].map(key=>[key,String(fd.get(key) || "").trim()]));
+  d.venueName=String(fd.get("venueName") || "").trim();
   const selection=form.addressSelection;
   if(selection?.input===form.elements.street.value) address.street=selection.address.street;
-  const legacy = old && !old.address && Object.values(address).every(value=>!value);
+  const legacy = old && !old.address && !d.venueName && Object.values(address).every(value=>!value);
   if(legacy) Object.assign(d,{location:old.location,zip:old.zip || ""});
   else if(EventAddress.valid(address)){
-    Object.assign(d,{address,location:EventAddress.display(address),zip:address.zip});
+    Object.assign(d,{address,location:EventAddress.location(address,d.venueName),zip:address.zip});
     if(DB.live && selection?.proof && EventAddress.same(selection.address,address)) d.addressProof=selection.proof;
     if(!DB.live) d.addressPoint=EventAddress.same(selection?.address,address) ? selection.point || null :
       EventAddress.same(old?.address,address) ? old.addressPoint || null : null;
@@ -277,6 +278,7 @@ function readEventDraft(form){
     title: V.text(d.title, "the event name", 3, 80),
     street: legacy ? "" : V.text(address.street,"the street address",4,100) ||
       (!EventAddress.streetNumber.test(address.street) ? "Enter a street number and street name." : ""),
+    venueName:V.text(d.venueName,"the venue name",0,80),
     city: legacy ? "" : V.text(address.city,"the city",1,60),
     state: legacy || Object.hasOwn(EventAddress.states,address.state) ? "" : "Choose a state.",
     desc: !d.desc && old?.desc !== "" ? "Enter a description of what volunteers will do." : V.text(d.desc, "the description", 0, 2000, true),
@@ -295,11 +297,11 @@ function readEventDraft(form){
 }
 
 function revealEventErrors(form,errs){
+  if (errs.city || errs.state || errs.zip) showLocality(form);
   if ((errs.city || errs.state || errs.zip) && form.addressMatches?.length){
     form.querySelector("#ef-address-results button")?.focus();
     return true;
   }
-  if (errs.city || errs.state || errs.zip) showLocality(form);
   const first=Object.keys(errs).find(key=>errs[key]);
   if(first){
     const field=form.querySelector("#e-"+first);
@@ -707,7 +709,11 @@ const handlers = {
 
   // Events and check-in
   eventStep: (direction,_,event) => moveEventEditor(event.target.closest("form"),Number(direction)),
-  manualEventAddress: (_,__,event) => manualEventAddress(event.target.closest("form")),
+  retryEventAddress: (_,__,event) => {
+    const form=event.target.closest("form");
+    form.elements.street.focus();
+    suggestEventAddresses(form);
+  },
   chooseEventAddress: (index,_,event) => chooseEventAddress(event.target.closest("form"),Number(index)),
   newEvent: () => {
     const user = currentUser();

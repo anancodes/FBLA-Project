@@ -99,7 +99,7 @@ function vFind(u){
     return heading + `<section class="opportunities-empty" id="opportunities-empty">
       <h2>${title}</h2><p>${detail}</p></section>`;
   }
-  if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.desc, privateFeed ? "" : e.location, !privateFeed && eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
+  if (q) list = list.filter(e => [clubById(e.clubId)?.name, clubById(e.clubId)?.short, e.title, e.category, e.desc, privateFeed ? e.venueName : e.location, !privateFeed && eventHasLocation(e) ? addressOf(e) : ""].join(" ").toLowerCase().includes(q));
   const distances = new Map();
   if (origin){
     for (const event of list) if (eventHasLocation(event)) distances.set(event.id, milesTo(event,origin));

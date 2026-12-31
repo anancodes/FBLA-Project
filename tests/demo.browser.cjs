@@ -130,7 +130,7 @@ test("hosted demo resolves one event address, ignores stale searches and keeps a
   assert.equal(e.addressProof,undefined);
 });
 
-test("address fallback accepts a pasted US address and manual mode stops automatic lookup",async t=>{
+test("failed lookup supports retry, pasted addresses and editing a new street after entering locality",async t=>{
   const p=await hostedPage(t,"#demo");
   await p.locator(".pv-sidebar").waitFor();
   await p.setViewportSize({width:320,height:640});
@@ -149,11 +149,45 @@ test("address fallback accepts a pasted US address and manual mode stops automat
   await p.getByText("110 Main St, Boston, MA 02108",{exact:true}).waitFor();
   await p.getByRole("button",{name:"Back",exact:true}).click();
   await p.fill("#ef-loc","");
-  await p.locator("#ef-manual").click();
+  assert.equal(await p.locator("#ef-manual").count(),0);
+  await p.fill("#ef-loc","88888 Unmapped Way");
+  await p.locator("#ef-retry").click();
+  await p.waitForFunction(()=>lookupCount===3);
+  await p.locator("#ef-retry").waitFor();
   await p.fill("#ef-loc","110 Main St");
   await p.fill("#ef-zip","02108");
   assert.equal(await p.inputValue("#ef-state"),"MA");
   await p.getByRole("button",{name:"Review event"}).click();
   await p.getByText("110 Main St, Boston, MA 02108",{exact:true}).waitFor();
-  assert.equal(await p.evaluate(()=>lookupCount),1);
+  await p.getByRole("button",{name:"Back",exact:true}).click();
+  await p.fill("#ef-venue","Cinco Ranch Community Center");
+  for (const street of ["24033 Cinco Ranch Boulevard","24033 Cinco Ranch Blvd."]){
+    await p.fill("#ef-loc",street);
+    await p.waitForFunction(()=>document.getElementById("ef-zip").value==="77494");
+    assert.equal(await p.inputValue("#ef-state"),"TX");
+    assert.equal(await p.inputValue("#ef-city"),"Katy");
+    assert.match(await p.locator("#ef-address-status").textContent(),/range/);
+  }
+  assert.equal(await p.evaluate(()=>lookupCount),6);
+  await p.getByRole("button",{name:"Review event"}).click();
+  await p.locator(".event-review-venue").getByText("Cinco Ranch Community Center").waitFor();
+  assert.match(await p.locator(".event-review-venue").textContent(),/24033 Cinco Ranch Blvd, Katy, TX 77494/);
+  await p.getByRole("button",{name:"Publish event"}).click();
+  const event=await p.evaluate(()=>state.events.find(e=>e.title==="Reading club"));
+  assert.equal(event.venueName,"Cinco Ranch Community Center");
+  assert.equal(event.address.street,"24033 Cinco Ranch Blvd");
+  assert.equal(event.addressPoint,null);
+  const calendar=p.waitForEvent("download");
+  await p.evaluate(id=>downloadICS(eventById(id)),event.id);
+  const text=await require("node:fs/promises").readFile(await (await calendar).path(),"utf8");
+  assert.ok(text.includes("LOCATION:Cinco Ranch Community Center — 24033 Cinco Ranch Blvd"));
+  await p.locator('[data-act=editEvent][data-id="'+event.id+'"]').click();
+  assert.equal(await p.inputValue("#ef-venue"),event.venueName);
+  await p.fill("#ef-venue","");
+  await p.getByRole("button",{name:"Save changes",exact:true}).click();
+  await p.getByRole("button",{name:"Confirm changes",exact:true}).click();
+  const edited=await p.evaluate(id=>eventById(id),event.id);
+  assert.equal(edited.location,"24033 Cinco Ranch Blvd, Katy, TX 77494");
+  assert.deepEqual(edited.address,event.address);
+  assert.equal(await p.locator("body").evaluate(el=>el.scrollWidth<=innerWidth),true);
 });

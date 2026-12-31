@@ -11,44 +11,40 @@ function eventAddressFields(event){
     <div class="field">
       <label for="ef-loc">Street address</label>
       <input id="ef-loc" name="street" autocomplete="off" maxlength="180" value="${esc(a.street || "")}"
-        placeholder="e.g. 20700 Kingsland Blvd" aria-describedby="ef-address-hint e-street" aria-controls="ef-address-results">
-      <span class="muted small" id="ef-address-hint">Type the street number and name, or paste the full address.</span>
+        placeholder="Street number and name" aria-describedby="ef-address-hint e-street" aria-controls="ef-address-results">
+      <span class="muted small" id="ef-address-hint">Use St or Street, Blvd or Boulevard. Add a ZIP to narrow results.</span>
       <span class="ferr" id="e-street"></span>
       <div id="ef-address-status" class="muted small" role="status"></div>
       <ul id="ef-address-results" class="address-suggestions" aria-label="Suggested addresses" hidden></ul>
     </div>
-    <button type="button" class="linkbtn" id="ef-manual" data-act="manualEventAddress" aria-controls="ef-locality" ${a.street ? "hidden" : ""}>Enter address manually</button>
+    <button type="button" class="linkbtn" id="ef-retry" data-act="retryEventAddress" hidden>Try search again</button>
     <div id="ef-locality" class="grid3" ${a.street ? "" : "hidden"}>
       <div class="field"><label for="ef-city">City</label><input id="ef-city" name="city" maxlength="60" autocomplete="off" value="${esc(a.city || "")}" aria-describedby="e-city"><span class="ferr" id="e-city"></span></div>
       <div class="field"><label for="ef-state">State</label><select id="ef-state" name="state" aria-describedby="e-state">
         <option value="">Select state</option>${Object.entries(EventAddress.states).sort((x,y)=>x[1].localeCompare(y[1])).map(([id,name])=>`<option value="${id}" ${a.state===id ? "selected" : ""}>${name}</option>`).join("")}</select><span class="ferr" id="e-state"></span></div>
       <div class="field"><label for="ef-zip">ZIP code</label><input id="ef-zip" name="zip" maxlength="5" inputmode="numeric" autocomplete="off" value="${esc(a.zip || "")}" aria-describedby="e-zip"><span class="ferr" id="e-zip"></span></div>
+      <div class="field venue-field"><label for="ef-venue">Venue name <span class="muted">(optional)</span></label>
+        <input id="ef-venue" name="venueName" maxlength="80" autocomplete="off" value="${esc(event.venueName || "")}" placeholder="e.g. Community Center" aria-describedby="e-venueName">
+        <span class="ferr" id="e-venueName"></span></div>
     </div>
-    ${onlineAddresses() ? '<p class="muted small">Address searches are sent to <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a>. Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.</p>' : ""}
+    ${onlineAddresses() ? '<p class="muted small">Address search by <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a> (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>) and the <a href="https://geocoding.geo.census.gov/" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>.</p>' : ""}
   </div>`;
 }
 
 function showLocality(form,show=true){
   form.querySelector("#ef-locality").hidden=!show;
-  form.querySelector("#ef-manual").hidden=show;
 }
 
 function closeAddressResults(form){
   clearTimeout(form.addressTimer);
+  clearTimeout(form.localityTimer);
   form.addressRequest=null;
+  form.querySelector("#ef-retry").hidden=true;
   form.addressMatches=[];
   const list=form.querySelector("#ef-address-results");
   list.hidden=true;
   list.replaceChildren();
   form.querySelector("#ef-address-status").textContent="";
-}
-
-function manualEventAddress(form){
-  form.manualAddress=true;
-  closeAddressResults(form);
-  form.addressSelection=null;
-  showLocality(form);
-  form.elements[form.elements.street.value ? "city" : "street"].focus();
 }
 
 function fillEventAddress(form,item,automatic){
@@ -63,7 +59,8 @@ function fillEventAddress(form,item,automatic){
   }
   form.addressSelection={...item,input:form.elements.street.value};
   form.querySelector("#ef-err").textContent="";
-  form.querySelector("#ef-address-status").textContent=item.manual ? "Check the city, state and ZIP before saving." : "City, state and ZIP filled in.";
+  form.querySelector("#ef-address-status").textContent=item.range ? "Street range matched. Check the city and ZIP." :
+    item.manual ? "Check the city, state and ZIP before saving." : "City, state and ZIP filled in.";
   if(!automatic) form.elements.street.focus();
   return true;
 }
@@ -80,12 +77,50 @@ function sampleAddresses(query){
   return items.filter(({address})=>EventAddress.normalize(EventAddress.display(address)).startsWith(prefix));
 }
 
-async function findEventAddresses(form,query){
+// Load only the street-name bucket needed for this query. No house number or
+// typed text goes into the static file URL. Offline builds embed the same data.
+const streetBuckets=new Map();
+async function regionalAddresses(query){
+  const bucket=EventAddress.rangeBucket(query);
+  if(!Number.isInteger(bucket)) return [];
+  if(!streetBuckets.has(bucket)){
+    const source=window.VH_STREET_RANGES?.[bucket];
+    const data=source ? Promise.resolve(JSON.parse(source)) :
+      fetch("js/streets/"+bucket+".json?v=tiger2025",{signal:AbortSignal.timeout(2800)})
+        .then(response=>{if(!response.ok) throw Error("Street index unavailable");return response.json();});
+    streetBuckets.set(bucket,data);
+  }
+  try{
+    return EventAddress.rangeMatches(query,await streetBuckets.get(bucket),lookupZip);
+  }catch{
+    streetBuckets.delete(bucket);
+    return [];
+  }
+}
+
+async function resolveEventAddresses(form,query){
   const sample=DB.live ? [] : sampleAddresses(query);
-  if(sample.length || !onlineAddresses()) return sample;
+  if(sample.length) return {items:sample};
+  if(!onlineAddresses()) return {items:await regionalAddresses(query)};
+  const remote=findEventAddresses(form,query).then(items=>({items}),()=>({items:[],failed:true}));
+  // Do not leave a known local address waiting on a slow network or browser
+  // attestation. A late response cannot change the organizer's selection.
+  const local=regionalAddresses(query).catch(()=>[]);
+  const early=local.then(async items=>{
+    if(!items.length) return remote;
+    await new Promise(resolve=>setTimeout(resolve,DB.live ? 1600 : 700));
+    return {items};
+  });
+  const response=await Promise.race([remote,early]);
+  if(response.items.length) return response;
+  return {...response,items:await local};
+}
+
+
+async function findEventAddresses(form,query){
   const clubId=asId(form.elements.club.value)||null;
   const cache=form.addressCache ||= new Map();
-  const key=JSON.stringify([clubId,query.toLowerCase()]);
+  const key=JSON.stringify([clubId,EventAddress.postal(query)]);
   if(cache.has(key)) return cache.get(key);
   const {items}=DB.live ? await Cloud.workspace("lookupEventAddress",{query,clubId}) :
     await Cloud.workspace("demoAddress",{query},{publicAccess:true});
@@ -99,18 +134,18 @@ async function findEventAddresses(form,query){
     valid.sort((a,b)=>miles(a)-miles(b));
   }
   if(cache.size>=16) cache.delete(cache.keys().next().value);
-  cache.set(key,valid);
+  if(valid.length) cache.set(key,valid);
   return valid;
 }
 
 function suggestEventAddresses(form){
   closeAddressResults(form);
   form.addressSelection=null;
-  if(form.manualAddress) return;
   const query=form.elements.street.value.trim().replace(/\s+/g," ");
   for(const name of ["city","state","zip"]) form.elements[name].value="";
   showLocality(form,false);
-  if(query.length<5 || !EventAddress.streetNumber.test(query)) return;
+  if(!EventAddress.streetNumber.test(query)) return;
+  if(query.length<5 || query.slice(query.indexOf(" ")+1).length<3) return;
   const request={};
   form.addressRequest=request;
   const current=()=>form.isConnected && form.addressRequest===request;
@@ -118,10 +153,17 @@ function suggestEventAddresses(form){
   async function search(){
     if(!current()) return;
     status.textContent="Looking up addresses…";
+    // A slow lookup must not block typing. Locality edits invalidate the pending request.
+    form.localityTimer=setTimeout(()=>{
+      if(!current()) return;
+      showLocality(form);
+      status.textContent="Still searching. You can fill in the fields below.";
+    },2000);
     let items=[],failure;
-    try{ items=await findEventAddresses(form,query); }
+    try{ ({items,failed:failure}=await resolveEventAddresses(form,query)); }
     catch(error){ failure=error; }
     if(!current()) return;
+    clearTimeout(form.localityTimer);
     form.addressRequest=null;
     const exact=EventAddress.exact(query,items);
     if(exact) return fillEventAddress(form,exact,true);
@@ -142,10 +184,14 @@ function suggestEventAddresses(form){
     }
     if(!items.length){
       showLocality(form);
-      status.textContent=failure ? "Address search is unavailable. Enter the details below." :
-        "No match yet. Add a city or ZIP to your search, or complete the fields below.";
+      form.querySelector("#ef-retry").hidden=!failure;
+      status.textContent=failure ? "Search is unavailable. Enter the details below or retry." :
+        "No match yet. Add a ZIP to the street address or fill in the fields below.";
       return;
     }
+    // Keep the list focused while typing. Full street matches in several
+    // places can also be disambiguated by entering a different ZIP below.
+    showLocality(form,items.some(item=>EventAddress.exact(query,[item])));
     form.addressMatches=items;
     const list=form.querySelector("#ef-address-results");
     list.innerHTML=items.map(({address:a},i)=>`<li><button class="address-suggestion" type="button" data-act="chooseEventAddress" data-v="${i}">
@@ -173,7 +219,7 @@ function waitForEventAddress(form,proceed){
 
 function eventEditorStep(form, step){
   closeAddressResults(form);
-  if(step===2 && !form.addressSelection && form.elements.street.value && form.querySelector("#ef-locality").hidden){
+  if(step===2 && !form.addressSelection && form.elements.street.value && !form.elements.city.value && !form.elements.state.value && !form.elements.zip.value){
     suggestEventAddresses(form);
   }
   form.dataset.step=step;
@@ -204,7 +250,7 @@ function moveEventEditor(form, delta){
       const club=clubById(clubId);
       const audience=!club ? "Public" : club.visibility==="public" ? `${club.name} · Public` : `${club.name} · Members and invited guests`;
       form.querySelector("#event-draft-summary").innerHTML=`<div class="event-review"><h4>${esc(d.title)}</h4>
-        <p>${esc(fmtDate(d.date))} · ${esc(timeRange(d))}</p><p>${esc(d.location)}</p>
+        <p>${esc(fmtDate(d.date))} · ${esc(timeRange(d))}</p>${d.venueName ? `<p class="event-review-venue"><strong>${esc(d.venueName)}</strong><br>${esc(EventAddress.display(d.address))}</p>` : `<p>${esc(d.location)}</p>`}
         <p>${esc(audience)} · ${n} ${n===1 ? "spot" : "spots"}${repeat ? ` · ${repeat+1} weekly shifts` : ""}</p></div>
         <p class="muted small">${club && club.visibility!=="public" ? "Members can find this shift in Club events after publishing." : "Volunteers can find this shift in Public Opportunities after publishing."}</p>`;
     }
@@ -215,7 +261,7 @@ function moveEventEditor(form, delta){
 
 document.addEventListener("input",event=>{
   const el=event.target;
-  if(["ef-loc","ef-city","ef-state","ef-zip"].includes(el.id)){
+  if(["ef-loc","ef-city","ef-state","ef-zip","ef-venue"].includes(el.id)){
     el.removeAttribute("aria-invalid");
     el.form.querySelector("#e-"+el.name).textContent="";
     if(!el.form.querySelector('[aria-invalid="true"]')) el.form.querySelector("#ef-err").textContent="";
@@ -242,6 +288,7 @@ document.addEventListener("keydown",event=>{
     event.preventDefault();
     event.stopImmediatePropagation();
     closeAddressResults(form);
+    showLocality(form);
     form.elements.street.focus();
   }else if(["ArrowDown","ArrowUp"].includes(event.key)){
     event.preventDefault();

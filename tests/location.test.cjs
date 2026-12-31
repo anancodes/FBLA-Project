@@ -86,3 +86,66 @@ test('demo map results are public coordinates only, independently capped and nev
   counts.set("dailyUsage/demoAddresses",{day:data.day(),count:30});
   await assert.rejects(addressSuggestions({...data,query:"123 Something Else"}),/beta limit/);
 });
+
+test("street suffixes, punctuation and directionals produce consistent search terms",()=>{
+  const A=require("../volunteerhub-web/vh-web/js/event-address");
+  for(const [short,long] of [["St.","Street"],["Blvd","Boulevard"],["Rd","Road"],["Av","Avenue"],["Dr","Drive"],
+    ["Ct","Court"],["Pkwy","Parkway"],["Trl","Trail"],["Ln","Lane"],["Cir","Circle"],["Pl","Place"]]){
+    const street="1000 Example ";
+    assert.equal(A.normalize(street+short),A.normalize(street+long));
+    assert.equal(A.postal(street+short),A.postal(street+long));
+  }
+  assert.equal(A.postal("24033 Cinco Ranch Boulevard"),"24033 CINCO RANCH BLVD");
+  assert.equal(A.postal("123 Main Street Northwest"),"123 MAIN ST NW");
+  assert.equal(A.postal("123 N Main Street"),A.postal("123 North Main St."));
+});
+
+test("regional ZIP lookup respects block ranges, side of street and supplied locality",()=>{
+  const A=require("../volunteerhub-web/vh-web/js/event-address");
+  const places=zip=>run("lookupZip('"+zip+"')");
+  for(const [street,zip] of [["24033 Cinco Ranch Blvd","77494"],["24033 Cinco Ranch Boulevard","77494"],
+    ["20700 Kingsland Blvd","77450"],["6301 South Stadium Lane","77494"],["2225 Porter Road","77493"]]){
+    const data=require("../volunteerhub-web/vh-web/js/streets/"+A.rangeBucket(street)+".json");
+    const matches=A.rangeMatches(street,data,places);
+    assert.equal(A.exact(street,matches)?.address.zip,zip,street);
+    assert.equal(matches[0].point,undefined);
+  }
+  const segments={"Example St":[["77494",201,299],["77450",200,298]]};
+  const check=q=>A.rangeMatches(q,segments,places).map(m=>m.address.zip);
+  assert.deepEqual(check("201 Example Street"),["77494"]);
+  assert.deepEqual(check("202 Example St"),["77450"]);
+  assert.deepEqual(check("302 Example St"),[]);
+  assert.deepEqual(check("201 Example St, Boston MA"),[]);
+  assert.deepEqual(check("201 Example St 77450"),[]);
+});
+
+test("Census range lookup recovers a missing building without substituting a nearby school",async()=>{
+  const {addressSuggestions,verifiedPoint,parseCensus}=require("../functions/address-lookup");
+  const match={matchedAddress:"24033 CINCO RANCH BLVD, KATY, TX, 77494",
+    coordinates:{x:-95.780295,y:29.740389},addressComponents:{city:"KATY",state:"TX",zip:"77494"}};
+  const census={result:{addressMatches:[match]}};
+  const query="24033 Cinco Ranch Boulevard";
+  const requests=[];
+  const fetcher=async url=>{
+    requests.push(url.hostname);
+    if(url.hostname==="photon.komoot.io") return {ok:true,json:async()=>({features:[
+      {properties:{housenumber:"23440",street:"Cinco Ranch Boulevard",city:"Katy",state:"Texas",postcode:"77494",countrycode:"US"},
+        geometry:{type:"Point",coordinates:[-95.7,29.7]}}
+    ]})};
+    assert.equal(url.searchParams.get("address"),"24033 CINCO RANCH BLVD");
+    return {ok:true,json:async()=>census};
+  };
+  const db={doc:k=>k,runTransaction:cb=>cb({get:async()=>({get:()=>undefined}),set:()=>{}})};
+  const options={db,query,secret:"test-secret",day:()=>"2026-01-01",check:assert.ok,actor:{id:"officer"},fetcher};
+  const [row]=await addressSuggestions(options);
+  assert.deepEqual(requests,["photon.komoot.io","geocoding.geo.census.gov"]);
+  assert.deepEqual(row.address,{street:"24033 Cinco Ranch Blvd",city:"Katy",state:"TX",zip:"77494"});
+  assert.equal(row.range,true);
+  assert.deepEqual(verifiedPoint(options.secret,"officer",row.address,row.proof),{lon:match.coordinates.x,lat:match.coordinates.y});
+  assert.deepEqual(parseCensus(census,"24035 Cinco Ranch Blvd"),[]);
+  assert.deepEqual(parseCensus(census,"24033 Cinco Ranch Blvd 77450"),[]);
+  assert.deepEqual(parseCensus(census,"24033 Wrong Street"),[]);
+  const [demo]=await addressSuggestions({...options,query:"24033 Cinco Ranch Blvd.",actor:null});
+  assert.equal(demo.proof,undefined);
+  assert.equal(requests.length,2);
+});

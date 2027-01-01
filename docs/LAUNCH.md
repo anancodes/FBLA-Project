@@ -1,5 +1,7 @@
 # Altruit release checklist
 
+For a hostname change, use the [domain options and switch checklist](DOMAIN.md) before updating public links.
+
 ## Prepare the release
 
 - Use the reviewed GitHub branch as the release candidate. Vercel project **altruit** uses Node 22, matches `package.json`, and serves [altruit.vercel.app](https://altruit.vercel.app/). Pushing `main` builds a production release.

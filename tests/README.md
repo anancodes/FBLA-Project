@@ -4,7 +4,7 @@ Run these commands at the repository root with Node 22. The server uses the root
 
 ```sh
 npm ci
-npm test
+npm run check
 npm run build
 npm install --prefix /tmp/volunteerhub-tools --no-save --package-lock=false \
   firebase-tools@14 firebase@11 @firebase/rules-unit-testing@4 playwright axe-core
@@ -15,6 +15,8 @@ export BROWSER_PATH=/usr/bin/chromium
 ```
 
 If Chromium is unavailable, run `playwright install chromium` and unset `BROWSER_PATH`. A build without an App Check key supports demo testing. Never copy production credentials into these tests.
+
+Use the latest Node 22 patch (22.13 or newer). `npm run check` runs ESLint, Prettier verification and the unit suite. Run `npm run format` to format maintained JavaScript and CSS. The [code and field guide](../docs/CODEBASE.md) explains the classic browser script scope.
 
 ## Browser and accessibility
 

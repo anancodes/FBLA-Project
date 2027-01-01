@@ -14,7 +14,7 @@ Open `volunteerhub-web/vh-web/index.html` with your local preview workflow. For 
 
 For the competition’s offline fallback, run `node scripts/build-demo.cjs Altruit-demo.html` and open the file directly. Choose **Create an account → Open demo** to enter one fictional workspace with volunteer and coordinator tools. Sample records are stored on that device. Hosted accounts always use Firebase. [Firebase setup](volunteerhub-web/vh-web/SETUP-FIREBASE.md)
 
-Run `npm ci` and `npm test` with Node 22 at the repository root. `npm run build` generates `public/`. See [test instructions](tests/README.md) for the local API and the Firebase emulators. Only Vercel runs the production API. A static server alone cannot save live changes.
+Run `npm ci` and `npm run check` with an up-to-date Node 22 release at the repository root. `npm run build` generates `public/`. See [test instructions](tests/README.md) for the local API and the Firebase emulators. Only Vercel runs the production API. A static server alone cannot save live changes.
 
 ## Why this stack fits the event
 
@@ -30,7 +30,7 @@ The browser demo and the server share the same service-hour calculation. The liv
 
 **Clubs** shows private memberships. Join with a code, log outside service and see progress toward your club’s goal. For open clubs, find the club in **Opportunities** and sign up for a shift directly.
 
-**Admin** lists the clubs you manage. You can create five active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. You can set a member hour goal and term during setup or add one later. Open clubs show checked-in account holders and their hours. Guest service appears in the club total. When creating an event, enter a numbered street or paste a full US address. Street abbreviations and full forms both work. Check the suggested city, state and ZIP, or fill them in if search misses. Add a venue name if it helps volunteers find the entrance. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. Past events keep their rosters for attendance corrections.
+**Admin** lists the clubs you manage. You can create five active clubs, and helping another club does not use a slot. Choose the club type at creation. Private clubs have join codes and outside-hour approvals. You can set a member hour goal and term during setup or add one later. Open clubs show checked-in account holders and their hours. Guest service appears in the club total. When creating an event, enter a numbered street or paste a full US address. Street abbreviations and full forms both work. Check the suggested city, state and ZIP, or fill them in if search misses. Add a venue name if it helps volunteers find the entrance. Upcoming events have a **QR code** button beside **Roster** and **Edit**. The link registers a volunteer for one event without making them a club member. A shift can last up to 12 hours. Once attendance is recorded, its date and time are locked. Past events keep their rosters for attendance corrections.
 
 **Discussions** combines announcements and personal notices in the Inbox. Authorized organizers can post updates. Use the contact email on a club or event for individual conversations.
 
@@ -40,13 +40,16 @@ Club managers set a term goal and shortfall threshold in **Admin → My clubs**.
 
 ## Project structure
 
+[Code and field guide](docs/CODEBASE.md) · [Domain options and switch checklist](docs/DOMAIN.md)
+
 | File | What it does |
 |---|---|
-| `index.html` | Page skeleton; loads the stylesheet and scripts in order |
+| `index.html` | Page skeleton and load order for styles and scripts |
 | `css/styles.css` | Existing screen styles, with colors defined once as variables |
 | `css/open-agenda.css` | Shared Open agenda website design |
 | `css/landing.css` | Scoped public landing and account design |
-| `js/utils.js` | General helpers: dates, times, HTML escaping, CSV |
+| `js/utils.js` | Date display, HTML escaping and CSV helpers |
+| `js/shift-time.js`, `js/input-rules.js` | Shared time, recurrence, attendance and contact validation rules |
 | `js/data.js` | Constants and the sample (seed) data |
 | `js/store.js` | App data, saving/loading with localStorage, waitlist logic, query helpers |
 | `js/validation.js` | Input validation and error display |

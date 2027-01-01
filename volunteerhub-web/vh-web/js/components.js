@@ -297,22 +297,32 @@ function copyCSV(text) {
 }
 
 /* ----- Export and print ----- */
-// Saves text as a file. Returns false if the browser blocked it.
-function downloadFile(name, text, type) {
+// CSV and calendar exports supply text and a MIME type. QR images arrive as
+// canvas blobs. Keep the URL alive briefly so the browser can start the download.
+function downloadFile(name, contents, type) {
+  let url, anchor;
   try {
-    const url = URL.createObjectURL(new Blob([text], { type }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    const file = contents instanceof Blob ? contents : new Blob([contents], { type });
+    url = URL.createObjectURL(file);
+    anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = name;
+    document.body.appendChild(anchor);
+    anchor.click();
     return true;
-  } catch (e) {
+  } catch {
     return false;
+  } finally {
+    anchor?.remove();
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 }
+
+function downloadCSV(name, text) {
+  if (downloadFile(name, text, "text/csv")) toast(`Downloaded ${name}.`);
+  else copyCSV(text);
+}
+
 // Saves an event as a calendar file (.ics) that Google Calendar, Outlook, and Apple Calendar can open.
 function downloadICS(e) {
   const icsText = s =>
@@ -386,22 +396,6 @@ function trustBox(e) {
     : `<div class="trust warn"><b>${icon("alert")}This organizer isn't verified yet</b><p>${esc(p.name)}${p.org ? ` (${esc(p.org)})` : ""} hasn't been checked by Altruit. Volunteer opportunities never ask you to pay, share bank details, or send ID numbers. Meet in public places, and tell a parent or guardian where you're going.</p><p class="small muted">Posted ${posted}${updated}</p></div>`;
 }
 
-// Saves text as a .csv file. Falls back to copy-and-paste if the browser blocks downloads.
-function downloadCSV(name, text) {
-  try {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    toast(`Downloaded ${name}.`);
-  } catch (e) {
-    copyCSV(text);
-  }
-}
 // mode "page" prints the current screen; mode "modal" prints only the open pop-up (rosters).
 function printView(mode) {
   const cls = "print-" + mode,

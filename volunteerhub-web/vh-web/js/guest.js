@@ -6,7 +6,7 @@ const CLUB_CODE_PATTERN = /^[A-Z0-9]{2,6}-([A-Z0-9]{6}|[A-Z0-9]{12})$/;
 const GUEST_FLAG = "volunteerhub-guest"; // this browser holds a guest pass (keep the sign-in after the tab closes)
 
 /* ----- Links ----- */
-// Reads ?invite=, ?join= and ?event= once at start-up, then removes them from the address bar.
+// Consume the shift token or legacy invite once, then remove it from the address bar.
 function readInviteFromURL() {
   let params;
   try {
@@ -119,21 +119,14 @@ function downloadQR(text, title) {
   g.fillStyle = "#333";
   g.fillText("Scan to sign up for this event.", size / 2, size + 48);
   canvas.toBlob(blob => {
-    if (!blob)
-      return toast("Your browser couldn't create the image. Take a screenshot of the code instead.", "bad");
-    const a = document.createElement("a"),
-      href = URL.createObjectURL(blob);
-    a.href = href;
-    a.download = `altruit-qr-${
+    const slug =
       String(title)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "guest"
-    }.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
+        .replace(/^-|-$/g, "") || "guest";
+    if (!blob || !downloadFile(`altruit-qr-${slug}.png`, blob)) {
+      return toast("Your browser couldn't save the image. Take a screenshot of the code instead.", "bad");
+    }
     toast("QR code downloaded.");
   }, "image/png");
 }
@@ -156,7 +149,7 @@ function shareEvent(id, trigger) {
     event = eventById(id);
   if (!canEditEvent(event)) return;
   // A different device can preview built-in examples, never custom records from this browser.
-  const fixture = ui.demo && seed().events.find(e => e.id === id);
+  const fixture = ui.demo && prepareDemoSample(seed()).events.find(e => e.id === id);
   const preview =
     fixture &&
     ["title", "clubId", "date", "start", "end", "location", "desc"].every(key => event[key] === fixture[key]);
@@ -304,7 +297,7 @@ function localEventInvite(invite, allowExample = false) {
   const data = invite.sample ? demoWorkspace() : state;
   const link = data.workspaceLinks?.[invite.code];
   if (allowExample && invite.sample && !link && invite.example) {
-    const example = data.events.find(e => e.id + "." + e.date === invite.example);
+    const example = prepareDemoSample(seed()).events.find(e => e.id + "." + e.date === invite.example);
     if (example && !eventHasEnded(example)) return { event: example, preview: true };
   }
   const event = data.events.find(item => item.id === (link?.eventId || invite.legacyEventId));

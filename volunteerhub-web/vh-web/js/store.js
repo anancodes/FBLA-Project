@@ -79,7 +79,14 @@ function demoWorkspace() {
   try {
     sample = JSON.parse(localStorage.getItem(DEMO_KEY) || "null");
   } catch (e) {}
-  if (sample?.v !== DATA_VERSION) sample = seed();
+  const workspace = prepareDemoSample(sample?.v === DATA_VERSION ? sample : seed());
+  workspace.prefs = loadPrefs();
+  return workspace;
+}
+
+// A fresh QR preview must use the same built-in shifts as the demo, including
+// the owner's check-in example. It must never load edits from local storage.
+function prepareDemoSample(sample) {
   // Upgrade saved public demos once. Never recreate deleted clubs or reset attendance.
   if (!sample.ownerDemo) {
     const nhs = sample.clubs.find(c => c.id === 2 && c.createdBy === 1);
@@ -110,7 +117,6 @@ function demoWorkspace() {
     }
     sample.ownerDemo = true;
   }
-  sample.prefs = loadPrefs();
   return sample;
 }
 function offlineState() {

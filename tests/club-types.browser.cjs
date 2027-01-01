@@ -150,20 +150,35 @@ test("hours downloads include only published organizer contacts on request", asy
 
 test("a fresh device can preview a built-in sample QR without entering personal data", async t => {
   const admin = await helper.page(t);
+  // Keep the same-day example open even if the suite runs in the evening.
+  const morning = new Date("2027-01-19T14:00:00Z");
+  await admin.clock.setFixedTime(morning);
+  await admin.reload();
   await admin.locator(".entry-links [href='#signup']").click();
   await admin.locator("[data-act=startDemo]").click();
   await admin.waitForSelector(".pv-sidebar");
   await admin.evaluate(() => handlers.nav("events"));
-  const button = admin.locator(".admin-events [data-act=shareEvent]").first();
+  const todayId = await admin.evaluate(() => state.events.find(e => e.date === TODAY && e.clubId === 2).id);
+  const button = admin.locator('.admin-events [data-act=shareEvent][data-id="' + todayId + '"]');
   const title = await button.evaluate(el => eventById(asId(el.dataset.id)).title);
   await button.click();
   const link = await admin.locator("#share-link").inputValue();
   assert.ok(new URL(link).searchParams.get("example"));
   const phone = await helper.page(t, { viewport: { width: 360, height: 800 } });
+  await phone.clock.setFixedTime(morning);
   await phone.goto(link);
   await phone.getByText(/Demo preview/).waitFor();
   assert.equal(await phone.locator("h1").textContent(), title);
   assert.equal(await phone.locator("#eventGuestForm").count(), 0);
+
+  // A local title edit must never appear in a shareable sample URL.
+  await admin.keyboard.press("Escape");
+  await admin.evaluate(id => {
+    eventById(id).title = "Local only";
+  }, todayId);
+  await button.click();
+  const edited = await admin.locator("#share-link").inputValue();
+  assert.equal(new URL(edited).searchParams.has("example"), false);
 });
 
 test("private club goals are optional, validated, reviewed and saved with the club", async t => {
@@ -203,4 +218,27 @@ test("private club goals are optional, validated, reviewed and saved with the cl
     start: "2027-09-01",
     end: "2027-12-01",
   });
+});
+
+test("a failed file download releases the object URL and offers the CSV copy fallback", async t => {
+  const page = await helper.page(t);
+  const result = await page.evaluate(async () => {
+    let revoked = false;
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = url => {
+      revoked = true;
+      revoke(url);
+    };
+    HTMLAnchorElement.prototype.click = () => {
+      throw new Error("Download blocked");
+    };
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    const before = document.links.length;
+    downloadCSV("records.csv", "Activity,Hours");
+    const cleanup = await new Promise(resolve => {
+      setTimeout(() => resolve(revoked && document.links.length === before), 1700);
+    });
+    return { cleanup, text: document.querySelector("#csvbox")?.value };
+  });
+  assert.deepEqual(result, { cleanup: true, text: "Activity,Hours" });
 });

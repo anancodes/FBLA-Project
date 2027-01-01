@@ -7,7 +7,11 @@
   },
   "scripts": {
     "build": "node scripts/build-vercel.cjs",
-    "test": "node --test tests/backend.test.cjs tests/location.test.cjs tests/hour-alerts.test.cjs"
+    "test": "node --test tests/backend.test.cjs tests/location.test.cjs tests/hour-alerts.test.cjs tests/shift-time.test.cjs",
+    "lint": "node scripts/check-code.cjs",
+    "format": "prettier --write \"api/*.js\" \"functions/*.js\" \"scripts/*.cjs\" \"tests/*.cjs\" \"volunteerhub-web/vh-web/js/**/*.js\" \"volunteerhub-web/vh-web/css/*.css\"",
+    "format:check": "prettier --check \"api/*.js\" \"functions/*.js\" \"scripts/*.cjs\" \"tests/*.cjs\" \"volunteerhub-web/vh-web/js/**/*.js\" \"volunteerhub-web/vh-web/css/*.css\"",
+    "check": "npm run lint && npm run format:check && npm test"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",
@@ -16,5 +20,11 @@
   },
   "overrides": {
     "@firebase/database-compat": "2.1.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3"
   }
 }

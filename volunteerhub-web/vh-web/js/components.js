@@ -1,6 +1,6 @@
 /*
  * components.js
- * Reusable UI building blocks shared by many screens: logo, date chips, status pills,
+ * Reusable UI building blocks shared by many screens: logo, status pills,
  * progress meters, toasts, two-step confirm buttons,
  * the pop-up modal, CSV download/copy, printing, and the month calendar.
  */
@@ -39,7 +39,6 @@ const ICONS = {
   hourglass:'<path d="M7 3h10M7 21h10M8 3v3a4 4 0 0 0 8 0V3M8 21v-3a4 4 0 0 1 8 0v3"/>',
 };
 const icon = (name, cls = "") => `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
-function dateChip(d){ const x = parseDate(d); return `<div class="datechip" aria-hidden="true"><span>${x.toLocaleDateString("en-US",{month:"short"})}</span><strong>${x.getDate()}</strong><span>${x.toLocaleDateString("en-US",{weekday:"short"})}</span></div>`; }
 function statusPill(st){ const m = {attended:["good","Attended"], "no-show":["bad","No-show"], registered:["accent","Signed up"], waitlist:["mark","Waitlist"], cancelled:["","Cancelled"]}[st]; return `<span class="pill ${m[0]}">${m[1]}</span>`; }
 function progressPercent(value, max){ return Number.isFinite(value) && Number.isFinite(max) && max > 0 ? Math.max(0,Math.min(100,value / max * 100)) : 0; }
 function progressMeter(value, max, label, role = "meter", text = ""){
@@ -47,7 +46,6 @@ function progressMeter(value, max, label, role = "meter", text = ""){
   const color = `color-mix(in oklch, var(--progress-${low ? "low" : "mid"}) ${100-mix}%, var(--progress-${low ? "mid" : "full"}) ${mix}%)`;
   return `<div class="meter" role="${role}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${esc(text || `${fmtH(value)} of ${max}`)}" ${role === "progressbar" ? `style="--progress-color:${color}"` : ""}><span style="width:${pct}%"></span></div>`;
 }
-function fillMeter(e){ return progressMeter(activeRegs(e.id).length,e.slots,`Spots filled for ${e.title}`); }
 function toast(msg, kind = ""){
   const t = document.createElement("div"); t.className = `toast ${kind}`; t.textContent = msg;
   const box = $("#toast");
@@ -337,18 +335,6 @@ function listCalToggle(mode, key){
   return `<div class="view-toggle" role="group" aria-label="View as">
     <button type="button" aria-pressed="${mode === "list"}" data-act="viewMode" data-v="${key}:list">List</button>
     <button type="button" aria-pressed="${mode === "calendar"}" data-act="viewMode" data-v="${key}:calendar">Calendar</button></div>`;
-}
-
-/* ----- "Needs attention" list ----- */
-// One list for everything that needs action, instead of a stack of separate banners.
-// items: [{icon, tone, title, detail, action}]; tone colors the icon (accent, good, mark, bad).
-function attentionList(items, heading = "Needs attention"){
-  if (!items.length) return "";
-  return `<section class="card attention"><h2>${heading}</h2>
-    ${items.map(it => `<div class="att-row"><span class="att-icon ${it.tone || "accent"}">${icon(it.icon)}</span>
-      <div class="att-text"><b>${esc(it.title)}</b>${it.detail ? `<span>${it.detail}</span>` : ""}</div>
-      <div class="att-action">${it.action || ""}</div></div>`).join("")}
-  </section>`;
 }
 
 function emailLink(address){

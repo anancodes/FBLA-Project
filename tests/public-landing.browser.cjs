@@ -83,7 +83,7 @@ test('public pages remain readable across sizes, themes and a missing hero image
         assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${mode} ${theme} ${width}px`);
         if(axePath&&width===390){
           assert.ok(fs.existsSync(axePath));await helper.loadAxe(p,axePath);
-          const violations=await p.evaluate(async()=> (await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations);
+          const violations=await p.evaluate(async()=> (await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations);
           assert.deepEqual(violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],`${mode} ${theme}`);
         }
       }
@@ -165,4 +165,18 @@ test('signup keeps optional contact fields out of the first view and offers one 
   assert.equal(await page.locator('#su-location').isVisible(),true);
   await page.getByRole('link',{name:'Sign in',exact:true}).click();
   assert.equal(await demo.count(),0);
+});
+
+test("Auto follows device changes while a manual theme stays selected", async t => {
+  const p = await helper.page(t);
+  await p.emulateMedia({colorScheme:"light"});
+  await p.evaluate(()=>handlers.setTheme("auto"));
+  const light = await p.locator("body").evaluate(el=>getComputedStyle(el).color);
+  await p.emulateMedia({colorScheme:"dark"});
+  await p.waitForSelector('html[data-theme="dark"]');
+  assert.notEqual(await p.locator("body").evaluate(el=>getComputedStyle(el).color),light);
+  await p.evaluate(()=>handlers.setTheme("light"));
+  await p.emulateMedia({colorScheme:"light"});
+  await p.emulateMedia({colorScheme:"dark"});
+  assert.equal(await p.locator("html").getAttribute("data-theme"),"light");
 });

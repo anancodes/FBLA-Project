@@ -108,7 +108,7 @@ async function resolveEventAddresses(form,query){
   const local=regionalAddresses(query).catch(()=>[]);
   const early=local.then(async items=>{
     if(!items.length) return remote;
-    await new Promise(resolve=>setTimeout(resolve,DB.live ? 1600 : 700));
+    await new Promise(resolve=>{ setTimeout(resolve,DB.live ? 1600 : 700); });
     return {items};
   });
   const response=await Promise.race([remote,early]);
@@ -200,7 +200,7 @@ function suggestEventAddresses(form){
     status.textContent=items.length===1 ? "Choose this address if it matches." : "Choose the correct city and ZIP code.";
   }
   // Reuse the pending search if Review is pressed before the typing pause ends.
-  request.run=()=>request.promise ||= search();
+  request.run=()=>{ request.promise ||= search(); return request.promise; };
   form.addressTimer=setTimeout(request.run,500);
 }
 

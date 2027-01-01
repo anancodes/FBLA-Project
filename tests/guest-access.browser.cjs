@@ -103,7 +103,7 @@ test('event sign-up and retired link screens fit phones and pass accessibility c
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       if(!process.env.AXE_CORE_PATH) continue;
       await helper.loadAxe(page,process.env.AXE_CORE_PATH);
-      const violations = await page.evaluate(async()=> (await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations);
+      const violations = await page.evaluate(async()=> (await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations);
       assert.deepEqual(violations.map(issue=>({id:issue.id,nodes:issue.nodes.map(node=>node.target)})),[],theme);
     }
   }

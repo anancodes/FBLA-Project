@@ -105,3 +105,13 @@ test("email codes are bound to the account, limited, expire, and are used once",
   assert.deepEqual(await handlers.verifyEmailCode({code:last},actor),{actionCode:"firebase-fixture"});
   await assert.rejects(handlers.verifyEmailCode({code:last},actor),/Request a new/);
 });
+
+test("contact validation keeps subdomains and rejects malformed hosts and controls", () => {
+  const rules=require("../volunteerhub-web/vh-web/js/input-rules");
+  assert.ok(rules.email.test("member+club@students.example.org"));
+  assert.ok(!rules.email.test("member@example..org"));
+  assert.ok(rules.lineControls.test("name\nsecond line"));
+  assert.ok(!rules.bodyControls.test("note\nsecond line"));
+  assert.ok(rules.bodyControls.test("note\0"));
+  assert.equal(rules.phoneDigits("(555) 555-0123"),"5555550123");
+});

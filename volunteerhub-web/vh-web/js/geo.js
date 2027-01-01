@@ -58,7 +58,6 @@ function nearestZip(lat, lon){
   return best;
 }
 
-const placeName = z => z ? `${z.city}, ${z.st}` : "";
 const fmtMiles = m => m < 0.95 ? "Under 1 mi" : `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`;
 
 // Keep ZIP codes as strings so leading zeros survive storage and lookup.

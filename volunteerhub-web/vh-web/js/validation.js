@@ -10,14 +10,14 @@
 const V = {
   text: (value, label, min, max, multiline = false) => {
     const length = [...value].length;
-    const controls = multiline ? /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/ : /[\x00-\x1F\x7F]/;
+    const controls = multiline ? InputRules.bodyControls : InputRules.lineControls;
     if (length < min) return `Enter at least ${min} characters for ${label}.`;
     if (length > max) return `Keep ${label} to ${max.toLocaleString()} characters.`;
     return controls.test(value) ? "Remove unsupported control characters." : "";
   },
   name: v => V.text(v.trim(), "your name", 2, 80),
-  email: v => v.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? "Enter a valid email, like name@example.org." : "",
-  phone: v => { const d = v.replace(/[\s\-().]/g, ""); return v.length > 30 || (d && !/^\d{10}$/.test(d)) ? "Phone must be 10 digits, like 555-123-4567." : ""; },
+  email: v => v.trim().length > InputRules.emailLimit || !InputRules.email.test(v.trim()) ? "Enter a valid email, like name@example.org." : "",
+  phone: v => { const d = InputRules.phoneDigits(v); return v.length > 30 || (d && !/^\d{10}$/.test(d)) ? "Phone must be 10 digits, like 555-123-4567." : ""; },
   password: v => {
     const length = [...v].length;
     if (length > 128) return "Use no more than 128 characters.";
@@ -26,7 +26,7 @@ const V = {
   },
 };
 function showErrors(form, errs, prefix = "e-"){
-  form.querySelectorAll(".ferr").forEach(el => el.textContent = "");
+  form.querySelectorAll(".ferr").forEach(el => {el.textContent = "";});
   form.querySelectorAll("[aria-invalid]").forEach(el => el.removeAttribute("aria-invalid"));
   let first = null;
   Object.entries(errs).forEach(([k, msg]) => {

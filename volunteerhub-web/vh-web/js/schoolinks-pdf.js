@@ -1,6 +1,7 @@
 "use strict";
 
 const SchoolinksPDF = (() => {
+  const rules = typeof module === "undefined" ? InputRules : require("./input-rules");
   const maxBytes = 512 * 1024, maxPages = 20, maxEntries = 100;
   class ReportError extends Error {}
   const firstError = "Choose the original SchooLinks Experience Tracking Detailed Report PDF.";
@@ -46,8 +47,7 @@ const SchoolinksPDF = (() => {
     const status = schoolStatus.toLowerCase();
     const decision = status === "approved" ? "approved" :
       ["pending school staff approval","school staff approval"].includes(status) ? "pending" : "skip";
-    const address = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
-    const contact = supervisor.length <= 254 && address.test(supervisor) ? supervisor.toLowerCase() : "";
+    const contact = supervisor.length <= rules.emailLimit && rules.email.test(supervisor) ? supervisor.toLowerCase() : "";
     return {date,hours,place:activity,activity,experience,supervisor:contact ? "" : supervisor.slice(0,80),
       contact,schoolStatus:schoolStatus.slice(0,80),decision};
   }

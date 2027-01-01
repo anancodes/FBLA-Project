@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ctx = vm.createContext({orgPlace:() => 'Washington, DC'});
-for (const name of ['utils.js','zipdata.js','geo.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,'../volunteerhub-web/vh-web/js',name),'utf8'),ctx);
+const ctx = vm.createContext({});
+for (const name of ['shift-time.js','utils.js','zipdata.js','geo.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,'../volunteerhub-web/vh-web/js',name),'utf8'),ctx);
 const run = expression => vm.runInContext(expression,ctx);
 
 test('ZIP lookup keeps leading zeros and validates known ZIP codes', () => {

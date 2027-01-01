@@ -7,8 +7,7 @@ const Address=require("../volunteerhub-web/vh-web/js/event-address");
 const {verifiedPoint}=require("./address-lookup");
 const schoolinksPDF=require("../volunteerhub-web/vh-web/js/schoolinks-pdf");
 const {requireValue:check}=require("./workspace");
-const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
-const duration=e=>(minutes(e.end)-minutes(e.start))/60;
+const {duration, maxShiftHours, scheduleLocked} = require("../volunteerhub-web/vh-web/js/shift-time");
 
 module.exports=function records({db,doc,query,value,member,isManager,fullAccount,orgManager,managesEvent,roster,profile,
   transact,day,plusDays,stamp,audit,tally,expiredEvent,promote,applyPromotions,occupied,waiters,canManageOwnership,hash,secret}){
@@ -68,9 +67,15 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
       const owned=await tx.get(query("events","postedBy",actor.id).where("date",">=",day()).limit(1));
       check(owned.empty,"Finish or cancel your upcoming events first.",409);
       if(action==="deleteCheck") return {ok:true};
-      for(const row of memberships.docs){
-        tx.delete(row.ref);
-        tx.update(doc("clubs",row.get("clubId")),{memberCount:FieldValue.increment(-1)});
+      // Club deletion removes its parent first. Its cleanup job still needs any
+      // remaining membership to find the user's private mailbox. Leave that row
+      // for the job instead of trying to update a missing parent.
+      const refs=memberships.docs.map(row=>doc("clubs",row.get("clubId")));
+      const clubs=refs.length ? await tx.getAll(...refs) : [];
+      for(const [i,club] of clubs.entries()){
+        if(!club.exists) continue;
+        tx.delete(memberships.docs[i].ref);
+        tx.update(club.ref,{memberCount:FieldValue.increment(-1)});
       }
       tx.delete(ref);
       tx.delete(doc("directory",actor.id));
@@ -202,10 +207,12 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
 
   async function eventAction({event:input,repeat,requestId},actor,tx){
     const {addressProof,...e}=input;
+    // An omitted venue clears an old label on update, just like an empty input.
+    e.venueName ??= "";
     const ref=doc("events",e.id), old=await value(ref,tx);
     const club=e.clubId && await manager(tx,actor,e.clubId);
     if(!club) check(orgManager(actor),"Request approval to post events.",403);
-    check(duration(e)>0 && duration(e)<=12 && !expiredEvent(e),"Choose an upcoming shift lasting at most 12 hours.");
+    check(duration(e)>0 && duration(e)<=maxShiftHours && !expiredEvent(e),"Choose an upcoming shift lasting at most 12 hours.");
     if(e.address){
       const previousPoint=Address.same(e.address,old?.address) && old.addressPoint;
       e.location=Address.location(e.address,e.venueName);
@@ -221,6 +228,7 @@ module.exports=function records({db,doc,query,value,member,isManager,fullAccount
       const receipt=doc("eventEdits",hash(actor.id+":"+requestId));
       if(await value(receipt,tx)) return;
       const records=await roster(tx,e.id);
+      check(!scheduleLocked(old,e,records),"The date and time are locked once attendance is recorded.",409);
       check(occupied(records)<=e.slots,"There are more bookings than spaces. Review the roster.",409);
       const moved=await promote(tx,e,records);
       const changed=["date","start","end","location","zip"].some(k=>old[k]!==e[k]);

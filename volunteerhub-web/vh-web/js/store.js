@@ -9,7 +9,7 @@
  *
  * Registration statuses:
  *   registered -> signed up for an upcoming shift
- *   waitlist   -> event was full; waiting in line for a spot (order = registration id)
+ *   waitlist   -> event was full; waiting in line for a spot (creation time, then registration ID)
  *   attended   -> checked in by a coordinator; hours are credited
  *   no-show    -> signed up but did not come
  *   cancelled  -> the volunteer cancelled
@@ -92,6 +92,8 @@ const ui = {
   view:"dashboard", authMode:"landing", armed:null, csv:null, tour:null,
   requestedRoute:null, fromHistory:false,
   demo:false,        // true while the sample workspace is open (no Firebase reads or writes)
+  // Search and navigation live only for the current view. Radius is in miles,
+  // calendar months use YYYY-MM, and ciEvent is the open check-in roster.
   find:{q:"", location:null, radius:"25"},
   shifts:{mode:"list", allHours:false},
   disclosures:new Set(), club:undefined,
@@ -105,7 +107,6 @@ const currentUser = () => state.users.find(u => u.id === state.session.userId) |
 // contact details) come back as a plain placeholder so screens never break.
 const userById = id => state.users.find(u => u.id === id) || {id, name:memberName(id), email:(state.memberships.find(m => m.userId === id) || {}).email || "", phone:"", role:"volunteer", skills:[], availability:[], hidden:true};
 const eventById = id => state.events.find(e => e.id === id);
-const coordinatorName = () => (state.users.find(u => isOrganizationOrganizer(u) && u.admin) || state.users.find(u => isOrganizationOrganizer(u) && u.verified) || {name:"Volunteer Coordinator"}).name;
 
 /* ----- Registrations ----- */
 // People holding a real spot (waitlisted and cancelled people don't count).
@@ -149,29 +150,6 @@ function fillFromWaitlist(e){
     promoted.push(r);
   }
   return promoted;
-}
-
-// Fixes overbooking. If two people grab the last spot at almost the same moment, both
-// devices may save a sign-up before hearing about the other one (a "race condition").
-// Sign-up ids are based on the time they were made, so the newest sign-ups beyond the
-// limit move to the waitlist. Every device runs this, and each only changes what it's
-// allowed to (your own sign-up, or any sign-up if you manage the event), so it settles
-// within about a second. Returns the sign-ups that were moved.
-function fixOverbooking(e){
-  const moved = [];
-  if (e.date < TODAY) return moved;
-  const extra = activeRegs(e.id).length - e.slots;
-  if (extra <= 0) return moved;
-  const newest = activeRegs(e.id).filter(r => r.status === "registered").sort((a, b) => compareRegistrations(b, a)).slice(0, extra);
-  for (const r of newest){
-    if (!DB.canManageReg(r)) continue;
-    DB.update("regs", r, {status:"waitlist"});
-    const me = currentUser(), pos = waitlistPosition(r);
-    notify(r.userId, `Someone took the last spot in ${e.title} a moment before you. You're #${pos} on the waitlist and will be signed up automatically if a spot opens.`, `bump-${r.id}`, e.clubId);
-    if (me && r.userId === me.id) toast(`Someone took the last spot in ${e.title} just before you. You're #${pos} on the waitlist.`, "bad");
-    moved.push(r);
-  }
-  return moved;
 }
 
 /* ----- Notices (personal updates) and announcements ----- */
@@ -220,7 +198,6 @@ function eventEmail(e){
 }
 /* ----- Locations ----- */
 const homeZip = () => lookupZip(state.org.zip) || lookupZip(DEFAULT_HOME_ZIP);
-const orgPlace = () => placeName(homeZip());
 const eventHasLocation = e => !!e.addressPoint || !!lookupZip(e.zip) || venueOf(e).east !== undefined;
 // Where an event is: the ZIP a coordinator typed for it, or its saved place's position around the home ZIP.
 function eventPoint(e){

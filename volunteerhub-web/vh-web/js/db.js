@@ -7,8 +7,8 @@ const isOrganizationOrganizer = u => !!u && (u.organizer === true || u.role === 
 const DB = {
   live: false,      // true while signed in to the real database
 
-  // Unique ids: small counting numbers in demo mode; time-based numbers in live
-  // mode so two people creating things at the same moment never collide.
+  // Demo IDs are sequential. Live IDs are candidates for a server transaction,
+  // which checks for an existing record before it accepts a new one.
   newId(coll){
     return this.live ? Date.now() * 100 + Math.floor(Math.random() * 100) : nid(state[coll]);
   },

@@ -1,9 +1,6 @@
 "use strict";
 
-// One compact event row: date chip, title, time and place, plus something on the right.
-function eventMini(e, right = ""){
-  return `<div class="mini">${dateChip(e.date)}<div style="min-width:0"><h3>${esc(e.title)}</h3><p>${timeRange(e)} · ${esc(e.location)}</p></div><div>${right}</div></div>`;
-}
+// Volunteer views use the same shift rows and service records in demo and live mode.
 
 function shiftCancellationButton(reg, cls = "secondary sm"){
   const label = reg.status === "waitlist" ? "Leave waitlist" : "Cancel sign-up";

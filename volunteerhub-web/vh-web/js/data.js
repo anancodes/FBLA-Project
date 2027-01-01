@@ -1,18 +1,11 @@
 /*
- * data.js
- * App-wide constants (causes, skills, availability) and the sample data used for the demo.
- * VENUES describes each place events happen: street address, parking, accessibility, and
- * where it sits in miles east/north of the organization's home ZIP (set in Settings).
- * EVENT_INFO adds practical details per event type (what to bring and wear, minimum age).
- * seed() builds a fictional nonprofit with volunteers, events, and sign-up history.
- * All names, places, and addresses are made up for the demo. The organization's own
- * name and town come from Settings (state.org), so any nonprofit can make it theirs.
+ * Sample workspace and profile defaults. VENUES offsets are miles from the demo
+ * ZIP centroid. EVENT_INFO supplies preparation notes and age requirements.
+ * Live sessions start from emptyWorkspace in store.js and never seed this data.
  */
 "use strict";
 
 const KEY = "volunteerhub-demo-v1";
-const CATS = ["Food Pantry","Tutoring","Environment","Senior Support","Fundraising","Other"];
-const SKILLS = ["Lifting","Driving","Spanish","Tutoring","Cooking","Tech","First Aid"];
 const AVAIL = ["Weekday mornings","Weekday evenings","Weekends"];
 const DEFAULT_HOUR_GOAL = 60;
 function personalHourGoal(user){

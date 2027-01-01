@@ -261,9 +261,6 @@ function saveClub(form, trigger, draftId){
   if (old){ DB.update("clubs", old, settings); toast(`${club.name} was updated.`); }
   else {
     const clubId = draftId;
-    const record = {id:clubId, ...club, createdBy:u.id};
-    const owner = {id:`${clubId}_${u.id}`, clubId, userId:u.id, role:"owner", name:u.name, email:u.email, joinedAt:TODAY};
-    const code = open ? null : makeCode(club.short);
     const draft = ui.clubDraft;
     const done = () => {
       if (ui.clubDraft === draft){
@@ -274,7 +271,7 @@ function saveClub(form, trigger, draftId){
       toast(open ? `${club.name} was created. Add an event to get started.` : `${club.name} was created. Share the join code with your members.`);
     };
     if (DB.live) return runPending("create-club", "Creating club…", trigger,
-      () => Cloud.createClub(record, owner, code),
+      () => Cloud.createClub({id:clubId,...club}),
       () => {
         const setupIsOpen = ui.clubDraft === draft;
         done();
@@ -286,6 +283,9 @@ function saveClub(form, trigger, draftId){
         if (message) message.textContent = Cloud.friendly(error);
         else toast(Cloud.friendly(error),"bad");
       });
+    const record = {id:clubId, ...club, createdBy:u.id};
+    const owner = {id:`${clubId}_${u.id}`, clubId, userId:u.id, role:"owner", name:u.name, email:u.email, joinedAt:TODAY};
+    const code = open ? null : makeCode(club.short);
     DB.add("clubs", record);
     DB.add("memberships", owner);
     if (code) setClubCode(record, code);
@@ -561,7 +561,7 @@ async function loadHistory(clubId,button){
 
 let schoolinksPDFLoader, schoolinksPDFRetry = 0;
 function getSchoolinksPDF(){
-  return schoolinksPDFLoader ||= (async () => {
+  schoolinksPDFLoader ||= (async () => {
     if (window.VH_OFFLINE_PDF_MODULES){
       const [main,worker] = window.VH_OFFLINE_PDF_MODULES;
       globalThis.pdfjsWorker = await import(worker);
@@ -583,6 +583,7 @@ function getSchoolinksPDF(){
     }
     throw new Error("The PDF reader is unavailable. Choose Review report to retry, or try again later.");
   });
+  return schoolinksPDFLoader;
 }
 
 function openSchoolinksImport(id){

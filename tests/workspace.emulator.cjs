@@ -34,7 +34,7 @@ async function ok(action,data,name){
   return result.body;
 }
 test.before(async()=>{
-  for (const name of ["host","student","classmate","other"]){
+  for (const name of ["host","student","classmate","other","retiring"]){
     const uid=prefix+name, email=uid+"@example.org", password="password-for-test-only";
     await auth.createUser({uid,email,password,emailVerified:true});
     await db.doc("users/"+uid).set({id:uid,name,email,phone:"",skills:[],availability:[],verified:name==="host",organizer:name==="host"});
@@ -529,6 +529,24 @@ test("officers can check in one or all on the Central service date and afterward
   assert.equal((await db.doc("clubs/"+clubId).get()).get("totalHours"),6);
 });
 
+test("attendance locks the schedule while allowing unrelated edits",async()=>{
+  const eventId=id+805;
+  const eventRef=db.doc("events/"+eventId);
+  // Seed a future date to prove the lock is independent of the past-event guard.
+  const original={...event(eventId,undefined,null,4),category:"Other",skills:[],date:"2098-04-05"};
+  await eventRef.set({...original,postedBy:actor.host.uid});
+  const userId=actor.student.uid;
+  await db.doc("regs/"+eventId+"_"+userId).set({eventId,userId,status:"attended",hours:2});
+  const edit=changes=>call("editEvent",{event:{...original,...changes},requestId:crypto.randomUUID()},"host");
+  const moved=await edit({start:"08:00"});
+  assert.equal(moved.status,409);
+  assert.match(JSON.stringify(moved.body),/attendance/);
+  assert.equal((await edit({title:"Updated pantry service"})).status,200);
+  const saved=(await eventRef.get()).data();
+  assert.equal(saved.start,"09:00");
+  assert.equal(saved.title,"Updated pantry service");
+});
+
 test("permanent club closure requires the owner, typed name and resolved obligations, and preserves private service",async()=>{
   const clubId=id+810,eventId=id+811,owner="other",uid=actor[owner].uid;
   const userId=actor.student.uid, name="Service Circle",contact="office@example.org";
@@ -609,4 +627,21 @@ test("interrupted cleanup resumes without losing or duplicating verified service
   assert.equal((await previous.get()).get("event"),undefined);
   assert.equal((await notice.get()).get("clubId"),null);
   for(const ref of [job,cancelled,message,copy]) assert.equal((await ref.get()).exists,false);
+});
+
+test("account deletion during club cleanup updates only the remaining club", async () => {
+  const userId=actor.retiring.uid, active=id+952, closed=id+953;
+  const club=db.doc("clubs/"+active);
+  await club.set({id:active,createdBy:actor.host.uid,memberCount:2});
+  const membership=clubId=>db.doc("memberships/"+clubId+"_"+userId);
+  for (const clubId of [active,closed]) {
+    await membership(clubId).set({clubId,userId,role:"member"});
+  }
+  await db.doc("clubCleanup/"+closed).set({clubId:closed});
+  await ok("deleteProfile",{confirm:true},"retiring");
+  assert.equal((await db.doc("users/"+userId).get()).exists,false);
+  assert.equal((await club.get()).get("memberCount"),1);
+  assert.equal((await membership(active).get()).exists,false);
+  assert.equal((await membership(closed).get()).exists,true);
+  assert.equal((await db.doc("clubs/"+closed).get()).exists,false);
 });

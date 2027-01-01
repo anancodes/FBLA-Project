@@ -16,7 +16,6 @@ const FIREBASE_SCRIPTS = {
   "firebase-firestore-compat.js":"sha384-Ke0FJhH7LyRqDxZ0wt+/OXV38yfQVu7g9VPEEGjYmB4RVOY/ta04uecRhsMwT7V3",
 };
 const FIREBASE_APP_CHECK_INTEGRITY = "sha384-Tsd7RAB2e2isM7pHHNFd4hZbrHBtszy6x4HCQqkLDM7PTHvRAjrMZKBOP2ntQDqc";
-const clean = obj => JSON.parse(JSON.stringify(obj));   // Firestore rejects "undefined" values
 
 const Cloud = {
   enabled:false,     // Firebase settings are filled in
@@ -341,14 +340,12 @@ const Cloud = {
       this.apply();
     });
     const C = this.club; C.key = ""; C.allM = C.allL = null; C.myM = []; C.myL = [];
-    {
-      watch("memberships", fs.collection("memberships").where("userId", "==", me.id), docs => {
+    watch("memberships", fs.collection("memberships").where("userId", "==", me.id), docs => {
         C.myM = docs;
         this.watchClubEvents();
         this.mergeClubs();
       });
       watch("hourLogs", fs.collection("hourLogs").where("userId", "==", me.id), docs => { C.myL = docs; this.mergeClubs(); });
-    }
     if (coordLike) watch("users", fs.collection("directory"), docs => { this.parts.all = docs; this.mergeUsers(); });
     else this.parts.all = null;
   },
@@ -580,7 +577,7 @@ const Cloud = {
       default: throw {workspaceMessage:"This change is unavailable."};
     }
   },
-  createClub({createdBy,...club}){ return this.workspace("createClub",club); },
+  createClub(club){ return this.workspace("createClub",club); },
   setClubCode(clubId){ return this.workspace("rotateCode",{clubId}); },
 
   /* ----- Accounts ----- */

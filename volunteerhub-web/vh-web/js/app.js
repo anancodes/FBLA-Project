@@ -6,12 +6,20 @@
  */
 "use strict";
 
-// Text size, high contrast, and light/dark theme for this device.
+// Resolve Auto here so each stylesheet needs only one dark palette. A change
+// to the device theme must leave an explicit light or dark preference intact.
+const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(){
+  const {theme} = state.prefs;
+  document.documentElement.dataset.theme = theme === "dark" || theme === "light" ? theme : systemTheme.matches ? "dark" : "light";
+}
+systemTheme.addEventListener?.("change", applyTheme);
+
 function applyPrefs(){
-  const root = document.documentElement, t = state.prefs.theme || "auto";
+  const root = document.documentElement;
   root.style.fontSize = state.prefs.font + "px";
   document.body.classList.toggle("hc", !!state.prefs.hc);
-  if (t === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", t);
+  applyTheme();
   positionDisplaySettings();
 }
 

@@ -1,0 +1,9 @@
+# Upstream libraries, generated datasets, editor skills and build output.
+volunteerhub-web/vh-web/js/vendor/
+volunteerhub-web/vh-web/js/zipdata.js
+volunteerhub-web/vh-web/js/streets/
+volunteerhub-web/vh-web/js/pdfjs/
+.agents/
+.claude/
+.impeccable/
+public/

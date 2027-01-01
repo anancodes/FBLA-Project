@@ -1,5 +1,7 @@
 "use strict";
 
+// Organizer views expose actions for the selected event. The API rechecks permissions and attendance.
+
 function concernsModal(){
   const list = openConcerns();
   return `<div class="spread"><h2>Reported concerns</h2><button class="btn secondary sm" data-act="close">Close</button></div>

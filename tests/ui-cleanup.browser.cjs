@@ -442,7 +442,7 @@ test('tutorial follows the revised routes and keyboard focus without marking Inb
 
 test('axe finds no accessibility violations across role screens and account forms', {skip:!axePath},async t => {
   const p = await helper.page(t); await helper.loadAxe(p,axePath);
-  const scan = async label => assert.deepEqual(await p.evaluate(async () => (await axe.run()).violations.map(v => ({id:v.id,targets:v.nodes.map(n => n.target)}))),[],label);
+  const scan = async label => assert.deepEqual(await p.evaluate(async () => (await window.axe.run()).violations.map(v => ({id:v.id,targets:v.nodes.map(n => n.target)}))),[],label);
   for (const [width,theme] of [[1440,'light'],[390,'light'],[1440,'dark'],[390,'dark']]){
     await p.setViewportSize({width,height:1000});
     await p.evaluate(theme => { state.prefs.theme = theme; applyPrefs(); },theme);

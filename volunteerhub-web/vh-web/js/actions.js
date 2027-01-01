@@ -299,10 +299,15 @@ function readEventDraft(form){
     date: !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "Choose a date." : (d.date < TODAY && (!old || old.date !== d.date)) ? "The date can't be in the past." : "",
     start: !/^\d{2}:\d{2}$/.test(d.start) ? "Choose a start time." : "",
     end: !/^\d{2}:\d{2}$/.test(d.end) ? "Choose an end time." : (d.start && d.end <= d.start) ? "End time must be after the start time." :
+      d.start && duration(d) > maxShiftHours ? "Shifts can last up to 12 hours." :
       d.date === TODAY && eventHasEnded(d) ? "Choose an end time in the future." : "",
     slots: !Number.isInteger(n) || n < 1 ? "Enter a whole number of at least 1." : n > 200 ? "The maximum is 200 volunteers." : n < signed ? `${signed} people are already signed up, so you need at least ${signed} spots.` : "",
     repeat: !Number.isInteger(repeat) || repeat < 0 || repeat > 12 ? "Choose from 0 to 12 weeks." : "",
   };
+  if (old && !errs.date && !errs.start && !errs.end && scheduleLocked(old,d,activeRegs(old.id))) {
+    const field = ["date","start","end"].find(key => old[key] !== d[key]);
+    errs[field] = "The date and time are locked once attendance is recorded.";
+  }
   return {id,old,d,repeat,clubId,n,age,errs};
 }
 
@@ -364,7 +369,7 @@ function saveEventForm(form, confirmButton){
   const newMessage = repeat ? `${ev.title} was created for ${repeat + 1} weeks in a row.` : `${ev.title} was created.`;
   const seriesId = DB.live && !old ? (form.seriesId ||= DB.newId("events")) : null;
   const makeEvent = k => ({id:(seriesId || DB.newId("events")) + k, ...ev,
-    date:k ? iso(new Date(parseDate(ev.date).getTime() + k * 7 * 86400000)) : ev.date, postedBy:user.id, postedAt:TODAY});
+    date:k ? plusDays(ev.date, k * 7) : ev.date, postedBy:user.id, postedAt:TODAY});
   if (DB.live){
     const changes = old ? [{id, fields:ev}] : Array.from({length:repeat + 1}, (_, k) => {
       const record = makeEvent(k);
@@ -420,7 +425,7 @@ function saveAttendanceHours(input){
   const user = currentUser();
   if (!record || !user || record.userId === user.id || record.status !== "attended" || !checkInOpen(event)) return render();
   const hours = Number(input.value);
-  if (!(hours >= 0.25 && hours <= 12)){
+  if (!(hours >= 0.25 && hours <= maxShiftHours)){
     input.value = record.hours;
     toast("Hours must be between 0.25 and 12.","bad");
     return;
@@ -643,7 +648,7 @@ const handlers = {
       ui.find.radius = "25";
     }
     const u = currentUser();
-    if (v === "news" && (!DB.live || !Sync.outstanding(requiredFeeds("news",u.role)).length)){            // remember what was new, then mark it all read
+    if (v === "news" && (!DB.live || !Sync.outstanding(requiredFeeds("news")).length)){            // remember what was new, then mark it all read
       ui.newsSeen = readSet(u.id);
       ui.newNotices = new Set(noticesFor(u.id).filter(n => !n.read).map(n => n.id));
       markAllRead(u); save();
@@ -704,7 +709,6 @@ const handlers = {
   font: (v) => { state.prefs.font = Math.max(13, Math.min(21, state.prefs.font + +v)); save(); applyPrefs(); },
   contrast: () => { state.prefs.hc = !state.prefs.hc; save(); render(); },
   setTheme: (v) => { state.prefs.theme = v; save(); render(); },
-  theme: () => { const order = ["auto", "light", "dark"]; state.prefs.theme = order[(order.indexOf(state.prefs.theme || "auto") + 1) % 3]; save(); render(); },
 
   // Volunteer sign-ups
   signup: (_, id, ev) => confirmShiftSignup(asId(id), false, ev.target.closest("button")),
@@ -712,7 +716,6 @@ const handlers = {
   cancelShift: (_, id, ev) => confirmShiftCancellation(asId(id), ev.target.closest("button")),
   moreRecords: (_, key) => Sync.next(key),
   moreClubUpdates: () => refreshDiscussions(true),
-  dismiss: (_, id) => { const n = state.notices.find(x => x.id === asId(id)); if (n && DB.live) return readNotices([n.id]); if (n) DB.update("notices", n, {read:true}); save(); render(); },
 
   // Two-step confirm buttons
   arm: (v) => { ui.armed = v; render(); },
@@ -738,7 +741,7 @@ const handlers = {
     if (canEditEvent(event)) openModal(eventForm(event), {dismissOnBackdrop:false});
   },
   dupEvent: (_, id) => {                                          // same event, one week later
-    const e = eventById(asId(id)), next = e.date < TODAY ? addDays(7) : iso(new Date(parseDate(e.date).getTime() + 7 * 86400000));
+    const e = eventById(asId(id)), next = e.date < TODAY ? addDays(7) : plusDays(e.date, 7);
     openModal(eventForm({...e, id:null, date:next}), {dismissOnBackdrop:false,focusTitle:true});
   },
   deleteEvent: (_, id, ev) => confirmEventDeletion(asId(id), ev.target.closest("button")),

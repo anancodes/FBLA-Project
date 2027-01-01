@@ -10,6 +10,8 @@ const feedLabels = {
 };
 
 const Sync = {
+  // Each key includes the scope (for example, a club or event ID). History
+  // and report times are ephemeral diagnostics and never contain documents.
   feeds:new Map(), history:[], lastReport:new Map(),
   type(key){ return key.split(":")[0]; },
   watch(key, reference, receive, clear){
@@ -48,7 +50,7 @@ const Sync = {
       feed.attempt = null;
       feed.status = "error";
       this.report("read", feed.key, error);
-      if (DB.live && requiredFeeds(ui.view, Cloud.me?.role).includes(this.type(feed.key))){
+      if (DB.live && requiredFeeds(ui.view).includes(this.type(feed.key))){
         closeModal(false); if (confirmation) closeConfirmation(false);
       }
       feed.clear();  // discard records when the server withdraws access
@@ -177,7 +179,7 @@ const Sync = {
 
 // These screens make decisions from counts, attendance, membership or capacity.
 // Other subscriptions can fail or remain pending without hiding the screen.
-function requiredFeeds(view, role){
+function requiredFeeds(view){
   const schedule = ["events","regs","memberships","clubEvents","bookings"];
   const service = [...schedule,"hourLogs","clubs"];
   if (clubHoursRoute(view)) return service;

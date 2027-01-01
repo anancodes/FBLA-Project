@@ -12,8 +12,8 @@ async function hostedPage(t, hash = ''){
     body:'window.FIREBASE_CONFIG={apiKey:"fixture"}; window.FIREBASE_SDK_BASE="/firebase-fixture/";'}));
   await p.route('**/firebase-fixture/**', r => r.fulfill({contentType:'text/javascript', body:''}));
   await p.goto(new URL(p.url()).origin + '/index.html' + hash);
-  await p.waitForFunction(() => guestMock.ready());
-  await p.evaluate(() => guestMock.auth.notify(null));
+  await p.waitForFunction(() => window.guestMock.ready());
+  await p.evaluate(() => window.guestMock.auth.notify(null));
   return p;
 }
 
@@ -46,8 +46,8 @@ test('one signup demo supports both workflows, isolates data, and returns to sig
   await p.locator('[data-act="manageClub"]').first().click();
   assert.ok(await p.locator('[data-act="clubCsvDownload"]').isVisible());
   assert.equal(await p.evaluate(() => currentUser().id),identity);
-  assert.deepEqual(await p.evaluate(() => guestMock.writes), []);
-  await p.evaluate(() => guestMock.auth.notify(null));
+  assert.deepEqual(await p.evaluate(() => window.guestMock.writes), []);
+  await p.evaluate(() => window.guestMock.auth.notify(null));
   assert.equal(await p.evaluate(() => currentUser().id),identity);
   await p.locator('.pv-utility-links [data-act="logout"]').click();
   await p.waitForFunction(() => !currentUser() && !ui.demo);
@@ -69,12 +69,12 @@ test('demo changes stay in this browser until the sample data is reset', async t
   await p.waitForSelector('.pv-sidebar');
   const before = await p.evaluate(() => state.regs.length);
   await p.evaluate(() => { const e = state.events.find(x => x.date > TODAY && !x.clubId && spotsLeft(x) > 0); DB.add('regs', {id:DB.newId('regs'), userId:currentUser().id, eventId:e.id, status:'registered', hours:0}); save(); });
-  await p.reload(); await p.waitForFunction(() => guestMock.ready()); await p.evaluate(() => guestMock.auth.notify(null));
+  await p.reload(); await p.waitForFunction(() => window.guestMock.ready()); await p.evaluate(() => window.guestMock.auth.notify(null));
   await p.waitForSelector('.pv-sidebar');   // a refresh stays in the demo
   assert.equal(await p.evaluate(() => state.regs.length), before + 1);
   await p.locator('[data-act="arm"][data-v="resetdemo:sample"]').click(); await p.locator('[data-act="confirm"]').click();
   assert.equal(await p.evaluate(() => state.regs.length), before);
-  assert.deepEqual(await p.evaluate(() => guestMock.writes), []);
+  assert.deepEqual(await p.evaluate(() => window.guestMock.writes), []);
 });
 
 test("hosted demo resolves one event address, ignores stale searches and keeps ambiguous streets selectable",async t=>{

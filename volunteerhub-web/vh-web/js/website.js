@@ -45,7 +45,7 @@ function followPageURL(){
 
 function websiteShell(u){
   const section = sectionOf(u,ui.view), tabs = section ? tabsFor(u,section) : [];
-  const missing = DB.live ? Sync.outstanding(requiredFeeds(ui.view,u.role)) : [];
+  const missing = DB.live ? Sync.outstanding(requiredFeeds(ui.view)) : [];
   const loading = missing.length > 0;
   const menu = menuFor(u);
   const labels = [...menu, ...tabs, ["help","Help"]];
@@ -56,7 +56,7 @@ function websiteShell(u){
   let content;
   if (loading && !["dashboard","find","club-opportunities"].includes(ui.view)) content = workspaceLoading(u, labels.find(([view]) => view === ui.view)?.[1] || "Workspace", missing);
   else content = clubHoursRoute(ui.view) ? vClubHours(u,Number(ui.view.split("-").at(-1))) : VIEWS[ui.view](u);
-  const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${view === "shifts" ? 'Schedule<span class="nav-hours"> &amp; Hours</span>' : label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view,u.role)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
+  const navLink = ([view,label]) => `<a href="#${view}" data-act="nav" data-v="${view}" ${section === view ? 'aria-current="page"' : ""} class="${ui.tour && section === view ? "tour-hl" : ""}">${icon(NAV_ICON[view])}<span>${view === "shifts" ? 'Schedule<span class="nav-hours"> &amp; Hours</span>' : label}</span>${(!DB.live || !Sync.outstanding(requiredFeeds(view)).length) && counts[view] ? `<span class="count" aria-label="${counts[view]} ${countLabel[view]}">${counts[view]}</span>` : ""}</a>`;
   return `<div class="shell pv-shell">
     <a class="pv-skip" href="#main">Skip to main content</a>
     <div class="frame pv-frame">

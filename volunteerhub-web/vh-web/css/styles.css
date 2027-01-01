@@ -1,12 +1,5 @@
-/*
- * styles.css
- * All visual styling for Altruit.
- *
- * Design system: a quiet, professional look. Neutral grays with one teal accent,
- * IBM Plex Sans, hairline borders instead of heavy boxes, 6px corners, and status shown
- * as a small colored dot with text. Every color is a variable ("design token") defined
- * once in :root, with a matching dark-mode set, so all screens stay consistent.
- */
+/* Base tokens, controls and layout. The open-agenda, landing and civic layers
+ * refine these defaults in the order listed in index.html. */
 
 /* ===== Design tokens ===== */
 :root{
@@ -26,18 +19,6 @@
   --f-body:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
 }
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0d0f12; --surface:#15181c; --surface-2:#1b1f24; --ink:#e8ebee; --muted:#9ba4ae; --faint:#8d98a5;
-  --line:#262b31; --line-strong:#353b43;
-  --accent:#3fb8a9; --accent-hover:#5ccabc; --accent-ink:#04201c; --accent-soft:#12302c;
-  --mark:#f0a54a; --mark-soft:#30251a;
-  --good:#56c27a; --good-soft:#15291c; --warn:#f0a54a; --warn-soft:#30251a; --bad:#f0776c; --bad-soft:#3a1c1a;
-  --on-good:#06180c; --on-bad:#1c0705;
-  --progress-low:#bd6962; --progress-mid:#c9a526; --progress-full:#0ddd6a;
-  --rail:#111418; --rail-ink:#b6bec7; --rail-active:#1f242a; --rail-active-ink:#ffffff; --rail-edge:#22272d;
-  --brand-panel:#0a1110; --brand-panel-ink:#b9c6c3;
-  --shadow:none; --shadow-pop:0 12px 32px rgba(0,0,0,.5);
-  color-scheme:dark; } }
 :root[data-theme="dark"]{
   --bg:#0d0f12; --surface:#15181c; --surface-2:#1b1f24; --ink:#e8ebee; --muted:#9ba4ae; --faint:#8d98a5;
   --line:#262b31; --line-strong:#353b43;
@@ -151,13 +132,9 @@ main{padding-block:28px 48px;padding-left:32px;padding-right:max(32px,env(safe-a
 .spread{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .empty{padding:20px 0;color:var(--muted);font-size:.92rem}
 
-/* ===== Event rows and date blocks ===== */
+/* ===== Compact waitlist rows ===== */
 .mini{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 h2 + .mini, .spread + .mini, p + .mini{border-top:0}
-.datechip{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:5px 0;line-height:1.05}
-.datechip span{font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
-.datechip span:first-child{color:var(--muted)}
-.datechip strong{font-size:1.15rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .mini h3{font-size:.94rem;font-weight:600;letter-spacing:0}
 .mini p{font-size:.84rem;color:var(--muted)}
 
@@ -338,7 +315,7 @@ kbd{font-family:var(--f-mono);font-size:.78rem;border:1px solid var(--line-stron
 /* ===== Printing ===== */
 .print-only{display:none}
 @media print{
-  :root, :root:not([data-theme="light"]), :root[data-theme="dark"]{
+  :root, :root[data-theme="dark"]{
     --bg:#fff; --surface:#fff; --surface-2:#f3f4f6; --ink:#111; --muted:#444; --faint:#666; --line:#ccc; --line-strong:#999;
     --accent:#0f766e; --accent-ink:#fff; --accent-soft:#e7f2f0; --mark:#b45309; --mark-soft:#fdf3e4;
     --good:#15803d; --good-soft:#e9f5ed; --warn:#a14a07; --warn-soft:#fdf3e4; --bad:#b42318; --bad-soft:#fdeceb;

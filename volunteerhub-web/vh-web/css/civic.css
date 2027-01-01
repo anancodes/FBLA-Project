@@ -46,19 +46,6 @@ body.open-agenda{
   --focus:#1d4f7a;
   color-scheme:light;
 }
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) body.open-agenda{
-  --bg:#10171e;--surface:#10171e;--paper:#10171e;--surface-2:#18212a;--surface-3:#202b36;
-  --ink:#e6ebf0;--muted:#a7b3bf;--faint:#a0adb9;
-  --line:#26323d;--line-strong:#3d4b58;--control-line:#7d8a97;
-  --accent:#8db8e0;--accent-hover:#b3d0ec;--accent-ink:#0c1620;--accent-soft:#1b2b3b;
-  --btn:#2f6a9e;--btn-hover:#3a78ae;--btn-ink:#ffffff;
-  --rail:#0b1117;--rail-ink:#e6ebf0;--rail-muted:#a7b3bf;--rail-hover:#18222c;--rail-edge:#23303c;--rail-active:#e6ebf0;--rail-active-ink:#0b1117;
-  --good:#8fcca2;--good-soft:#16281d;--warn:#e2c07a;--warn-soft:#2c2412;--bad:#f0a29b;--bad-soft:#341b19;
-  --mark:#e2c07a;--mark-soft:#2c2412;--on-good:#0c1620;--on-bad:#0c1620;
-  --progress-low:#d0766d;--progress-mid:#d4ae4b;--progress-full:#5fb87d;
-  --shadow-pop:0 12px 30px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4);--focus:#8db8e0;
-  color-scheme:dark;
-}}
 :root[data-theme="dark"] body.open-agenda{
   --bg:#10171e;--surface:#10171e;--paper:#10171e;--surface-2:#18212a;--surface-3:#202b36;
   --ink:#e6ebf0;--muted:#a7b3bf;--faint:#a0adb9;
@@ -459,8 +446,6 @@ body.open-agenda .message.unread:not([open]) > summary{background:var(--accent-s
 body.open-agenda .message > summary:hover,body.open-agenda .message[open] > summary{background:var(--surface-2)}
 
 /* Calendar and other dated chips */
-body.open-agenda .datechip{border-radius:var(--radius);border-color:var(--line-strong)}
-body.open-agenda .datechip span{text-transform:none;letter-spacing:0;font-size:.6875rem}
 body.open-agenda .cal-chip{border-radius:2px}
 body.open-agenda .banner{border-radius:0;border:0;border-block:1px solid var(--line-strong);background:var(--surface-2)}
 body.open-agenda .trust{border-left:0}

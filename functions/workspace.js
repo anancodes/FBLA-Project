@@ -11,11 +11,10 @@ const waitlistLimit = 50;
 const holdsSpot = new Set(["registered", "attended", "no-show"]);
 const hash = value => createHash("sha256").update(value).digest("hex");
 const token = () => randomBytes(24).toString("hex");
-const dateFormat = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago", year:"numeric", month:"2-digit", day:"2-digit"});
-const clockFormat = new Intl.DateTimeFormat("en-GB", {timeZone:"America/Chicago", hourCycle:"h23", hour:"2-digit", minute:"2-digit"});
-const day = () => dateFormat.format(new Date());
-const expiredEvent = e => e.date + "T" + e.end <= day() + "T" + clockFormat.format(new Date());
-const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+const { serviceTime, shiftInstant, plusDays, duration } = require("../volunteerhub-web/vh-web/js/shift-time");
+const day = () => serviceTime().slice(0,10);
+const expiredEvent = event => shiftInstant(event.date, event.end) <= Date.now();
+const rules = require("../volunteerhub-web/vh-web/js/input-rules");
 const validId = id => Number.isSafeInteger(id) && id > 0;
 const validUid = id => typeof id === "string" && /^[\w-]{1,128}$/.test(id);
 const requireValue = (ok, message, status = 400) => {
@@ -23,16 +22,15 @@ const requireValue = (ok, message, status = 400) => {
 };
 const validDay = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v || "") &&
   Number.isFinite(Date.parse(v + "T00:00Z")) && new Date(v + "T00:00Z").toISOString().slice(0,10) === v;
-const plusDays = (date,n) => new Date(Date.parse(date + "T00:00Z") + n * 86400000).toISOString().slice(0,10);
 function text(value, min, max, label, multiline = false){
   const clean = typeof value === "string" ? value.trim() : "";
-  const controls = multiline ? /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/ : /[\x00-\x1f\x7f]/;
+  const controls = multiline ? rules.bodyControls : rules.lineControls;
   requireValue((value == null || typeof value === "string") && clean.length >= min && clean.length <= max && !controls.test(clean), label);
   return clean;
 }
 function email(value, optional = false){
-  const normalized = text(value, optional ? 0 : 3, 254, "Enter a valid email address.").toLowerCase();
-  requireValue(optional && !normalized || emailPattern.test(normalized), "Enter a valid email address.");
+  const normalized = text(value, optional ? 0 : 3, rules.emailLimit, "Enter a valid email address.").toLowerCase();
+  requireValue(optional && !normalized || rules.email.test(normalized), "Enter a valid email address.");
   return normalized;
 }
 
@@ -40,6 +38,8 @@ function workspace(db,{secret}={}){
   const limit = windowLimit();
   const doc = (collection,id) => db.collection(collection).doc(String(id));
   const query = (collection,key,value) => db.collection(collection).where(key,"==",value);
+  // Attach refs for transactional writes. API responses use explicit field
+  // lists so internal paths and private roster fields stay on the server.
   const list = snapshot => snapshot.docs.map(s => ({...s.data(), ref:s.ref}));
   const value = async (ref, tx) => (await (tx ? tx.get(ref) : ref.get())).data();
   const member = (id,uid,tx) => value(doc("memberships",id + "_" + uid),tx);
@@ -362,7 +362,7 @@ function workspace(db,{secret}={}){
 
   async function eventPreview(input){
     const event = await linkedEvent(input);
-    const {id,title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge} = event;
+    const {title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge} = event;
     return {event:{title,date,start,end,location,desc,slots,registeredCount,bring,wear,minAge}};
   }
 
@@ -475,8 +475,7 @@ function workspace(db,{secret}={}){
     return transact(actor,async tx => {
       const event = await value(eventDoc(eventId),tx);
       requireValue(event && await managesEvent(event,actor,tx),"This roster is unavailable.",403);
-      const toMinutes = time => Number(time.slice(0,2))*60 + Number(time.slice(3));
-      const earned = (toMinutes(event.end) - toMinutes(event.start))/60;
+      const earned = duration(event);
       requireValue(event.date <= day() && hours === earned,"Review the event time before adding this volunteer.",409);
       if (event.clubId){
         const club = await value(doc("clubs",event.clubId),tx);

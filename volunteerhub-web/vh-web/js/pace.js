@@ -1,6 +1,6 @@
 "use strict";
 
-// Shared by the browser and the daily Firebase job. UTC day numbers make term
+// Shared by the browser and the manual reminder API. UTC day numbers make term
 // progress independent of the length of a daylight-saving transition day.
 const HourPace = (() => {
   const timeZone = "America/Chicago";

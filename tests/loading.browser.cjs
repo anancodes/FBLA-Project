@@ -334,6 +334,11 @@ test('recurring events share one commit and a failed save keeps the event form i
   await page.locator('#ef-desc').fill('Remove litter and sort recyclables.');
   assert.equal(await page.locator('.event-form-options').count(),0);
   await page.locator('#ef-repeat').selectOption('2');
+  await page.fill('#ef-start','08:00');
+  await page.fill('#ef-end','20:01');
+  await page.getByRole('button',{name:'Continue to location'}).click();
+  assert.match(await page.locator('#e-end').textContent(),/12 hours/);
+  await page.fill('#ef-end','20:00');
   await page.getByRole('button',{name:'Continue to location'}).click();
   await page.locator('#ef-loc').fill('110 Main Street');
   await page.clock.fastForward(900);
@@ -397,7 +402,7 @@ test('text remains literal in the event list and exported spreadsheet fields', a
     const title = 'Service <strong>Workshop</strong>';
     const node = document.createElement("div");
     const event = {...state.events[0], title};
-    node.innerHTML = eventMini(event);
+    node.innerHTML = shiftRow(event);
     return {title:node.querySelector('h3').textContent, markup:node.querySelector('h3 strong') !== null,
       csv:toCSV([['+Community Centre','Line one\rLine two',-12,'O’Connor']])};
   });
@@ -628,11 +633,11 @@ test("one slow roster keeps the Events list usable and retries only that roster"
   const skeleton=page.locator("#modal .load-skeleton-roster span").first();
   assert.equal(await skeleton.evaluate(el=>getComputedStyle(el).animationName),"load-pulse");
   assert.equal(await page.getByText("Nobody has signed up yet.").count(),0);
-  await page.evaluate(()=>failRoster901({code:"unavailable"}));
+  await page.evaluate(()=>window.failRoster901({code:"unavailable"}));
   await page.clock.fastForward(300);
   await page.locator("#modal").getByRole("button",{name:"Try again"}).click();
   assert.deepEqual(await page.evaluate(()=>rosterReads),{901:2,902:1});
-  await page.evaluate(()=>receiveRoster901({metadata:{fromCache:false},docs:[]}));
+  await page.evaluate(()=>window.receiveRoster901({metadata:{fromCache:false},docs:[]}));
   await page.clock.fastForward(350);
   await page.getByText("Nobody has signed up yet.").waitFor();
   await page.getByRole("button",{name:"Close",exact:true}).click();

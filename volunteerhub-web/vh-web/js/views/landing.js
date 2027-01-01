@@ -3,47 +3,73 @@
 
 const PUBLIC_MODES = ["landing", "login", "signup", "reset", "join", "demo"];
 // Old links still open the same signup or demo.
-const PUBLIC_ALIASES = {"signup-volunteer":"signup", "signup-coordinator":"signup",
-  "demo-volunteer":"demo", "demo-coordinator":"demo"};
+const PUBLIC_ALIASES = {
+  "signup-volunteer": "signup",
+  "signup-coordinator": "signup",
+  "demo-volunteer": "demo",
+  "demo-coordinator": "demo",
+};
 const PUBLIC_SECTIONS = ["how-it-works", "schools", "get-started"];
-function isPublicRoute(route){ return !route || route === "home" || PUBLIC_MODES.includes(route) || Object.hasOwn(PUBLIC_ALIASES, route) || PUBLIC_SECTIONS.includes(route); }
-function publicModeFromURL(route = pageFromURL()){
+function isPublicRoute(route) {
+  return (
+    !route ||
+    route === "home" ||
+    PUBLIC_MODES.includes(route) ||
+    Object.hasOwn(PUBLIC_ALIASES, route) ||
+    PUBLIC_SECTIONS.includes(route)
+  );
+}
+function publicModeFromURL(route = pageFromURL()) {
   if (!route || route === "home" || PUBLIC_SECTIONS.includes(route)) return "landing";
-  return Object.hasOwn(PUBLIC_ALIASES, route) ? PUBLIC_ALIASES[route] : PUBLIC_MODES.includes(route) ? route : "login";
+  return Object.hasOwn(PUBLIC_ALIASES, route)
+    ? PUBLIC_ALIASES[route]
+    : PUBLIC_MODES.includes(route)
+      ? route
+      : "login";
 }
-function focusPublicPage(){
+function focusPublicPage() {
   const heading = document.getElementById("page-title");
-  if (heading) heading.focus({preventScroll:true});
-  window.scrollTo(0,0);
+  if (heading) heading.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
-function navigatePublic(mode){
+function navigatePublic(mode) {
   if (!PUBLIC_MODES.includes(mode)) return;
-  closeModal(false); ui.authMode = mode;
+  closeModal(false);
+  ui.authMode = mode;
   setPageURL(mode === "landing" ? "home" : mode);
-  render(); focusPublicPage();
+  render();
+  focusPublicPage();
 }
-function followPublicURL(){
+function followPublicURL() {
   if (location.hash === "#main" || location.hash === "#page-title") return;
-  const route = pageFromURL(), mode = publicModeFromURL(route);
-  if (mode === "demo") return startDemo({replace:true});
-  if (history.state?.demo && !isPublicRoute(route)){
+  const route = pageFromURL(),
+    mode = publicModeFromURL(route);
+  if (mode === "demo") return startDemo({ replace: true });
+  if (history.state?.demo && !isPublicRoute(route)) {
     ui.requestedRoute = route;
-    return startDemo({resume:true});
+    return startDemo({ resume: true });
   }
   if (Object.hasOwn(PUBLIC_ALIASES, route)) setPageURL(mode, true);
   ui.requestedRoute = isPublicRoute(route) ? null : route;
-  if (ui.authMode !== mode){ ui.authMode = mode; render(); focusPublicPage(); }
-  if (PUBLIC_SECTIONS.includes(route)){
+  if (ui.authMode !== mode) {
+    ui.authMode = mode;
+    render();
+    focusPublicPage();
+  }
+  if (PUBLIC_SECTIONS.includes(route)) {
     const section = document.getElementById(route);
-    if (section){ section.focus({preventScroll:true}); section.scrollIntoView({block:"start"}); }
+    if (section) {
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ block: "start" });
+    }
   }
 }
-function publicFooter(){
+function publicFooter() {
   return `<footer class="public-footer">
     <div class="public-footer-links">${displaySettingsTrigger("linkbtn public-prefs-trigger")}${displaySettingsPanel()}</div>
   </footer>`;
 }
-function landingView(){
+function landingView() {
   return `<div class="public-site landing-page">
     <a class="pv-skip" href="#main">Skip to content</a>
     <header class="public-header">

@@ -3,13 +3,20 @@
 // Events use Chicago civil time on every device. Dates are YYYY-MM-DD and times
 // are 24-hour HH:mm. Convert to an instant only for deadlines and calendar files.
 const serviceZone = "America/Chicago";
-const serviceClock = new Intl.DateTimeFormat("en-US",{timeZone:serviceZone,year:"numeric",month:"2-digit",
-  day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-function serviceTime(at = Date.now()){
-  const parts = Object.fromEntries(serviceClock.formatToParts(at).map(({type,value})=>[type,value]));
-  return parts.year+"-"+parts.month+"-"+parts.day+"T"+parts.hour+":"+parts.minute;
+const serviceClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: serviceZone,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+function serviceTime(at = Date.now()) {
+  const parts = Object.fromEntries(serviceClock.formatToParts(at).map(({ type, value }) => [type, value]));
+  return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
 }
-function shiftInstant(date,time){
+function shiftInstant(date, time) {
   // Chicago is UTC-5 or UTC-6. Prefer the earlier instance of a repeated fall hour.
   const civil = date + "T" + time;
   const early = Date.parse(civil + ":00-05:00");
@@ -37,5 +44,5 @@ function scheduleLocked(previous, next, roster) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = {serviceTime, shiftInstant, plusDays, duration, maxShiftHours, scheduleLocked};
+  module.exports = { serviceTime, shiftInstant, plusDays, duration, maxShiftHours, scheduleLocked };
 }
